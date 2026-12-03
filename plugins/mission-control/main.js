@@ -22,6 +22,8 @@ export const STATUS_COLUMNS = [
   { key: 'done', title: 'Done', hint: 'Marked done', always: false },
 ]
 
+export const STATUS_LABELS = Object.fromEntries(STATUS_COLUMNS.map(c => [c.key, c.title]))
+
 /** How urgent a status is, lowest first; orders cards inside a column. */
 const URGENCY = { waiting: 0, error: 1, running: 2, queued: 3, working: 4, done: 5 }
 
@@ -234,6 +236,25 @@ const CSS = `
 .mc-card[data-status="error"] .mc-doing { color: var(--ripe-error-fg); }
 .mc-foot { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-2xs); color: var(--fg-faint); }
 .mc-foot .mc-spacer { flex: 1; }
+.mc-pill { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-2xs); font-weight: 600; color: var(--fg-subtle); }
+.mc-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ripe-idle); }
+.mc-pill[data-status="waiting"] { color: var(--ripe-waiting-fg); }
+.mc-pill[data-status="waiting"]::before { background: var(--ripe-waiting); }
+.mc-pill[data-status="running"] { color: var(--ripe-running-fg); }
+.mc-pill[data-status="running"]::before { background: var(--ripe-running); }
+.mc-pill[data-status="queued"]::before { background: var(--ripe-queued); }
+.mc-pill[data-status="error"] { color: var(--ripe-error-fg); }
+.mc-pill[data-status="error"]::before { background: var(--ripe-error); }
+.mc-pill[data-status="done"]::before { background: var(--ripe-done); }
+.mc-board[data-layout="cards"] { flex-direction: column; align-items: stretch; gap: var(--space-5); }
+.mc-board[data-layout="cards"] .mc-col { flex: none; background: transparent; border: 0; padding: 0; max-height: none; min-height: 0; }
+.mc-board[data-layout="cards"] .mc-col-head { padding: 0 var(--space-1); font-size: var(--text-md); }
+.mc-board[data-layout="cards"] .mc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-3); overflow: visible; }
+.mc-board[data-layout="cards"] .mc-card { padding: var(--space-4); gap: var(--space-2); box-shadow: 0 1px 0 var(--line-soft); transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast); }
+.mc-board[data-layout="cards"] .mc-card:hover { transform: translateY(-1px); }
+.mc-board[data-layout="cards"] .mc-card-title { font-size: var(--text-lg); }
+.mc-board[data-layout="cards"] .mc-doing { -webkit-line-clamp: 3; min-height: 2.5em; }
+.mc-board[data-layout="cards"] .mc-empty { padding: var(--space-1); }
 .mc-none { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; gap: var(--space-3); color: var(--fg-subtle); font-size: var(--text-md); }
 `
 
@@ -248,6 +269,7 @@ export function activate(mango) {
   /** The person's own view choices; kept across restarts. Settings supply the first values. */
   const view = ref({
     groupBy: mango.settings.get('groupBy') || 'status',
+    layout: 'cards',
     hiddenProjects: [],
     query: '',
     showArchived: false,
@@ -327,7 +349,8 @@ export function activate(mango) {
           ]),
           doing ? h('div', { class: 'mc-doing' }, doing) : null,
           h('div', { class: 'mc-foot' }, [
-            h('span', {}, ago(thread.updatedAt ?? 0, now.value)),
+            h('span', { class: 'mc-pill', 'data-status': thread.status }, STATUS_LABELS[thread.status] ?? thread.status),
+            h('span', {}, `· ${ago(thread.updatedAt ?? 0, now.value)}`),
             children.length
               ? h('span', {}, `· ${children.length} sub-agent${children.length === 1 ? '' : 's'}${working ? `, ${working} running` : ''}`)
               : null,
@@ -376,6 +399,7 @@ export function activate(mango) {
             ]),
             h('div', { class: 'mc-spacer' }),
             seg([['status', 'Status'], ['project', 'Project'], ['agent', 'Agent']], view.value.groupBy, v => patch({ groupBy: v })),
+            seg([['cards', 'Cards'], ['columns', 'Columns']], view.value.layout, v => patch({ layout: v })),
             h('input', {
               class: 'mc-search', type: 'search', placeholder: 'Filter chats', value: view.value.query,
               onInput: e => { view.value = { ...view.value, query: e.target.value } },
@@ -406,7 +430,7 @@ export function activate(mango) {
                 h('div', {}, 'No chats yet. Start one and it shows up here.'),
                 h(Button, { variant: 'primary', onClick: () => newChat() }, () => 'New chat'),
               ])
-            : h('div', { class: 'mc-board' }, columns.value.map(column)),
+            : h('div', { class: 'mc-board', 'data-layout': view.value.layout }, columns.value.map(column)),
         ])
       }
     },
