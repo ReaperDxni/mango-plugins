@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary } from './main.js'
+import { buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, placeName, projectLabel } from './main.js'
 
 const t = (id, over = {}) => ({
   id, projectPath: '/work/alpha', title: id, agent: 'claude', model: 'm', status: 'working',
@@ -70,4 +70,16 @@ test('summary only names what is happening', () => {
   assert.equal(summary({ total: 3, running: 0, queued: 1, waiting: 2, error: 1 }), '1 running · 2 need you · 1 failed')
   assert.equal(summary({ total: 3, running: 0, queued: 0, waiting: 0, error: 0 }), 'All quiet')
   assert.equal(summary({ total: 0, running: 0, queued: 0, waiting: 0, error: 0 }), '')
+})
+
+test('remote projects name their environment', () => {
+  const remote = 'env://6f1c9a/dev/home/agent/work/shop'
+  assert.equal(placeName(remote), 'dev')
+  assert.equal(placeName('/home/me/shop'), null)
+  assert.equal(projectName(remote), 'shop')
+  assert.equal(projectLabel(remote), 'shop on dev')
+  assert.equal(projectLabel('/home/me/shop'), 'shop')
+  const cols = buildBoard({ threads: [t('r', { projectPath: remote })], groupBy: 'project' })
+  assert.equal(cols[0].title, 'shop on dev')
+  assert.equal(matchesQuery(t('r', { projectPath: remote }), 'dev'), true)
 })

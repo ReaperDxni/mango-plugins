@@ -19,6 +19,12 @@ or `/mission` in a chat.
 - Chats that need you are counted on the tool strip and in the titlebar. Optional toasts and system notifications
   tell you when one needs you, fails, or finishes a turn (not for the chat you are looking at).
 
+## Remote environments
+
+Chats in a project that runs in a remote environment appear on the board like any other, marked with the environment
+they run in (`shop on dev`). The board lists the chats of every project open in the window, local or remote, so open
+the remote project and its chats show up. It does not open or connect to environments itself.
+
 ## Settings
 
 Group the board by, show sub-agent chats as their own cards, and the notification options.

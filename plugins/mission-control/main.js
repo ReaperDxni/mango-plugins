@@ -44,6 +44,18 @@ export function projectName(path) {
   return String(path).split(/[\\/]/).filter(Boolean).pop() ?? path
 }
 
+/** The environment a remote project (`env://<host>/<instance>/<folder>`) lives in, or null for a local one. */
+export function placeName(path) {
+  const m = /^env:\/\/[^/]+\/([^/]+)/.exec(String(path ?? ''))
+  return m ? m[1] : null
+}
+
+/** A project's name, with its environment for a remote one: `shop on dev`. */
+export function projectLabel(path) {
+  const place = placeName(path)
+  return place ? `${projectName(path)} on ${place}` : projectName(path)
+}
+
 function clip(text, max) {
   const flat = String(text ?? '').replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
@@ -96,7 +108,7 @@ export function activityOf(thread) {
 export function matchesQuery(thread, query) {
   const q = String(query ?? '').trim().toLowerCase()
   if (!q) return true
-  const hay = [thread.title, projectName(thread.projectPath), agentLabel(thread.agent), thread.agent, thread.model, thread.branch]
+  const hay = [thread.title, projectName(thread.projectPath), placeName(thread.projectPath), agentLabel(thread.agent), thread.agent, thread.model, thread.branch]
   return hay.some(v => v && String(v).toLowerCase().includes(q))
 }
 
@@ -149,7 +161,7 @@ export function buildBoard({
     const paths = [...new Set([...openProjects.filter(p => !hidden.has(p)), ...cards.map(c => c.thread.projectPath)])]
     columns = paths.map(path => ({
       key: `project:${path}`,
-      title: projectName(path),
+      title: projectLabel(path),
       projectPath: path,
       cards: cards.filter(c => c.thread.projectPath === path),
     }))
@@ -316,7 +328,7 @@ export function activate(mango) {
         const live = thread.status === 'running' || thread.status === 'queued'
         const doing = activityOf(thread)
         const working = children.filter(c => c.status === 'running').length
-        const meta = [projectName(thread.projectPath), thread.branch, agentLabel(thread.agent)].filter(Boolean).join(' · ')
+        const meta = [projectLabel(thread.projectPath), thread.branch, agentLabel(thread.agent)].filter(Boolean).join(' · ')
         return h('div', {
           key: thread.id, class: 'mc-card', role: 'button', tabindex: 0, 'data-status': thread.status,
           onClick: () => mango.chat.show(thread.id),
@@ -388,7 +400,7 @@ export function activate(mango) {
                   onClick: () => patch({
                     hiddenProjects: on ? [...view.value.hiddenProjects, path] : view.value.hiddenProjects.filter(p => p !== path),
                   }),
-                }, [h(ProjectBadge, { path, size: 'sm' }), projectName(path)])
+                }, [h(ProjectBadge, { path, size: 'sm' }), projectLabel(path)])
               }))
             : null,
           empty
@@ -463,7 +475,7 @@ export function activate(mango) {
     if (!thread) return
     // The chat in front of the person already says it.
     if (mango.chat.active()?.id === threadId && document.hasFocus()) return
-    const label = `${thread.title || 'A chat'} · ${projectName(thread.projectPath)}`
+    const label = `${thread.title || 'A chat'} · ${projectLabel(thread.projectPath)}`
     mango.ui.toast({
       title: `${title}: ${label}`, body, kind, timeout: kind === 'info' ? 6000 : 0,
       action: { label: 'Open', run: () => mango.chat.show(threadId) },
