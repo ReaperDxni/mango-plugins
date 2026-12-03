@@ -29,8 +29,6 @@ plugins made for Mango, one folder each under [`plugins/`](plugins/).
 | --- | --- | --- |
 | [Mission Control](plugins/mission-control/) | A board of every agent chat across your projects: which agent, which project and branch, what it is doing now, and which ones need you. Group by status, project or agent. | Mango 0.4.2+ |
 
-More are planned; see [Ideas](#ideas).
-
 ## Install a plugin
 
 1. Clone this repository.
@@ -86,13 +84,7 @@ node --test plugins/mission-control/main.test.mjs
 Use [Conventional Commits](https://www.conventionalcommits.org/) scoped to the plugin: `feat(mission-control): …`,
 `fix(mission-control): …`. Bump `version` in a plugin's `mango-plugin.json` with each change people should get.
 
-## Ideas
-
-- Quick reply on "Needs you" cards, and dragging cards between columns
-- A session timeline for Mission Control
-- More plugins: an in-app code review panel, workflow automation, project memory
-
 ## Related
 
-- [Mango](https://github.com/ReaperMaga/mango): the app, and its official plugins (Planner, Unity, Secret guard, Prompt templates)
+- [Mango](https://github.com/ReaperMaga/mango)
 - [Mango docs](https://reapermaga.github.io/mango/)
