@@ -179,7 +179,8 @@ export function tally(threads) {
   const out = { total: 0, running: 0, waiting: 0, queued: 0, error: 0 }
   for (const t of threads ?? []) {
     if (t.archived) continue
-    out.total++
+    // A sub-agent is part of its parent's card, so it is not a chat of its own in the total.
+    if (!t.parentId) out.total++
     if (t.status in out) out[t.status]++
   }
   return out

@@ -61,6 +61,6 @@ test('small helpers', () => {
   assert.equal(projectName('C:\\code\\mango'), 'mango')
   assert.equal(projectName(null), 'No project')
   assert.equal(matchesQuery(t('a'), ''), true)
-  assert.deepEqual(tally([t('a', { status: 'waiting' }), t('b', { status: 'running' }), t('c', { archived: true, status: 'error' })]),
-    { total: 2, running: 1, waiting: 1, queued: 0, error: 0 })
+  assert.deepEqual(tally([t('a', { status: 'waiting' }), t('b', { status: 'running' }), t('c', { archived: true, status: 'error' }), t('d', { parentId: 'b', status: 'running' })]),
+    { total: 2, running: 2, waiting: 1, queued: 0, error: 0 })
 })
