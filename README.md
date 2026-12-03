@@ -102,8 +102,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/) scoped to the p
 
 - Quick reply on "Needs you" cards, and dragging cards between columns
 - A session timeline for Mission Control
-- Plugins from the [ideas list](https://github.com/ReaperDxni/mango-plugins/issues): review panel, workflow
-  automation, project memory
+- More plugins: an in-app code review panel, workflow automation, project memory
 
 ## Related
 
