@@ -41,18 +41,6 @@ More are planned; see [Ideas](#ideas).
 Mango can also add a plugin from a git link, with the plugin's folder as the subpath. A plugin is trusted code with
 the same rights as Mango, so install only ones you trust, and read the code of ones you did not write.
 
-## Layout
-
-```
-assets/                   Logo
-plugins/
-  <plugin-id>/
-    mango-plugin.json     Manifest: id, name, version, settings
-    main.js               The module: export function activate(mango) { … }
-    main.test.mjs         Tests for the plugin's own logic (optional)
-    README.md             What it does, its settings, what it reaches
-```
-
 ## Write a plugin
 
 1. Make `plugins/<plugin-id>/` with a `mango-plugin.json` and a `main.js` that exports `activate(mango)`.
