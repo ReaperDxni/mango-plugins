@@ -12,9 +12,9 @@ A board of every agent chat in every open project. Each card is one chat and sho
 Open it from the tool strip (the dashboard icon), the command palette (**Open Mission Control**), `Ctrl/⌘ Shift M`,
 or `/mission` in a chat.
 
-- **Group by** Status (Needs you, Running, Queued, Idle, Failed, Done), Project, or Agent, shown as **Cards** (a grid under each heading) or **Columns** (a kanban board).
+- **Group by** Status (Needs you, Running, Queued, Idle, Failed, Done), Project, or Agent, as a grid of cards under each heading. Empty groups are left out.
 - **Filter** with the search box, the project chips, and the Archived toggle.
-- **Click** a card to open its chat. **Right click** for Open, Stop and Rename. The square button stops a running chat.
+- **Click** a card to open its chat. **Right click** for Open, Stop and Rename. The Stop button appears on a running card when you hover it.
 - **New chat** starts one in the active project; in Project grouping each column has its own **+**.
 - Chats that need you are counted on the tool strip and in the titlebar. Optional toasts and system notifications
   tell you when one needs you, fails, or finishes a turn (not for the chat you are looking at).

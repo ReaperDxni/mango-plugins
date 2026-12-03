@@ -14,15 +14,13 @@
 
 /** Board columns in status mode, in the order a person wants to look at them. */
 export const STATUS_COLUMNS = [
-  { key: 'waiting', title: 'Needs you', hint: 'Asking for an approval or an answer', always: true },
-  { key: 'running', title: 'Running', hint: 'An agent is working', always: true },
-  { key: 'queued', title: 'Queued', hint: 'Message sent, agent not started', always: false },
-  { key: 'working', title: 'Idle', hint: 'Turn finished, waiting for your next message', always: true },
-  { key: 'error', title: 'Failed', hint: 'The last run ended in an error', always: false },
-  { key: 'done', title: 'Done', hint: 'Marked done', always: false },
+  { key: 'waiting', title: 'Needs you', hint: 'Asking for an approval or an answer' },
+  { key: 'running', title: 'Running', hint: 'An agent is working' },
+  { key: 'queued', title: 'Queued', hint: 'Message sent, agent not started' },
+  { key: 'working', title: 'Idle', hint: 'Turn finished, waiting for your next message' },
+  { key: 'error', title: 'Failed', hint: 'The last run ended in an error' },
+  { key: 'done', title: 'Done', hint: 'Marked done' },
 ]
-
-export const STATUS_LABELS = Object.fromEntries(STATUS_COLUMNS.map(c => [c.key, c.title]))
 
 /** How urgent a status is, lowest first; orders cards inside a column. */
 const URGENCY = { waiting: 0, error: 1, running: 2, queued: 3, working: 4, done: 5 }
@@ -169,9 +167,8 @@ export function buildBoard({
       title: col.title,
       hint: col.hint,
       status: col.key,
-      always: col.always,
       cards: cards.filter(c => c.thread.status === col.key),
-    })).filter(col => col.always || col.cards.length > 0)
+    })).filter(col => col.cards.length > 0)
   }
   return columns
 }
@@ -188,73 +185,62 @@ export function tally(threads) {
   return out
 }
 
+/** One quiet line for the top of the board: only what is happening. */
+export function summary(sum) {
+  const parts = []
+  if (sum.running + sum.queued) parts.push(`${sum.running + sum.queued} running`)
+  if (sum.waiting) parts.push(`${sum.waiting} ${sum.waiting === 1 ? 'needs' : 'need'} you`)
+  if (sum.error) parts.push(`${sum.error} failed`)
+  return parts.length ? parts.join(' · ') : sum.total ? 'All quiet' : ''
+}
+
 /* ------------------------------------------------------------------ styles */
 
 const CSS = `
 .mc { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg-canvas); color: var(--fg); font-family: var(--font-ui); }
-.mc-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line-soft); }
-.mc-title { font-size: var(--text-lg); font-weight: 600; margin-right: var(--space-2); }
-.mc-sum { font-size: var(--text-sm); color: var(--fg-subtle); display: flex; gap: var(--space-3); }
-.mc-sum b { color: var(--fg-muted); font-weight: 600; }
+.mc-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-5) var(--space-6) var(--space-3); }
+.mc-title { font-size: var(--text-xl); font-weight: 600; letter-spacing: -0.01em; }
+.mc-sum { font-size: var(--text-sm); color: var(--fg-subtle); }
 .mc-spacer { flex: 1; }
-.mc-seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
-.mc-seg button { background: transparent; color: var(--fg-subtle); border: 0; padding: 4px 10px; font: inherit; font-size: var(--text-sm); cursor: pointer; }
-.mc-seg button + button { border-left: 1px solid var(--line); }
-.mc-seg button:hover { background: var(--bg-hover); color: var(--fg); }
-.mc-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
-.mc-search { background: var(--bg-inset); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px 10px; font: inherit; font-size: var(--text-sm); width: 200px; }
+.mc-seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--bg-inset); border-radius: var(--radius-sm); }
+.mc-seg button { background: transparent; color: var(--fg-subtle); border: 0; border-radius: var(--radius-xs); padding: 3px 10px; font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.mc-seg button:hover { color: var(--fg); }
+.mc-seg button[aria-pressed="true"] { background: var(--bg-active); color: var(--fg); }
+.mc-search { background: var(--bg-inset); color: var(--fg); border: 1px solid transparent; border-radius: var(--radius-sm); padding: 4px 10px; font: inherit; font-size: var(--text-sm); width: 180px; }
 .mc-search:focus { outline: none; border-color: var(--accent-line); }
-.mc-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line-soft); align-items: center; }
-.mc-chips label { font-size: var(--text-xs); color: var(--fg-subtle); margin-right: var(--space-1); }
-.mc-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--bg-panel); color: var(--fg-muted); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px 10px 2px 4px; font: inherit; font-size: var(--text-xs); cursor: pointer; }
-.mc-chip[aria-pressed="false"] { opacity: 0.45; }
+.mc-text-btn { background: none; border: 0; padding: 0; font: inherit; font-size: var(--text-sm); color: var(--fg-subtle); cursor: pointer; }
+.mc-text-btn:hover, .mc-text-btn[aria-pressed="true"] { color: var(--fg); }
+.mc-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0 var(--space-6) var(--space-2); align-items: center; }
+.mc-chip { display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--fg-muted); border: 0; border-radius: var(--radius-pill); padding: 2px 10px 2px 4px; font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.mc-chip[aria-pressed="false"] { opacity: 0.4; }
 .mc-chip:hover { background: var(--bg-hover); }
-.mc-check { display: inline-flex; gap: 6px; align-items: center; font-size: var(--text-xs); color: var(--fg-subtle); cursor: pointer; }
-.mc-board { flex: 1; min-height: 0; display: flex; gap: var(--space-3); padding: var(--space-4); overflow: auto; align-items: flex-start; }
-.mc-col { flex: 0 0 292px; display: flex; flex-direction: column; gap: var(--space-2); background: var(--bg-app); border: 1px solid var(--line-soft); border-radius: var(--radius-md); padding: var(--space-2); max-height: 100%; min-height: 120px; }
-.mc-col-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--fg-muted); }
-.mc-col-head .mc-count { color: var(--fg-faint); font-weight: 500; font-size: var(--text-xs); }
-.mc-col-head .mc-pip { width: 8px; height: 8px; border-radius: 50%; background: var(--ripe-idle); }
-.mc-col[data-status="waiting"] .mc-pip { background: var(--ripe-waiting); }
-.mc-col[data-status="running"] .mc-pip { background: var(--ripe-running); }
-.mc-col[data-status="queued"] .mc-pip { background: var(--ripe-queued); }
-.mc-col[data-status="error"] .mc-pip { background: var(--ripe-error); }
-.mc-col[data-status="done"] .mc-pip { background: var(--ripe-done); }
-.mc-cards { display: flex; flex-direction: column; gap: var(--space-2); overflow-y: auto; min-height: 0; }
-.mc-empty { font-size: var(--text-xs); color: var(--fg-faint); padding: var(--space-3) var(--space-2); }
-.mc-card { display: flex; flex-direction: column; gap: 6px; background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); cursor: pointer; text-align: left; color: inherit; font: inherit; }
-.mc-card:hover { background: var(--bg-raised); border-color: var(--line-strong); }
-.mc-card[data-status="waiting"] { border-color: var(--ripe-waiting); }
-.mc-card[data-status="error"] { border-color: var(--ripe-error); }
+.mc-board { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-3) var(--space-6) var(--space-8); overflow: auto; }
+.mc-group-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--text-sm); font-weight: 500; color: var(--fg-subtle); }
+.mc-group-head .mc-count { color: var(--fg-faint); }
+.mc-pip { width: 7px; height: 7px; border-radius: 50%; background: var(--ripe-idle); }
+.mc-group[data-status="waiting"] .mc-pip { background: var(--ripe-waiting); }
+.mc-group[data-status="running"] .mc-pip { background: var(--ripe-running); }
+.mc-group[data-status="queued"] .mc-pip { background: var(--ripe-queued); }
+.mc-group[data-status="error"] .mc-pip { background: var(--ripe-error); }
+.mc-group[data-status="done"] .mc-pip { background: var(--ripe-done); }
+.mc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-3); }
+.mc-empty { font-size: var(--text-sm); color: var(--fg-faint); }
+.mc-card { position: relative; display: flex; flex-direction: column; gap: var(--space-1); background: var(--bg-panel); border-radius: var(--radius-lg); padding: var(--space-4); cursor: pointer; color: inherit; font: inherit; transition: background var(--dur-fast); }
+.mc-card:hover { background: var(--bg-raised); }
+.mc-card:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.mc-card[data-status="waiting"] { box-shadow: inset 3px 0 0 var(--ripe-waiting); }
+.mc-card[data-status="error"] { box-shadow: inset 3px 0 0 var(--ripe-error); }
 .mc-card-top { display: flex; align-items: center; gap: var(--space-2); }
 .mc-card-title { flex: 1; min-width: 0; font-size: var(--text-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mc-agent { font-size: var(--text-2xs); color: var(--fg-subtle); background: var(--bg-inset); border: 1px solid var(--line-soft); border-radius: var(--radius-pill); padding: 1px 8px; white-space: nowrap; }
-.mc-where { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--fg-subtle); min-width: 0; }
-.mc-where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mc-doing { font-size: var(--text-sm); color: var(--fg-muted); line-height: var(--leading-tight); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.mc-time { font-size: var(--text-xs); color: var(--fg-faint); }
+.mc-stop { display: none; }
+.mc-card:hover .mc-stop, .mc-card:focus-within .mc-stop { display: inline-flex; }
+.mc-card:hover .mc-time.mc-has-stop, .mc-card:focus-within .mc-time.mc-has-stop { display: none; }
+.mc-meta { font-size: var(--text-xs); color: var(--fg-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-doing { margin-top: var(--space-1); font-size: var(--text-sm); color: var(--fg-muted); line-height: var(--leading-tight); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .mc-card[data-status="waiting"] .mc-doing { color: var(--ripe-waiting-fg); }
 .mc-card[data-status="error"] .mc-doing { color: var(--ripe-error-fg); }
-.mc-foot { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-2xs); color: var(--fg-faint); }
-.mc-foot .mc-spacer { flex: 1; }
-.mc-pill { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-2xs); font-weight: 600; color: var(--fg-subtle); }
-.mc-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ripe-idle); }
-.mc-pill[data-status="waiting"] { color: var(--ripe-waiting-fg); }
-.mc-pill[data-status="waiting"]::before { background: var(--ripe-waiting); }
-.mc-pill[data-status="running"] { color: var(--ripe-running-fg); }
-.mc-pill[data-status="running"]::before { background: var(--ripe-running); }
-.mc-pill[data-status="queued"]::before { background: var(--ripe-queued); }
-.mc-pill[data-status="error"] { color: var(--ripe-error-fg); }
-.mc-pill[data-status="error"]::before { background: var(--ripe-error); }
-.mc-pill[data-status="done"]::before { background: var(--ripe-done); }
-.mc-board[data-layout="cards"] { flex-direction: column; align-items: stretch; gap: var(--space-5); }
-.mc-board[data-layout="cards"] .mc-col { flex: none; background: transparent; border: 0; padding: 0; max-height: none; min-height: 0; }
-.mc-board[data-layout="cards"] .mc-col-head { padding: 0 var(--space-1); font-size: var(--text-md); }
-.mc-board[data-layout="cards"] .mc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-3); overflow: visible; }
-.mc-board[data-layout="cards"] .mc-card { padding: var(--space-4); gap: var(--space-2); box-shadow: 0 1px 0 var(--line-soft); transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast); }
-.mc-board[data-layout="cards"] .mc-card:hover { transform: translateY(-1px); }
-.mc-board[data-layout="cards"] .mc-card-title { font-size: var(--text-lg); }
-.mc-board[data-layout="cards"] .mc-doing { -webkit-line-clamp: 3; min-height: 2.5em; }
-.mc-board[data-layout="cards"] .mc-empty { padding: var(--space-1); }
+.mc-sub { margin-top: var(--space-1); font-size: var(--text-xs); color: var(--fg-faint); }
 .mc-none { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; gap: var(--space-3); color: var(--fg-subtle); font-size: var(--text-md); }
 `
 
@@ -269,7 +255,6 @@ export function activate(mango) {
   /** The person's own view choices; kept across restarts. Settings supply the first values. */
   const view = ref({
     groupBy: mango.settings.get('groupBy') || 'status',
-    layout: 'cards',
     hiddenProjects: [],
     query: '',
     showArchived: false,
@@ -331,6 +316,7 @@ export function activate(mango) {
         const live = thread.status === 'running' || thread.status === 'queued'
         const doing = activityOf(thread)
         const working = children.filter(c => c.status === 'running').length
+        const meta = [projectName(thread.projectPath), thread.branch, agentLabel(thread.agent)].filter(Boolean).join(' · ')
         return h('div', {
           key: thread.id, class: 'mc-card', role: 'button', tabindex: 0, 'data-status': thread.status,
           onClick: () => mango.chat.show(thread.id),
@@ -340,42 +326,32 @@ export function activate(mango) {
           h('div', { class: 'mc-card-top' }, [
             h(ThreadDot, { threadId: thread.id }),
             h('div', { class: 'mc-card-title', title: thread.title }, thread.title || 'Untitled chat'),
-            h('span', { class: 'mc-agent', title: thread.model || undefined }, agentLabel(thread.agent)),
-          ]),
-          h('div', { class: 'mc-where' }, [
-            h(ProjectBadge, { path: thread.projectPath, size: 'sm' }),
-            h('span', {}, projectName(thread.projectPath)),
-            thread.branch ? h('span', { title: thread.worktree || undefined }, `· ${thread.branch}`) : null,
-          ]),
-          doing ? h('div', { class: 'mc-doing' }, doing) : null,
-          h('div', { class: 'mc-foot' }, [
-            h('span', { class: 'mc-pill', 'data-status': thread.status }, STATUS_LABELS[thread.status] ?? thread.status),
-            h('span', {}, `· ${ago(thread.updatedAt ?? 0, now.value)}`),
-            children.length
-              ? h('span', {}, `· ${children.length} sub-agent${children.length === 1 ? '' : 's'}${working ? `, ${working} running` : ''}`)
-              : null,
-            h('span', { class: 'mc-spacer' }),
+            h('span', { class: ['mc-time', live && 'mc-has-stop'] }, ago(thread.updatedAt ?? 0, now.value)),
             live
-              ? h(IconButton, { label: 'Stop', size: 'sm', onClick: e => { e.stopPropagation(); stop(thread) } }, () => h(Icon, { icon: 'square' }))
+              ? h('span', { class: 'mc-stop' }, h(IconButton, { label: 'Stop', size: 'sm', onClick: e => { e.stopPropagation(); stop(thread) } }, () => h(Icon, { icon: 'square' })))
               : null,
           ]),
+          h('div', { class: 'mc-meta', title: thread.model || undefined }, meta),
+          doing ? h('div', { class: 'mc-doing' }, doing) : null,
+          children.length
+            ? h('div', { class: 'mc-sub' }, `${children.length} sub-agent${children.length === 1 ? '' : 's'}${working ? ` · ${working} running` : ''}`)
+            : null,
         ])
       }
 
-      const column = col =>
-        h('section', { class: 'mc-col', 'data-status': col.status ?? '', key: col.key }, [
-          h('header', { class: 'mc-col-head', title: col.hint || undefined }, [
+      const group = col =>
+        h('section', { class: 'mc-group', 'data-status': col.status ?? '', key: col.key }, [
+          h('header', { class: 'mc-group-head' }, [
             col.projectPath ? h(ProjectBadge, { path: col.projectPath, size: 'sm' }) : h('span', { class: 'mc-pip' }),
             h('span', {}, col.title),
             h('span', { class: 'mc-count' }, String(col.cards.length)),
-            h('span', { class: 'mc-spacer' }),
             col.projectPath
               ? h(IconButton, { label: 'New chat in this project', size: 'sm', onClick: () => newChat(col.projectPath) }, () => h(Icon, { icon: 'plus' }))
               : null,
           ]),
-          h('div', { class: 'mc-cards' }, col.cards.length
-            ? col.cards.map(card)
-            : [h('div', { class: 'mc-empty' }, 'Nothing here.')]),
+          col.cards.length
+            ? h('div', { class: 'mc-cards' }, col.cards.map(card))
+            : h('div', { class: 'mc-empty' }, 'No chats yet.'),
         ])
 
       const seg = (options, current, onPick) =>
@@ -386,51 +362,43 @@ export function activate(mango) {
         const all = threads()
         const sum = tally(all)
         const projects = [...new Set([...mango.workspace.openProjects(), ...all.map(t => t.projectPath)])]
-        const empty = columns.value.every(c => c.cards.length === 0) && all.filter(t => !t.archived).length === 0
+        const empty = all.filter(t => !t.archived).length === 0
+        const hasArchived = all.some(t => t.archived)
 
         return h('div', { class: 'mc' }, [
           h('div', { class: 'mc-top' }, [
             h('div', { class: 'mc-title' }, 'Mission Control'),
-            h('div', { class: 'mc-sum' }, [
-              h('span', {}, [h('b', {}, String(sum.running + sum.queued)), ' running']),
-              h('span', {}, [h('b', {}, String(sum.waiting)), ' need you']),
-              h('span', {}, [h('b', {}, String(sum.error)), ' failed']),
-              h('span', {}, [h('b', {}, String(sum.total)), ' chats']),
-            ]),
+            h('div', { class: 'mc-sum' }, summary(sum)),
             h('div', { class: 'mc-spacer' }),
+            hasArchived
+              ? h('button', { type: 'button', class: 'mc-text-btn', 'aria-pressed': String(view.value.showArchived), onClick: () => patch({ showArchived: !view.value.showArchived }) }, 'Archived')
+              : null,
             seg([['status', 'Status'], ['project', 'Project'], ['agent', 'Agent']], view.value.groupBy, v => patch({ groupBy: v })),
-            seg([['cards', 'Cards'], ['columns', 'Columns']], view.value.layout, v => patch({ layout: v })),
             h('input', {
-              class: 'mc-search', type: 'search', placeholder: 'Filter chats', value: view.value.query,
+              class: 'mc-search', type: 'search', placeholder: 'Filter', value: view.value.query,
               onInput: e => { view.value = { ...view.value, query: e.target.value } },
             }),
             h(Button, { variant: 'primary', size: 'sm', onClick: () => newChat() }, () => [h(Icon, { icon: 'plus' }), 'New chat']),
           ]),
           projects.length > 1 || view.value.hiddenProjects.length
-            ? h('div', { class: 'mc-chips' }, [
-                h('label', {}, 'Projects'),
-                ...projects.map(path => {
-                  const on = !view.value.hiddenProjects.includes(path)
-                  return h('button', {
-                    type: 'button', class: 'mc-chip', 'aria-pressed': String(on), title: path,
-                    onClick: () => patch({
-                      hiddenProjects: on ? [...view.value.hiddenProjects, path] : view.value.hiddenProjects.filter(p => p !== path),
-                    }),
-                  }, [h(ProjectBadge, { path, size: 'sm' }), projectName(path)])
-                }),
-                h('span', { class: 'mc-spacer' }),
-                h('label', { class: 'mc-check' }, [
-                  h('input', { type: 'checkbox', checked: view.value.showArchived, onChange: e => patch({ showArchived: e.target.checked }) }),
-                  'Archived',
-                ]),
-              ])
+            ? h('div', { class: 'mc-chips' }, projects.map(path => {
+                const on = !view.value.hiddenProjects.includes(path)
+                return h('button', {
+                  type: 'button', class: 'mc-chip', 'aria-pressed': String(on), title: path,
+                  onClick: () => patch({
+                    hiddenProjects: on ? [...view.value.hiddenProjects, path] : view.value.hiddenProjects.filter(p => p !== path),
+                  }),
+                }, [h(ProjectBadge, { path, size: 'sm' }), projectName(path)])
+              }))
             : null,
           empty
             ? h('div', { class: 'mc-none' }, [
                 h('div', {}, 'No chats yet. Start one and it shows up here.'),
                 h(Button, { variant: 'primary', onClick: () => newChat() }, () => 'New chat'),
               ])
-            : h('div', { class: 'mc-board', 'data-layout': view.value.layout }, columns.value.map(column)),
+            : columns.value.length === 0
+              ? h('div', { class: 'mc-none' }, 'No chats match.')
+              : h('div', { class: 'mc-board' }, columns.value.map(group)),
         ])
       }
     },

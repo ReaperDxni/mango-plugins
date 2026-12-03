@@ -1,15 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildBoard, activityOf, ago, tally, matchesQuery, projectName } from './main.js'
+import { buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary } from './main.js'
 
 const t = (id, over = {}) => ({
   id, projectPath: '/work/alpha', title: id, agent: 'claude', model: 'm', status: 'working',
   messages: [], createdAt: 1, updatedAt: 1, ...over,
 })
 
-test('status mode: urgent chats first, empty optional columns hidden', () => {
+test('status mode: urgent chats first, empty groups hidden', () => {
   const cols = buildBoard({ threads: [t('a', { status: 'running', updatedAt: 5 }), t('b', { status: 'waiting' }), t('c', { status: 'running', updatedAt: 9 })] })
-  assert.deepEqual(cols.map(c => c.status), ['waiting', 'running', 'working'])
+  assert.deepEqual(cols.map(c => c.status), ['waiting', 'running'])
   assert.deepEqual(cols[1].cards.map(c => c.thread.id), ['c', 'a'])
 })
 
@@ -63,4 +63,11 @@ test('small helpers', () => {
   assert.equal(matchesQuery(t('a'), ''), true)
   assert.deepEqual(tally([t('a', { status: 'waiting' }), t('b', { status: 'running' }), t('c', { archived: true, status: 'error' }), t('d', { parentId: 'b', status: 'running' })]),
     { total: 2, running: 2, waiting: 1, queued: 0, error: 0 })
+})
+
+test('summary only names what is happening', () => {
+  assert.equal(summary({ total: 3, running: 2, queued: 0, waiting: 1, error: 0 }), '2 running · 1 needs you')
+  assert.equal(summary({ total: 3, running: 0, queued: 1, waiting: 2, error: 1 }), '1 running · 2 need you · 1 failed')
+  assert.equal(summary({ total: 3, running: 0, queued: 0, waiting: 0, error: 0 }), 'All quiet')
+  assert.equal(summary({ total: 0, running: 0, queued: 0, waiting: 0, error: 0 }), '')
 })
