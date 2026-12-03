@@ -1,0 +1,57 @@
+{
+  "id": "mission-control",
+  "name": "Mission Control",
+  "version": "0.1.0",
+  "description": "A board of every agent chat across your projects: what each one is working on, which project it is in, and which need you.",
+  "author": "ReaperDxni",
+  "homepage": "https://github.com/ReaperDxni/mango-plugins/tree/main/plugins/mission-control",
+  "main": "main.js",
+  "minAppVersion": "0.4.2",
+  "settings": [
+    {
+      "key": "groupBy",
+      "type": "select",
+      "label": "Group the board by",
+      "description": "Status gives one column per state. Project and Agent give one column per project or agent.",
+      "default": "status",
+      "options": [
+        { "value": "status", "label": "Status" },
+        { "value": "project", "label": "Project" },
+        { "value": "agent", "label": "Agent" }
+      ]
+    },
+    {
+      "key": "showSubagents",
+      "type": "boolean",
+      "label": "Show sub-agent chats as their own cards",
+      "description": "Off folds them into their parent's card as a count.",
+      "default": false
+    },
+    {
+      "key": "notifyWaiting",
+      "type": "boolean",
+      "label": "Tell me when an agent needs me",
+      "description": "A toast when a chat asks for an approval or answers a question, unless it is the chat in view.",
+      "default": true
+    },
+    {
+      "key": "notifyError",
+      "type": "boolean",
+      "label": "Tell me when an agent fails",
+      "default": true
+    },
+    {
+      "key": "notifyFinished",
+      "type": "boolean",
+      "label": "Tell me when an agent finishes a turn",
+      "default": false
+    },
+    {
+      "key": "systemNotify",
+      "type": "boolean",
+      "label": "Also send a system notification",
+      "description": "For the events above, when Mango is not the window in front.",
+      "default": false
+    }
+  ]
+}
