@@ -15,10 +15,15 @@ A board of every agent chat in every open project. Each card is one chat and sho
 
 Open it from the tool strip, the command palette (**Open Mission Control**), `Ctrl/⌘ Shift M`, or `/mission` in a chat.
 
-- **Group by** Status (Needs you, Running, Queued, Idle, Failed, Done), Project, or Agent, as a grid of cards under each
-  heading. Empty groups are left out.
-- **Sort** by what needs attention first, latest activity, or title. **Filter** with the box (press `/`), the project
-  chips, and the Archived toggle.
+- **Group by** Status (Last used, Needs you, Running, Queued, Idle, Failed, Done), Project, or Agent, as a grid of cards
+  under each heading. Empty groups are left out.
+- **Last used** is the first group of the Status view: the five chats you used most recently that are not settled. They
+  also stay in their own status group.
+- **View** (next to Sort) shows or hides parts of the board: the summary line, tokens and cost on cards, archived chats,
+  and every group. Hovering a group's heading also shows a button to hide it. The View button counts what is hidden
+  ("View · 2 hidden"). Your choices are remembered.
+- **Sort** by what needs attention first, latest activity, or title. **Filter** with the box (press `/`) and the
+  project chips.
 - **Answer from the card.** A command waiting for approval has **Allow** and **Deny**. A plain question (one question, up
   to four options, and/or a typed answer) shows its options as buttons and an **Other…** field: press Enter to send.
   Anything bigger, such as several questions, picking more than one option, or a secret answer, is answered in its chat:
@@ -36,8 +41,8 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
 
 A card adds up what its chat's messages report: tokens, and cost when the agent's CLI says one (an agent on a
 subscription may report tokens only). A chat's sub-agents are counted in its card. The context bar shows how full the
-chat's window is and turns warm at 80%. The top of the board adds up the cost of the chats on it. Turn all of this off
-with **Show tokens, cost and context size on cards** in the plugin's settings.
+chat's window is and turns warm at 80%. The top of the board adds up the cost of the chats on it. Turn the card figures off
+with **View > Tokens and cost on cards** (or in the plugin's settings), and the board's total with **View > Summary line**.
 
 ## Remote environments
 

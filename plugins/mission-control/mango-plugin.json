@@ -1,7 +1,7 @@
 {
   "id": "mission-control",
   "name": "Mission Control",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A board of every agent chat across your projects: what each one is working on, which project it is in, and which need you.",
   "author": "ReaperDxni",
   "homepage": "https://github.com/ReaperDxni/mango-plugins/tree/main/plugins/mission-control",

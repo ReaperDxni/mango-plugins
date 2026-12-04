@@ -22,6 +22,15 @@ export const STATUS_COLUMNS = [
   { key: 'done', title: 'Done', hint: 'Marked done' },
 ]
 
+/** How many chats the "Last used" group holds. */
+export const RECENT_COUNT = 5
+
+/** The groups of the Status view, for the View menu: "Last used" first, then one per status. */
+export const STATUS_GROUPS = [
+  { key: 'recent', title: 'Last used', hint: `The ${RECENT_COUNT} chats used most recently, settled ones left out` },
+  ...STATUS_COLUMNS,
+]
+
 /** How urgent a status is, lowest first; orders cards inside a column. */
 const URGENCY = { waiting: 0, error: 1, running: 2, queued: 3, working: 4, done: 5 }
 
@@ -254,6 +263,7 @@ function comparator(sort, pinned) {
  *   hiddenProjects project paths the person switched off
  *   query          search text
  *   showArchived   include archived chats
+ *   hiddenGroups   keys of groups the person hid: they stay in the result, flagged `hidden`, so a menu can list them
  *   showSubagents  sub-agent chats get cards of their own; otherwise they fold into their parent's `children`
  *   openProjects   projects to give a column in project mode even when they have no chats yet
  */
@@ -267,6 +277,7 @@ export function buildBoard({
   openProjects = [],
   pinned = [],
   sort = 'urgency',
+  hiddenGroups = [],
 }) {
   const hidden = new Set(hiddenProjects)
   const visible = (threads ?? []).filter(
@@ -306,14 +317,21 @@ export function buildBoard({
       cards: cards.filter(c => c.thread.agent === agent),
     }))
   } else {
-    columns = STATUS_COLUMNS.map(col => ({
+    // "Last used": the latest chats that are not settled. They stay in their status group too.
+    const recent = cards
+      .filter(c => c.thread.status !== 'done')
+      .sort((a, b) => (b.thread.updatedAt ?? 0) - (a.thread.updatedAt ?? 0))
+      .slice(0, RECENT_COUNT)
+    columns = STATUS_GROUPS.map(col => ({
       key: `status:${col.key}`,
       title: col.title,
       hint: col.hint,
       status: col.key,
-      cards: cards.filter(c => c.thread.status === col.key),
+      cards: col.key === 'recent' ? recent : cards.filter(c => c.thread.status === col.key),
     })).filter(col => col.cards.length > 0)
   }
+  const hiddenKeys = new Set(hiddenGroups)
+  for (const col of columns) col.hidden = hiddenKeys.has(col.key)
   return columns
 }
 
@@ -363,11 +381,14 @@ const CSS = `
 .mc-group-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--text-sm); font-weight: 500; color: var(--fg-subtle); }
 .mc-group-head .mc-count { color: var(--fg-faint); }
 .mc-pip { width: 7px; height: 7px; border-radius: 50%; background: var(--ripe-idle); }
+.mc-group[data-status="recent"] .mc-pip { background: var(--accent); }
 .mc-group[data-status="waiting"] .mc-pip { background: var(--ripe-waiting); }
 .mc-group[data-status="running"] .mc-pip { background: var(--ripe-running); }
 .mc-group[data-status="queued"] .mc-pip { background: var(--ripe-queued); }
 .mc-group[data-status="error"] .mc-pip { background: var(--ripe-error); }
 .mc-group[data-status="done"] .mc-pip { background: var(--ripe-done); }
+.mc-hide { display: none; }
+.mc-group-head:hover .mc-hide, .mc-group-head:focus-within .mc-hide { display: inline-flex; }
 .mc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-3); }
 .mc-empty { font-size: var(--text-sm); color: var(--fg-faint); }
 .mc-card { position: relative; display: flex; flex-direction: column; gap: var(--space-1); background: var(--bg-panel); border-radius: var(--radius-lg); padding: var(--space-4); cursor: pointer; color: inherit; font: inherit; transition: background var(--dur-fast); }
@@ -412,6 +433,8 @@ export function activate(mango) {
   const view = ref({
     groupBy: mango.settings.get('groupBy') || 'status',
     hiddenProjects: [],
+    hiddenGroups: [],
+    showSummary: true,
     sort: 'urgency',
     query: '',
     showArchived: false,
@@ -464,8 +487,10 @@ export function activate(mango) {
           openProjects: mango.workspace.openProjects(),
           pinned: pinned.value,
           sort: view.value.sort,
+          hiddenGroups: view.value.hiddenGroups,
         }),
       )
+      const shown = computed(() => columns.value.filter(c => !c.hidden))
 
       const stop = thread => mango.chat.stop(thread.id)
       const rename = async thread => {
@@ -623,11 +648,36 @@ export function activate(mango) {
             col.projectPath
               ? h(IconButton, { label: 'New chat in this project', size: 'sm', onClick: () => newChat(col.projectPath) }, () => h(Icon, { icon: 'plus' }))
               : null,
+            h('span', { class: 'mc-hide' }, h(IconButton, { label: `Hide ${col.title}`, size: 'sm', onClick: () => toggleGroup(col.key) }, () => h(Icon, { icon: 'eye-off' }))),
           ]),
           col.cards.length
             ? h('div', { class: 'mc-cards' }, col.cards.map(card))
             : h('div', { class: 'mc-empty' }, 'No chats yet.'),
         ])
+
+      const toggleGroup = key => {
+        const hidden = view.value.hiddenGroups
+        patch({ hiddenGroups: hidden.includes(key) ? hidden.filter(k => k !== key) : [...hidden, key] })
+      }
+
+      /** What the View menu can show or hide: the groups of the current view. */
+      const groupChoices = () =>
+        view.value.groupBy === 'status'
+          ? STATUS_GROUPS.map(g => ({ key: `status:${g.key}`, title: g.title }))
+          : columns.value.map(c => ({ key: c.key, title: c.title }))
+
+      const viewMenu = e => {
+        const choices = groupChoices()
+        const showUsage = Boolean(mango.settings.get('showUsage'))
+        void mango.ui.contextMenu(e.currentTarget, [
+          { label: 'Summary line', group: 'Show', checked: view.value.showSummary, onSelect: () => patch({ showSummary: !view.value.showSummary }) },
+          { label: 'Tokens and cost on cards', checked: showUsage, onSelect: () => mango.settings.set('showUsage', !showUsage) },
+          { label: 'Archived chats', checked: view.value.showArchived, onSelect: () => patch({ showArchived: !view.value.showArchived }) },
+          ...choices.map((g, i) => ({
+            label: g.title, group: i === 0 ? 'Groups' : undefined, checked: !view.value.hiddenGroups.includes(g.key), onSelect: () => toggleGroup(g.key),
+          })),
+        ])
+      }
 
       const seg = (options, current, onPick) =>
         h('div', { class: 'mc-seg', role: 'group' }, options.map(([value, label]) =>
@@ -638,17 +688,17 @@ export function activate(mango) {
         const sum = tally(all)
         const projects = [...new Set([...mango.workspace.openProjects(), ...all.map(t => t.projectPath)])]
         const empty = all.filter(t => !t.archived).length === 0
-        const hasArchived = all.some(t => t.archived)
+        const hiddenCount = groupChoices().filter(g => view.value.hiddenGroups.includes(g.key)).length
         const costTotal = all.filter(t => !t.archived).reduce((n, t) => addUsage(n, usageFor(t)), { tokens: 0, costUsd: null }).costUsd
 
         return h('div', { class: 'mc', onKeydown: onKey }, [
           h('div', { class: 'mc-top' }, [
             h('div', { class: 'mc-title' }, 'Mission Control'),
-            h('div', { class: 'mc-sum', title: costTotal != null ? 'Total used by the chats on the board, as the agents report it' : undefined }, summary(sum, mango.settings.get('showUsage') ? costTotal : null)),
-            h('div', { class: 'mc-spacer' }),
-            hasArchived
-              ? h('button', { type: 'button', class: 'mc-text-btn', 'aria-pressed': String(view.value.showArchived), onClick: () => patch({ showArchived: !view.value.showArchived }) }, 'Archived')
+            view.value.showSummary
+              ? h('div', { class: 'mc-sum', title: costTotal != null ? 'Total used by the chats on the board, as the agents report it' : undefined }, summary(sum, mango.settings.get('showUsage') ? costTotal : null))
               : null,
+            h('div', { class: 'mc-spacer' }),
+            h('button', { type: 'button', class: 'mc-text-btn', onClick: viewMenu }, hiddenCount ? `View · ${hiddenCount} hidden` : 'View'),
             h('button', {
               type: 'button', class: 'mc-text-btn',
               onClick: e => void mango.ui.contextMenu(e.currentTarget, SORTS.map(([value, label]) => ({
@@ -678,9 +728,9 @@ export function activate(mango) {
                 h('div', {}, 'No chats yet. Start one and it shows up here.'),
                 h(Button, { variant: 'primary', onClick: () => newChat() }, () => 'New chat'),
               ])
-            : columns.value.length === 0
-              ? h('div', { class: 'mc-none' }, 'No chats match.')
-              : h('div', { class: 'mc-board' }, columns.value.map(group)),
+            : shown.value.length === 0
+              ? h('div', { class: 'mc-none' }, columns.value.length ? 'Every group is hidden. Open View to show some.' : 'No chats match.')
+              : h('div', { class: 'mc-board' }, shown.value.map(group)),
         ])
       }
     },
