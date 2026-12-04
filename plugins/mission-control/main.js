@@ -125,6 +125,39 @@ export function pendingApproval(thread) {
   return null
 }
 
+
+/**
+ * The question a chat is waiting on, and whether the card can answer it by itself. Only a plain question qualifies:
+ * one question, up to four options (and/or a typed answer), nothing secret, nothing picked several at a time, no
+ * number format. Anything else is answered in its chat.
+ */
+export function pendingQuestion(thread) {
+  const messages = Array.isArray(thread?.messages) ? thread.messages : []
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const parts = Array.isArray(messages[i]?.parts) ? messages[i].parts : []
+    for (let j = parts.length - 1; j >= 0; j--) {
+      const part = parts[j]
+      if (part.type !== 'question' || part.state !== 'pending') continue
+      const questions = Array.isArray(part.questions) ? part.questions : []
+      const q = questions[0]
+      const options = (q?.options ?? []).map(o => ({ label: String(o.label), description: o.description ? String(o.description) : '' }))
+      const inline =
+        questions.length === 1 && !q.multiSelect && !q.secret && !q.format &&
+        options.length <= 4 && (options.length > 0 || Boolean(q.freeText))
+      return {
+        messageId: messages[i].id,
+        partIndex: j,
+        text: String(q?.question ?? part.title ?? ''),
+        options,
+        freeText: Boolean(q?.freeText),
+        placeholder: q?.placeholder ? String(q.placeholder) : '',
+        inline,
+      }
+    }
+  }
+  return null
+}
+
 /** What a chat has used so far: tokens, and the cost when the agent's CLI reported one (null otherwise). */
 export function usageOf(thread) {
   let input = 0
@@ -360,6 +393,9 @@ const CSS = `
 .mc-ctx { height: 3px; border-radius: 2px; background: var(--line-soft); overflow: hidden; margin-top: var(--space-2); }
 .mc-ctx > i { display: block; height: 100%; background: var(--fg-faint); border-radius: 2px; }
 .mc-ctx[data-high="true"] > i { background: var(--ripe-waiting); }
+.mc-options { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.mc-reply { flex: 1; min-width: 120px; background: var(--bg-inset); color: var(--fg); border: 1px solid transparent; border-radius: var(--radius-sm); padding: 4px 10px; font: inherit; font-size: var(--text-sm); }
+.mc-reply:focus { outline: none; border-color: var(--accent-line); }
 .mc-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .mc-none { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; gap: var(--space-3); color: var(--fg-subtle); font-size: var(--text-md); }
 `
@@ -405,6 +441,7 @@ export function activate(mango) {
   // Reaching into Mango's stores has no stability promise: use what is there, and nothing when it moved.
   const liveOf = id => mango.stores?.threads?.live?.[id]
   const canDecide = () => typeof mango.stores?.threads?.resolveApproval === 'function'
+  const canAnswer = () => typeof mango.stores?.threads?.answerQuestion === 'function'
 
   /* ---- the board */
 
@@ -449,6 +486,17 @@ export function activate(mango) {
         }
       }
 
+      const answer = (thread, question, text) => {
+        const value = String(text ?? '').trim()
+        if (!value) return
+        try {
+          mango.stores.threads.answerQuestion(thread.id, question.messageId, question.partIndex, [[value]])
+        } catch (error) {
+          mango.log.warn('Could not answer the question from the board:', error)
+          mango.chat.show(thread.id)
+        }
+      }
+
       const copySummary = async (thread, usage) => {
         try {
           await navigator.clipboard.writeText(summaryText(thread, usage))
@@ -477,6 +525,7 @@ export function activate(mango) {
         const working = children.filter(c => c.status === 'running').length
         const meta = [projectLabel(thread.projectPath), thread.branch, agentLabel(thread.agent)].filter(Boolean).join(' · ')
         const approval = thread.status === 'waiting' && canDecide() ? pendingApproval(thread) : null
+        const question = thread.status === 'waiting' && !approval && canAnswer() ? pendingQuestion(thread) : null
         const reconnecting = Boolean(liveOf(thread.id)?.reconnecting)
         const usage = totalUsage(thread, children)
         const used = mango.settings.get('showUsage') ? usageLine(usage) : ''
@@ -503,6 +552,22 @@ export function activate(mango) {
             ? h('div', { class: 'mc-actions' }, [
                 h(Button, { variant: 'primary', size: 'sm', onClick: e => { e.stopPropagation(); decide(thread, approval, true) } }, () => 'Allow'),
                 h(Button, { variant: 'secondary', size: 'sm', onClick: e => { e.stopPropagation(); decide(thread, approval, false) } }, () => 'Deny'),
+              ])
+            : null,
+          question?.inline
+            ? h('div', { class: 'mc-options', onClick: e => e.stopPropagation() }, [
+                ...question.options.map(option =>
+                  h(Button, { variant: 'secondary', size: 'sm', title: option.description || undefined, onClick: e => { e.stopPropagation(); answer(thread, question, option.label) } }, () => option.label)),
+                question.freeText
+                  ? h('input', {
+                      class: 'mc-reply', type: 'text', placeholder: question.placeholder || (question.options.length ? 'Other…' : 'Type an answer'),
+                      'aria-label': 'Your answer',
+                      onKeydown: e => {
+                        e.stopPropagation()
+                        if (e.key === 'Enter') { e.preventDefault(); answer(thread, question, e.target.value) }
+                      },
+                    })
+                  : null,
               ])
             : null,
           children.length

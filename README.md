@@ -27,7 +27,7 @@ plugins made for Mango, one folder each under [`plugins/`](plugins/).
 
 | Plugin | What it does | Needs |
 | --- | --- | --- |
-| [Mission Control](plugins/mission-control/) | A board of every agent chat across your projects: which agent, which project and branch, what it is doing now, what it has cost, and which ones need you. Allow or deny commands from the card. | Mango 0.4.2+ |
+| [Mission Control](plugins/mission-control/) | A board of every agent chat across your projects: which agent, which project and branch, what it is doing now, what it has cost, and which ones need you. Approve commands and answer questions from the card. | Mango 0.4.2+ |
 
 ![Mission Control](plugins/mission-control/screenshot.png)
 

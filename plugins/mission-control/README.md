@@ -19,7 +19,10 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
   heading. Empty groups are left out.
 - **Sort** by what needs attention first, latest activity, or title. **Filter** with the box (press `/`), the project
   chips, and the Archived toggle.
-- **Allow or Deny** a command right on a "Needs you" card. A question is answered in its chat: click the card.
+- **Answer from the card.** A command waiting for approval has **Allow** and **Deny**. A plain question (one question, up
+  to four options, and/or a typed answer) shows its options as buttons and an **Other…** field: press Enter to send.
+  Anything bigger, such as several questions, picking more than one option, or a secret answer, is answered in its chat:
+  click the card.
 - **Pin** a chat to keep it first in its group. **Copy summary** puts a chat's title, project, status, activity and usage
   on the clipboard. Both are in the card's right-click menu, with Open, Stop and Rename.
 - The Stop button appears on a running card when you hover it. **New chat** starts one in the active project; in Project
@@ -51,8 +54,8 @@ Group the board by, show sub-agent chats as their own cards, show usage, and the
 
 Mango's plugin API: `chat`, `workspace`, `ui`, `settings` and `storage`. It reads chats, and changes one only through
 `chat.stop`, `chat.rename` and `chat.create`. Two features go a little further, through `mango.stores`, which has no
-stability promise: **Allow / Deny** (answers the approval through Mango's chat store) and the **connection** marker
-(reads whether a remote run is reconnecting). If a future Mango moves these, the buttons and the marker go away and
+stability promise: **Allow / Deny and answering a question** (answered through Mango's chat store) and the **connection** marker
+(reads whether a remote run is reconnecting). If a future Mango moves these, those buttons and the marker go away and
 the rest keeps working. No network, no backend calls, nothing sent anywhere. Agent output is drawn as text, never as HTML.
 
 ## Developing

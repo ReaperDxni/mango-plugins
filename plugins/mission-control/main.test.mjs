@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, placeName, projectLabel, statusLabel, pendingApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText } from './main.js'
+import { buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, placeName, projectLabel, statusLabel, pendingApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion } from './main.js'
 
 const t = (id, over = {}) => ({
   id, projectPath: '/work/alpha', title: id, agent: 'claude', model: 'm', status: 'working',
@@ -144,4 +144,35 @@ test('summary can carry the total cost, and a copied summary lists the essential
   const text = summaryText(t('a', { title: 'Fix login', branch: 'main', status: 'running', messages: [agentMsg('1', [{ type: 'tool', tool: 'edit', target: 'a.ts', status: 'running' }])] }), { tokens: 12000, costUsd: 0.3 })
   assert.equal(text, 'Fix login\nalpha · main · Claude Code\nStatus: Running\nDoing: edit a.ts\nUsed: $0.30 · 12k tokens')
   assert.equal(statusLabel('waiting'), 'Needs you')
+})
+
+const askMsg = (id, q, state = 'pending') => agentMsg(id, [{ type: 'question', state, questions: Array.isArray(q) ? q : [q] }])
+
+test('pendingQuestion says what the card may answer by itself', () => {
+  const choice = t('a', { status: 'waiting', messages: [askMsg('m', { question: 'Which database?', options: [{ label: 'Postgres', description: 'Default' }, { label: 'SQLite' }] })] })
+  assert.deepEqual(pendingQuestion(choice), {
+    messageId: 'm', partIndex: 0, text: 'Which database?', freeText: false, placeholder: '', inline: true,
+    options: [{ label: 'Postgres', description: 'Default' }, { label: 'SQLite', description: '' }],
+  })
+  const typed = t('b', { messages: [askMsg('m', { question: 'Name it', options: [], freeText: true, placeholder: 'my-app' })] })
+  assert.equal(pendingQuestion(typed).inline, true)
+  assert.equal(pendingQuestion(typed).placeholder, 'my-app')
+  const other = t('c', { messages: [askMsg('m', { question: 'Which?', options: [{ label: 'A' }], freeText: true })] })
+  assert.equal(pendingQuestion(other).freeText, true)
+})
+
+test('pendingQuestion leaves hard questions to the chat', () => {
+  const inline = q => pendingQuestion(t('x', { messages: [askMsg('m', q)] })).inline
+  assert.equal(inline({ question: 'Pick any', options: [{ label: 'A' }, { label: 'B' }], multiSelect: true }), false)
+  assert.equal(inline({ question: 'Token?', options: [], freeText: true, secret: true }), false)
+  assert.equal(inline({ question: 'How many?', options: [], freeText: true, format: 'integer' }), false)
+  assert.equal(inline({ question: 'Too many', options: [1, 2, 3, 4, 5].map(n => ({ label: String(n) })) }), false)
+  assert.equal(inline({ question: 'Nothing to pick', options: [] }), false)
+  assert.equal(pendingQuestion(t('y', { messages: [askMsg('m', [{ question: 'a', options: [{ label: 'A' }] }, { question: 'b', options: [{ label: 'B' }] }])] })).inline, false)
+})
+
+test('pendingQuestion ignores answered questions and plain chats', () => {
+  assert.equal(pendingQuestion(t('a', { messages: [askMsg('m', { question: 'Q', options: [{ label: 'A' }] }, 'answered')] })), null)
+  assert.equal(pendingQuestion(t('b')), null)
+  assert.equal(pendingQuestion(t('c', { messages: [agentMsg('m', [{ type: 'approval', state: 'pending', command: 'ls' }])] })), null)
 })
