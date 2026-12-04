@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, placeName, projectLabel, statusLabel, pendingApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion } from './main.js'
+import { buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, placeName, projectLabel, statusLabel, pendingApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion, STATUS_GROUPS, RECENT_COUNT } from './main.js'
+
+/** The board without its "Last used" group, which repeats chats from the others. */
+const statusBoard = o => buildBoard(o).filter(c => c.status !== 'recent')
 
 const t = (id, over = {}) => ({
   id, projectPath: '/work/alpha', title: id, agent: 'claude', model: 'm', status: 'working',
@@ -8,7 +11,7 @@ const t = (id, over = {}) => ({
 })
 
 test('status mode: urgent chats first, empty groups hidden', () => {
-  const cols = buildBoard({ threads: [t('a', { status: 'running', updatedAt: 5 }), t('b', { status: 'waiting' }), t('c', { status: 'running', updatedAt: 9 })] })
+  const cols = statusBoard({ threads: [t('a', { status: 'running', updatedAt: 5 }), t('b', { status: 'waiting' }), t('c', { status: 'running', updatedAt: 9 })] })
   assert.deepEqual(cols.map(c => c.status), ['waiting', 'running'])
   assert.deepEqual(cols[1].cards.map(c => c.thread.id), ['c', 'a'])
 })
@@ -29,16 +32,16 @@ test('agent mode groups by agent', () => {
 
 test('sub-agents fold into their parent unless asked for, orphans stay', () => {
   const list = [t('p'), t('k', { parentId: 'p' }), t('o', { parentId: 'gone' })]
-  const folded = buildBoard({ threads: list }).flatMap(c => c.cards)
+  const folded = statusBoard({ threads: list }).flatMap(c => c.cards)
   assert.deepEqual(folded.map(c => c.thread.id).sort(), ['o', 'p'])
   assert.equal(folded.find(c => c.thread.id === 'p').children.length, 1)
-  const apart = buildBoard({ threads: list, showSubagents: true }).flatMap(c => c.cards)
+  const apart = statusBoard({ threads: list, showSubagents: true }).flatMap(c => c.cards)
   assert.equal(apart.length, 3)
 })
 
 test('filters: hidden projects, archived, query', () => {
   const list = [t('a'), t('b', { projectPath: '/work/beta' }), t('c', { archived: true })]
-  const ids = o => buildBoard({ threads: list, ...o }).flatMap(c => c.cards).map(c => c.thread.id).sort()
+  const ids = o => statusBoard({ threads: list, ...o }).flatMap(c => c.cards).map(c => c.thread.id).sort()
   assert.deepEqual(ids({}), ['a', 'b'])
   assert.deepEqual(ids({ hiddenProjects: ['/work/beta'] }), ['a'])
   assert.deepEqual(ids({ showArchived: true }), ['a', 'b', 'c'])
@@ -129,7 +132,7 @@ test('context fill is a clamped percentage, or null when unknown', () => {
 
 test('pinned chats lead their group, and sort order is honoured', () => {
   const list = [t('a', { updatedAt: 1, title: 'Zed' }), t('b', { updatedAt: 3, title: 'Amy' }), t('c', { updatedAt: 2, title: 'Max' })]
-  const ids = o => buildBoard({ threads: list, ...o })[0].cards.map(c => c.thread.id)
+  const ids = o => statusBoard({ threads: list, ...o })[0].cards.map(c => c.thread.id)
   assert.deepEqual(ids({}), ['b', 'c', 'a'])
   assert.deepEqual(ids({ sort: 'title' }), ['b', 'c', 'a'])
   assert.deepEqual(ids({ sort: 'recent' }), ['b', 'c', 'a'])
@@ -175,4 +178,40 @@ test('pendingQuestion ignores answered questions and plain chats', () => {
   assert.equal(pendingQuestion(t('a', { messages: [askMsg('m', { question: 'Q', options: [{ label: 'A' }] }, 'answered')] })), null)
   assert.equal(pendingQuestion(t('b')), null)
   assert.equal(pendingQuestion(t('c', { messages: [agentMsg('m', [{ type: 'approval', state: 'pending', command: 'ls' }])] })), null)
+})
+
+test('Last used holds the five latest chats that are not settled', () => {
+  const list = [
+    t('a', { updatedAt: 10, status: 'working' }), t('b', { updatedAt: 90, status: 'running' }), t('c', { updatedAt: 80, status: 'waiting' }),
+    t('d', { updatedAt: 70, status: 'done' }), t('e', { updatedAt: 60, status: 'working' }), t('f', { updatedAt: 50, status: 'error' }),
+    t('g', { updatedAt: 40, status: 'working' }), t('h', { updatedAt: 30, status: 'queued' }),
+  ]
+  const cols = buildBoard({ threads: list })
+  assert.equal(cols[0].key, 'status:recent')
+  assert.equal(cols[0].title, 'Last used')
+  assert.equal(RECENT_COUNT, 5)
+  assert.deepEqual(cols[0].cards.map(c => c.thread.id), ['b', 'c', 'e', 'f', 'g'])
+  // the chats stay in their own status group as well
+  assert.ok(cols.find(c => c.status === 'waiting').cards.some(c => c.thread.id === 'c'))
+  assert.ok(cols.find(c => c.status === 'done').cards.some(c => c.thread.id === 'd'))
+})
+
+test('Last used is left out when everything is settled, and only exists in the Status view', () => {
+  const settled = buildBoard({ threads: [t('a', { status: 'done' })] })
+  assert.deepEqual(settled.map(c => c.key), ['status:done'])
+  const byProject = buildBoard({ threads: [t('a')], groupBy: 'project' })
+  assert.ok(byProject.every(c => c.status !== 'recent'))
+  const byAgent = buildBoard({ threads: [t('a')], groupBy: 'agent' })
+  assert.ok(byAgent.every(c => c.status !== 'recent'))
+  assert.equal(STATUS_GROUPS[0].key, 'recent')
+  assert.deepEqual(STATUS_GROUPS.slice(1).map(g => g.key), ['waiting', 'running', 'queued', 'working', 'error', 'done'])
+})
+
+test('hidden groups stay in the result, flagged, so the menu can bring them back', () => {
+  const list = [t('a', { status: 'working' }), t('b', { status: 'running' })]
+  const cols = buildBoard({ threads: list, hiddenGroups: ['status:working', 'status:recent'] })
+  assert.deepEqual(cols.map(c => [c.key, c.hidden]), [['status:recent', true], ['status:running', false], ['status:working', true]])
+  const agents = buildBoard({ threads: list, groupBy: 'agent', hiddenGroups: ['agent:claude'] })
+  assert.equal(agents[0].hidden, true)
+  assert.ok(buildBoard({ threads: list }).every(c => c.hidden === false))
 })
