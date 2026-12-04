@@ -3,21 +3,38 @@
 A board of every agent chat in every open project. Each card is one chat and shows:
 
 - the **chat** it is (title, agent and model),
-- the **project** (and branch) it works in,
+- the **project** (and branch) it works in, and the environment for a remote project,
 - what it is **doing right now**: a pending approval or question, the tool that is running, or its last words,
-- how long ago it moved, and how many sub-agents it has.
+- what it has **used**: tokens, the cost when the agent's CLI reports one, and how full its context window is.
+
+![Mission Control, grouped by status](screenshot.png)
+
+*Sample chats in Mango's browser preview.*
 
 ## Using it
 
-Open it from the tool strip (the dashboard icon), the command palette (**Open Mission Control**), `Ctrl/⌘ Shift M`,
-or `/mission` in a chat.
+Open it from the tool strip, the command palette (**Open Mission Control**), `Ctrl/⌘ Shift M`, or `/mission` in a chat.
 
-- **Group by** Status (Needs you, Running, Queued, Idle, Failed, Done), Project, or Agent, as a grid of cards under each heading. Empty groups are left out.
-- **Filter** with the search box, the project chips, and the Archived toggle.
-- **Click** a card to open its chat. **Right click** for Open, Stop and Rename. The Stop button appears on a running card when you hover it.
-- **New chat** starts one in the active project; in Project grouping each column has its own **+**.
-- Chats that need you are counted on the tool strip and in the titlebar. Optional toasts and system notifications
-  tell you when one needs you, fails, or finishes a turn (not for the chat you are looking at).
+- **Group by** Status (Needs you, Running, Queued, Idle, Failed, Done), Project, or Agent, as a grid of cards under each
+  heading. Empty groups are left out.
+- **Sort** by what needs attention first, latest activity, or title. **Filter** with the box (press `/`), the project
+  chips, and the Archived toggle.
+- **Allow or Deny** a command right on a "Needs you" card. A question is answered in its chat: click the card.
+- **Pin** a chat to keep it first in its group. **Copy summary** puts a chat's title, project, status, activity and usage
+  on the clipboard. Both are in the card's right-click menu, with Open, Stop and Rename.
+- The Stop button appears on a running card when you hover it. **New chat** starts one in the active project; in Project
+  grouping each group has its own **+**.
+- Arrow keys move between cards, Enter opens one.
+- A remote run whose connection dropped is marked on its card. The run goes on in the environment while Mango reconnects.
+- Chats that need you are counted on the tool strip and in the titlebar. Optional toasts and system notifications tell
+  you when one needs you, fails, or finishes a turn (not for the chat you are looking at).
+
+## Usage and cost
+
+A card adds up what its chat's messages report: tokens, and cost when the agent's CLI says one (an agent on a
+subscription may report tokens only). A chat's sub-agents are counted in its card. The context bar shows how full the
+chat's window is and turns warm at 80%. The top of the board adds up the cost of the chats on it. Turn all of this off
+with **Show tokens, cost and context size on cards** in the plugin's settings.
 
 ## Remote environments
 
@@ -27,14 +44,16 @@ the remote project and its chats show up. It does not open or connect to environ
 
 ## Settings
 
-Group the board by, show sub-agent chats as their own cards, and the notification options.
-View choices (grouping, hidden projects, archived) are remembered across restarts.
+Group the board by, show sub-agent chats as their own cards, show usage, and the notification options. View choices
+(grouping, sort, hidden projects, archived) and pinned chats are remembered across restarts.
 
 ## What it reaches
 
-Only Mango's plugin API: `chat`, `workspace`, `ui`, `settings` and `storage`. It reads chats, never changes one
-except through `chat.stop`, `chat.rename` and `chat.create`. No network, no backend calls, nothing sent anywhere.
-Agent output is drawn as text, never as HTML.
+Mango's plugin API: `chat`, `workspace`, `ui`, `settings` and `storage`. It reads chats, and changes one only through
+`chat.stop`, `chat.rename` and `chat.create`. Two features go a little further, through `mango.stores`, which has no
+stability promise: **Allow / Deny** (answers the approval through Mango's chat store) and the **connection** marker
+(reads whether a remote run is reconnecting). If a future Mango moves these, the buttons and the marker go away and
+the rest keeps working. No network, no backend calls, nothing sent anywhere. Agent output is drawn as text, never as HTML.
 
 ## Developing
 
@@ -44,4 +63,4 @@ Plain JavaScript, no build step. `main.js` holds the app-independent logic as na
 node --test main.test.mjs
 ```
 
-Add the folder in **Settings > Plugins > Add local folder**, then press **Reload** after an edit.
+Add the folder in **Settings > Plugins > Add from a link > Add local folder**, then press **Reload** after an edit.

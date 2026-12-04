@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, placeName, projectLabel } from './main.js'
+import { buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, placeName, projectLabel, statusLabel, pendingApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText } from './main.js'
 
 const t = (id, over = {}) => ({
   id, projectPath: '/work/alpha', title: id, agent: 'claude', model: 'm', status: 'working',
@@ -82,4 +82,66 @@ test('remote projects name their environment', () => {
   const cols = buildBoard({ threads: [t('r', { projectPath: remote })], groupBy: 'project' })
   assert.equal(cols[0].title, 'shop on dev')
   assert.equal(matchesQuery(t('r', { projectPath: remote }), 'dev'), true)
+})
+
+const agentMsg = (id, parts, usage) => ({ id, role: 'agent', parts, createdAt: 1, usage })
+
+test('pendingApproval finds the open request and where it sits', () => {
+  const thread = t('a', { status: 'waiting', messages: [
+    agentMsg('m1', [{ type: 'approval', state: 'allowed', command: 'ls' }]),
+    agentMsg('m2', [{ type: 'text', text: 'ok' }, { type: 'approval', state: 'pending', command: 'rm -rf build' }]),
+  ] })
+  assert.deepEqual(pendingApproval(thread), { messageId: 'm2', partIndex: 1, command: 'rm -rf build' })
+  assert.equal(pendingApproval(t('b')), null)
+  assert.equal(pendingApproval(t('c', { messages: [agentMsg('m', [{ type: 'question', state: 'pending', questions: [] }])] })), null)
+})
+
+test('usage adds up per chat, and cost stays unknown when never reported', () => {
+  const withCost = t('a', { messages: [agentMsg('1', [], { input: 1000, output: 500, costUsd: 0.25 }), agentMsg('2', [], { input: 200, output: 100, costUsd: 0.5 })] })
+  assert.deepEqual(usageOf(withCost), { tokens: 1800, costUsd: 0.75 })
+  const noCost = t('b', { messages: [agentMsg('1', [], { input: 40, output: 10 })] })
+  assert.deepEqual(usageOf(noCost), { tokens: 50, costUsd: null })
+  assert.deepEqual(usageOf(t('c')), { tokens: 0, costUsd: null })
+  assert.deepEqual(addUsage(usageOf(noCost), usageOf(withCost)), { tokens: 1850, costUsd: 0.75 })
+  assert.deepEqual(addUsage(usageOf(noCost), usageOf(noCost)), { tokens: 100, costUsd: null })
+})
+
+test('usage formatting is short and honest', () => {
+  assert.equal(formatTokens(950), '950')
+  assert.equal(formatTokens(1500), '1.5k')
+  assert.equal(formatTokens(38200), '38k')
+  assert.equal(formatTokens(2_400_000), '2.4M')
+  assert.equal(formatCost(0.4237), '$0.42')
+  assert.equal(formatCost(0.004), '<$0.01')
+  assert.equal(formatCost(0), '$0.00')
+  assert.equal(formatCost(null), '')
+  assert.equal(usageLine({ tokens: 38200, costUsd: 0.42 }), '$0.42 · 38k tokens')
+  assert.equal(usageLine({ tokens: 900, costUsd: null }), '900 tokens')
+  assert.equal(usageLine({ tokens: 0, costUsd: null }), '')
+})
+
+test('context fill is a clamped percentage, or null when unknown', () => {
+  assert.equal(contextPct(t('a', { context: { used: 50_000, max: 200_000, at: 1 } })), 25)
+  assert.equal(contextPct(t('a', { context: { used: 300_000, max: 200_000, at: 1 } })), 100)
+  assert.equal(contextPct(t('a', { context: { used: 5, max: 0, at: 1 } })), null)
+  assert.equal(contextPct(t('a')), null)
+})
+
+test('pinned chats lead their group, and sort order is honoured', () => {
+  const list = [t('a', { updatedAt: 1, title: 'Zed' }), t('b', { updatedAt: 3, title: 'Amy' }), t('c', { updatedAt: 2, title: 'Max' })]
+  const ids = o => buildBoard({ threads: list, ...o })[0].cards.map(c => c.thread.id)
+  assert.deepEqual(ids({}), ['b', 'c', 'a'])
+  assert.deepEqual(ids({ sort: 'title' }), ['b', 'c', 'a'])
+  assert.deepEqual(ids({ sort: 'recent' }), ['b', 'c', 'a'])
+  assert.deepEqual(ids({ sort: 'title', pinned: ['a'] }), ['a', 'b', 'c'])
+  assert.deepEqual(ids({ sort: 'recent', pinned: ['c', 'a'] }), ['c', 'a', 'b'])
+})
+
+test('summary can carry the total cost, and a copied summary lists the essentials', () => {
+  assert.equal(summary({ total: 2, running: 1, queued: 0, waiting: 0, error: 0 }, 1.5), '1 running · $1.50')
+  assert.equal(summary({ total: 0, running: 0, queued: 0, waiting: 0, error: 0 }, 1.5), '')
+  assert.equal(summary({ total: 1, running: 0, queued: 0, waiting: 0, error: 0 }, null), 'All quiet')
+  const text = summaryText(t('a', { title: 'Fix login', branch: 'main', status: 'running', messages: [agentMsg('1', [{ type: 'tool', tool: 'edit', target: 'a.ts', status: 'running' }])] }), { tokens: 12000, costUsd: 0.3 })
+  assert.equal(text, 'Fix login\nalpha · main · Claude Code\nStatus: Running\nDoing: edit a.ts\nUsed: $0.30 · 12k tokens')
+  assert.equal(statusLabel('waiting'), 'Needs you')
 })
