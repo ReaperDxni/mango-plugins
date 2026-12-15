@@ -15,20 +15,23 @@ A board of every agent chat in every open project. Each card is one chat and sho
 
 Open it from the tool strip, the command palette (**Open Mission Control**), `Ctrl/⌘ Shift M`, or `/mission` in a chat.
 
-- **Group by** Status (Last used, Needs you, Running, Queued, Idle, Failed, Done), Project, or Agent, as a grid of cards
-  under each heading. Empty groups are left out.
-- **Last used** is the first group of the Status view: the five chats you used most recently that are not settled. They
-  also stay in their own status group.
-- **View** (next to Sort) shows or hides parts of the board: the summary line, tokens and cost on cards, archived chats,
-  and every group. Hovering a group's heading also shows a button to hide it. The View button counts what is hidden
-  ("View · 2 hidden"). Your choices are remembered.
-- **Sort** by what needs attention first, latest activity, or title. **Filter** with the box (press `/`) and the
-  project chips.
+- **Finished** shows successful unread results at the top until Mango marks them as seen. **Running** follows
+  immediately below. Both take priority within project and agent groups. **Last used** excludes both and Done.
+- Each card carries Mango's colored project badge and name. Matching names include parent folders.
+- **All projects** selects a project. **All chats** filters by status or pins and counts each chat once.
+  **Clear filters** restores the full selection without changing hidden groups.
+- **Open a chat** with a click or Enter. On a second display Mango opens a separate chat window and moves the
+  chat there until that window closes. Busy chats, single-display setups and older hosts open locally.
+  Shift-click or choose **Open here** to stay local. Disable **Open chats on another display** in Display to
+  make this the default. With several other displays, Mango uses the first one it reports.
+- **Display** controls compact cards, the summary, usage and archived chats. Hover over a group heading
+  to hide it. Select its name in the **Hidden** row to restore it.
+- **Sort** by priority, latest activity or title. Press **/** to search.
 - **Answer from the card.** A command waiting for approval has **Allow** and **Deny**. A plain question (one question, up
   to four options, and/or a typed answer) shows its options as buttons and an **Other…** field: press Enter to send.
   Anything bigger, such as several questions, picking more than one option, or a secret answer, is answered in its chat:
   click the card.
-- **Pin** a chat to keep it first in its group. **Copy summary** puts a chat's title, project, status, activity and usage
+- **Pin** a chat on its card to move it up within running or other chats. **Copy summary** puts a chat's title, project, status, activity and usage
   on the clipboard. Both are in the card's right-click menu, with Open, Stop and Rename.
 - The Stop button appears on a running card when you hover it. **New chat** starts one in the active project; in Project
   grouping each group has its own **+**.
@@ -57,11 +60,10 @@ Group the board by, show sub-agent chats as their own cards, show usage, and the
 
 ## What it reaches
 
-Mango's plugin API: `chat`, `workspace`, `ui`, `settings` and `storage`. It reads chats, and changes one only through
-`chat.stop`, `chat.rename` and `chat.create`. Two features go a little further, through `mango.stores`, which has no
-stability promise: **Allow / Deny and answering a question** (answered through Mango's chat store) and the **connection** marker
-(reads whether a remote run is reconnecting). If a future Mango moves these, those buttons and the marker go away and
-the rest keeps working. No network, no backend calls, nothing sent anywhere. Agent output is drawn as text, never as HTML.
+The board uses Mango's chat, workspace, UI, settings and storage APIs. Inline answers, approvals, connection
+indicators and opening a separate chat window depend on internal Mango stores. The plugin queries local monitor
+geometry through Mango's backend and delegates chat transfers to the windows store. If monitor lookup or the
+transfer fails, the chat opens locally. Agent output is rendered as text.
 
 ## Developing
 
