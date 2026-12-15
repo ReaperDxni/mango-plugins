@@ -37,12 +37,12 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
   Busy chats stay in the current window, as do all chats when no second display is available.
 - **Display** controls compact cards, the summary, usage, archived chats and optional sounds. Hover over a group heading
   to hide it. Select its name in the **Hidden** row to restore it.
-- **Sort** by priority, latest activity or title. Press **/** to search.
+- **Sort** by priority, latest activity or title. Running chats always stay in start order, oldest first. Press **/** to search.
 - **Answer from the card.** Each pending approval in **Needs you** shows its full command and reason when available, with separate **Allow** and **Deny** buttons. Subagents awaiting approval appear even when normally folded. A plain question (one question, up
   to four options, and/or a typed answer) shows its options as buttons and an **Other…** field: press Enter to send.
   Anything bigger, such as several questions, picking more than one option, or a secret answer, is answered in its chat:
   click the card.
-- **Pin** a chat on its card to move it up within running or other chats. **Copy summary** puts a chat's title, project, status, activity and usage
+- **Pin** a chat on its card to move it up when inactive. **Copy summary** puts a chat's title, project, status, activity and usage
   on the clipboard. Both are in the card's right-click menu, with Open, Stop and Rename.
 - The Stop button appears on a running card when you hover it. **New chat** starts one in the active project; in Project
   grouping each group has its own **+**.

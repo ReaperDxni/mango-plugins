@@ -13,7 +13,7 @@ const t = (id, over = {}) => ({
 test('status mode: urgent chats first, empty groups hidden', () => {
   const cols = statusBoard({ threads: [t('a', { status: 'running', updatedAt: 5 }), t('b', { status: 'waiting' }), t('c', { status: 'running', updatedAt: 9 })] })
   assert.deepEqual(cols.map(c => c.status), ['running', 'waiting'])
-  assert.deepEqual(cols[0].cards.map(c => c.thread.id), ['c', 'a'])
+  assert.deepEqual(cols[0].cards.map(c => c.thread.id), ['a', 'c'])
 })
 
 test('project mode: a column per project, open ones included while empty', () => {
@@ -344,4 +344,19 @@ test('a chat opens centered on the other display, with a local fallback', async 
   windows.openChatWindow = async () => { throw Error('busy') }
   await openChat(mango, 'fallback', true)
   assert.deepEqual(calls, [['a', { x: -1080, y: 20, width: 880, height: 700 }], 'busy', 'here', 'single', 'fallback'])
+})
+
+test('running chats stay in start order across updates, pins and new runs', () => {
+  const running = (id, start) => t(id, { status: 'running', messages: [{ role: 'agent', createdAt: start }] })
+  const a = running('z', 10), b = running('a', 20), c = running('b', 30)
+  const order = (sort, starts) => statusBoard({ threads: [c, b, a], pinned: ['a'], sort, starts })[0].cards.map(x => x.thread.id)
+  for (const sort of ['recent', 'title', 'urgency']) {
+    b.updatedAt += 100
+    assert.deepEqual(order(sort), ['z', 'a', 'b'])
+  }
+  const starts = new Map([['z', 10]])
+  a.messages.push({ role: 'agent', createdAt: 40 })
+  assert.deepEqual(order('recent', starts), ['z', 'a', 'b'])
+  starts.set('z', 50)
+  assert.deepEqual(order('recent', starts), ['a', 'b', 'z'])
 })

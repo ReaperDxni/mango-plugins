@@ -304,8 +304,14 @@ function byUrgency(a, b) {
   return d !== 0 ? d : (b.thread.updatedAt ?? 0) - (a.thread.updatedAt ?? 0)
 }
 
-/** Unread results, then running chats, then pins and the chosen order within each tier. */
-function comparator(sort, pinned) {
+// Reconstruct starts for chats already active when the plugin loads.
+function runStart(thread) {
+  return thread.messages?.findLast(m => m.role === 'agent' && !m.idle)?.createdAt
+    ?? thread.messages?.findLast(m => m.role === 'user')?.createdAt ?? thread.createdAt ?? 0
+}
+
+/** Running cards keep their place through tool updates, steering and pin changes. */
+function comparator(sort, pinned, starts) {
   const pins = new Set(pinned)
   const base =
     sort === 'recent' ? (a, b) => (b.thread.updatedAt ?? 0) - (a.thread.updatedAt ?? 0)
@@ -313,8 +319,11 @@ function comparator(sort, pinned) {
     : byUrgency
   return (a, b) =>
     Number(b.status === 'finished') - Number(a.status === 'finished') ||
-    Number(b.thread.status === 'running') - Number(a.thread.status === 'running') ||
-    (Number(pins.has(b.thread.id)) - Number(pins.has(a.thread.id))) || base(a, b)
+    Number(b.status === 'running') - Number(a.status === 'running') ||
+    (a.status === 'running'
+      ? (starts.get(a.thread.id) ?? runStart(a.thread)) - (starts.get(b.thread.id) ?? runStart(b.thread)) ||
+        a.thread.id.localeCompare(b.thread.id)
+      : (Number(pins.has(b.thread.id)) - Number(pins.has(a.thread.id))) || base(a, b))
 }
 
 /**
@@ -336,6 +345,7 @@ export function buildBoard({
   showArchived = false,
   showSubagents = false,
   openProjects = [],
+  starts = new Map(),
   pinned = [],
   sort = 'urgency',
   hiddenGroups = [],
@@ -358,7 +368,7 @@ export function buildBoard({
     }
   }
   for (const card of cards) card.children = children.get(card.thread.id) ?? []
-  cards.sort(comparator(sort, pinned))
+  cards.sort(comparator(sort, pinned, starts))
 
   let columns
   if (groupBy === 'project') {
@@ -382,7 +392,7 @@ export function buildBoard({
       .filter(c => c.status === 'working')
       .sort((a, b) => (b.thread.updatedAt ?? 0) - (a.thread.updatedAt ?? 0))
       .slice(0, RECENT_COUNT)
-      .sort(comparator(sort, pinned))
+      .sort(comparator(sort, pinned, starts))
     const inRecent = new Set(recent)
     columns = STATUS_GROUPS.map(col => ({
       key: `status:${col.key}`,
@@ -440,9 +450,8 @@ const CSS = `
 .mc-chip { display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--fg-muted); border: 0; border-radius: var(--radius-pill); padding: 2px 10px 2px 4px; font: inherit; font-size: var(--text-xs); cursor: pointer; }
 .mc-chip[aria-pressed="false"] { opacity: 0.4; }
 .mc-chip:hover { background: var(--bg-hover); }
-.mc-board { --mc-size: 275px; flex: 1; min-height: 0; min-width: 0; display: flex; flex-wrap: wrap; align-content: start; gap: var(--space-5) var(--space-3); padding: var(--space-5) var(--space-6); overflow: auto; }
-.mc-group { flex: 1 1 calc((var(--mc-size) + var(--space-3)) * var(--mc-slots) - var(--space-3)); max-width: 100%; }
-.mc-group.mc-folded { flex-basis: 100%; }
+.mc-board { --mc-size: 275px; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-5) var(--space-6); overflow: auto; }
+.mc-group { flex: none; }
 .mc-folded .mc-group-head { margin-bottom: 0; }
 .mc-group-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--text-sm); font-weight: 500; color: var(--fg-subtle); }
 .mc-group-head .mc-count { color: var(--fg-faint); }
@@ -482,7 +491,7 @@ const CSS = `
 .mc-toolbar .mc-chip:hover { background: var(--bg-hover); }
 .mc-toolbar .mc-chip[aria-pressed="true"] { background: var(--bg-active); color: var(--fg); }
 .mc-restore { color: var(--fg-subtle); font-size: var(--text-xs); }
-.mc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--mc-size), 100%), 1fr)); gap: var(--space-3); }
+.mc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--mc-size), 100%), 1fr)); gap: var(--space-3); }
 .mc-empty { font-size: var(--text-sm); color: var(--fg-faint); }
 .mc-card { position: relative; display: flex; flex-direction: column; gap: var(--space-1); background: var(--bg-panel); border-radius: var(--radius-lg); padding: var(--space-4); cursor: pointer; color: inherit; font: inherit; transition: background var(--dur-fast); }
 .mc-card:hover { background: var(--bg-raised); }
@@ -539,8 +548,8 @@ const CSS = `
 .mc-foot .mc-action:hover { background: var(--bg-active); }
 .mc-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mc-quiet { color: var(--ripe-waiting-fg); }
-.mc-rail { flex: 0 0 clamp(214px, 21%, 304px); overflow: auto; padding: 0 var(--space-4) var(--space-4); border-left: 1px solid var(--line-soft); background: var(--bg-inset); }
-.mc-rail h3 { font-size: var(--text-sm); margin: var(--space-5) 6px var(--space-2); font-weight: 600; }
+.mc-rail { flex: 0 0 clamp(214px, 21%, 304px); overflow: auto; padding: 0 var(--space-4) var(--space-4); border-left: 1px solid var(--line-soft); background: var(--bg-panel); }
+.mc-rail h3 { color: var(--fg); font-size: var(--text-sm); margin: var(--space-5) 6px var(--space-2); font-weight: 600; }
 .mc-today { margin: 0 6px; font-size: var(--text-xs); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
 .mc-row { display: flex; align-items: flex-start; gap: 9px; text-align: left; width: 100%; padding: 8px 6px; }
 .mc-row-body { display: grid; gap: 3px; min-width: 0; }
@@ -711,6 +720,11 @@ export function activate(mango) {
   })
 
   const threads = () => mango.chat.list()
+  const starts = new Map()
+  let lastStart = 0
+  for (const t of threads()) {
+    if (t.status === 'running' || t.status === 'waiting') starts.set(t.id, runStart(t))
+  }
 
   /** Pinned chats, by id; kept across restarts. */
   const pinned = ref(mango.storage.get('pinned') ?? [])
@@ -780,6 +794,7 @@ export function activate(mango) {
       const columns = computed(() =>
         buildBoard({
           threads: threads().filter(t => !dismissed.value.has(t.id) && !dismissed.value.has(t.parentId)),
+          starts,
           groupBy: view.value.groupBy,
           hiddenProjects: view.value.hiddenProjects,
           query: view.value.query,
@@ -1035,7 +1050,7 @@ export function activate(mango) {
         const filtering = focus.value !== 'all' || Boolean(view.value.query)
         const folds = filtering ? filteredFolds.value : view.value.collapsed
         const collapsed = folds.includes(col.key)
-        return h('section', { class: ['mc-group', collapsed && 'mc-folded'], style: { '--mc-slots': Math.max(1, col.cards.length) }, 'data-status': col.status ?? '', key: col.key }, [
+        return h('section', { class: ['mc-group', collapsed && 'mc-folded'], 'data-status': col.status ?? '', key: col.key }, [
           h('header', { class: 'mc-group-head' }, [
             h('button', {
               type: 'button', class: 'mc-fold', 'aria-expanded': String(!collapsed), 'aria-label': (collapsed ? 'Expand ' : 'Collapse ') + col.title,
@@ -1283,6 +1298,11 @@ export function activate(mango) {
   }
 
   mango.chat.onStatusChange((threadId, status) => {
+    if (status === 'running' && !starts.has(threadId)) {
+      lastStart = Math.max(Date.now(), lastStart + 1)
+      starts.set(threadId, lastStart)
+    }
+    if (status !== 'running' && status !== 'waiting') starts.delete(threadId)
     dismissed.value.delete(threadId)
     if (['running', 'waiting', 'queued', 'error'].includes(status)) record(threadId, status)
     if (status === 'error' && view.value.sound) chime(status)
