@@ -20,10 +20,7 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
 - Each card carries Mango's colored project badge and name. Matching names include parent folders.
 - **All projects** selects a project. **All chats** filters by status or pins and counts each chat once.
   **Clear filters** restores the full selection without changing hidden groups.
-- **Open a chat** with a click or Enter. On a second display Mango opens a separate chat window and moves the
-  chat there until that window closes. Busy chats, single-display setups and older hosts open locally.
-  Shift-click or choose **Open here** to stay local. Disable **Open chats on another display** in Display to
-  make this the default. With several other displays, Mango uses the first one it reports.
+- **Open a chat** in the current Mango window with a click or Enter.
 - **Display** controls compact cards, the summary, usage and archived chats. Hover over a group heading
   to hide it. Select its name in the **Hidden** row to restore it.
 - **Sort** by priority, latest activity or title. Press **/** to search.
@@ -60,10 +57,8 @@ Group the board by, show sub-agent chats as their own cards, show usage, and the
 
 ## What it reaches
 
-The board uses Mango's chat, workspace, UI, settings and storage APIs. Inline answers, approvals, connection
-indicators and opening a separate chat window depend on internal Mango stores. The plugin queries local monitor
-geometry through Mango's backend and delegates chat transfers to the windows store. If monitor lookup or the
-transfer fails, the chat opens locally. Agent output is rendered as text.
+The board uses Mango's chat, workspace, UI, settings and storage APIs. Inline answers, approvals and connection
+indicators depend on internal Mango stores. Agent output is rendered as text.
 
 ## Developing
 

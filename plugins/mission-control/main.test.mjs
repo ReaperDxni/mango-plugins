@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boardStatus, projectLabels, buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, filterCards, otherDisplay, openChat, placeName, projectLabel, statusLabel, pendingApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion, STATUS_GROUPS, RECENT_COUNT } from './main.js'
+import { boardStatus, projectLabels, buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, filterCards, placeName, projectLabel, statusLabel, pendingApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion, STATUS_GROUPS, RECENT_COUNT } from './main.js'
 
 /** The board without its "Last used" group, which repeats chats from the others. */
 const statusBoard = o => buildBoard(o).filter(c => c.status !== 'recent')
@@ -232,26 +232,6 @@ test('filters count unique chats and prefer the original group', () => {
   assert.deepEqual(counts.map(c => c[2]), [2, 0, 0, 1, 0, 0, 1])
   assert.deepEqual(shown.map(c => c.status), ['waiting'])
   assert.equal(filterCards(cols, [], 'running').shown.length, 0)
-})
-
-test('a chat opens centered on the other display, with a local fallback', async () => {
-  const current = { position: { x: 0, y: 0 } }
-  const left = { position: { x: -2560, y: 0 }, scaleFactor: 2,
-    workArea: { position: { x: -2560, y: 40 }, size: { width: 2560, height: 1400 } } }
-  assert.equal(otherDisplay(current, [current]), null)
-  const calls = []
-  const windows = { openChatWindow: (id, place) => calls.push([id, place]) }
-  const mango = {
-    stores: { byId: () => windows, threads: { isBusyChat: id => id === 'busy' } },
-    backend: { call: cmd => cmd.endsWith('current_monitor') ? current : [current, left] },
-    chat: { show: id => calls.push(id) }, log: { warn() {} },
-  }
-  await openChat(mango, 'a', true)
-  await openChat(mango, 'busy', true)
-  await openChat(mango, 'here', false)
-  windows.openChatWindow = async () => { throw Error('busy') }
-  await openChat(mango, 'fallback', true)
-  assert.deepEqual(calls, [['a', { x: -1080, y: 20, width: 880, height: 700 }], 'busy', 'here', 'fallback'])
 })
 
 test('unread successful turns lead until seen, without duplicating Last used', () => {

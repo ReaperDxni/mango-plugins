@@ -510,45 +510,6 @@ export function filterCards(columns, pinned, focus) {
   return { counts, shown }
 }
 
-// Tauri reports physical coordinates. Mango accepts logical window bounds.
-export function otherDisplay(current, monitors) {
-  if (!current) return null
-  const target = monitors.find(m => m.position.x !== current.position.x || m.position.y !== current.position.y)
-  if (!target) return null
-  const { position, size } = target.workArea ?? target
-  const scale = target.scaleFactor || 1
-  const w = size.width / scale
-  const h = size.height / scale
-  if (w < 640 || h < 480) return null
-  const width = Math.min(880, Math.floor(w))
-  const height = Math.min(820, Math.floor(h))
-  return {
-    x: Math.round(position.x / scale + (w - width) / 2),
-    y: Math.round(position.y / scale + (h - height) / 2),
-    width, height,
-  }
-}
-
-export async function openChat(mango, id, secondScreen) {
-  const windows = mango.stores?.byId?.('windows')
-  if (secondScreen && windows?.openChatWindow && mango.backend?.call && !mango.stores.threads?.isBusyChat?.(id)) {
-    try {
-      const [current, monitors] = await Promise.all([
-        mango.backend.call('plugin:window|current_monitor', {}),
-        mango.backend.call('plugin:window|available_monitors', {}),
-      ])
-      const place = otherDisplay(current, monitors)
-      if (place) {
-        await windows.openChatWindow(id, place)
-        return
-      }
-    } catch (error) {
-      mango.log.warn('Opening chat in this window instead', error)
-    }
-  }
-  mango.chat.show(id)
-}
-
 export function activate(mango) {
   const { defineComponent, h, ref, computed, onMounted, onUnmounted } = mango.vue
   const { Button, IconButton, Icon, ThreadDot, ProjectBadge } = mango.ui.components
@@ -562,7 +523,6 @@ export function activate(mango) {
     hiddenGroups: [],
     showSummary: true,
     compact: false,
-    secondScreen: true,
     sort: 'urgency',
     query: '',
     showArchived: false,
@@ -623,16 +583,6 @@ export function activate(mango) {
       const focus = ref('all')
       const visible = computed(() => columns.value.filter(c => !c.hidden))
       const dashboard = computed(() => filterCards(visible.value, pinned.value, focus.value))
-      const opening = new Set()
-      const open = async id => {
-        if (opening.has(id)) return
-        opening.add(id)
-        try {
-          await openChat(mango, id, view.value.secondScreen)
-        } finally {
-          opening.delete(id)
-        }
-      }
 
       const stop = thread => mango.chat.stop(thread.id)
       const rename = async thread => {
@@ -678,8 +628,7 @@ export function activate(mango) {
         const live = thread.status === 'running' || thread.status === 'queued'
         const isPinned = pinned.value.includes(thread.id)
         void mango.ui.contextMenu({ x: event.clientX, y: event.clientY }, [
-          { label: 'Open chat', icon: 'external-link', onSelect: () => open(thread.id) },
-          { label: 'Open here', onSelect: () => mango.chat.show(thread.id) },
+          { label: 'Open chat', icon: 'external-link', onSelect: () => mango.chat.show(thread.id) },
           { label: 'Stop', icon: 'square', disabled: !live, onSelect: () => stop(thread) },
           { label: 'Rename', icon: 'pencil', onSelect: () => rename(thread) },
           { label: isPinned ? 'Unpin' : 'Pin to top', icon: 'pin', divider: true, onSelect: () => togglePin(thread.id) },
@@ -702,7 +651,7 @@ export function activate(mango) {
         return h('div', {
           key: thread.id, class: 'mc-card', role: 'button', tabindex: 0, 'data-status': status,
           'aria-label': `${thread.title || 'Untitled chat'}, ${labels.value.get(thread.projectPath)}, ${statusLabel(status)}`,
-          onClick: e => e.shiftKey ? mango.chat.show(thread.id) : open(thread.id),
+          onClick: () => mango.chat.show(thread.id),
           onContextmenu: e => cardMenu(e, thread, usage),
         }, [
           h('div', { class: 'mc-card-top' }, [
@@ -822,7 +771,6 @@ export function activate(mango) {
       const viewMenu = e => {
         const showUsage = Boolean(mango.settings.get('showUsage'))
         void mango.ui.contextMenu(e.currentTarget, [
-          { label: 'Open chats on another display', checked: view.value.secondScreen, onSelect: () => patch({ secondScreen: !view.value.secondScreen }) },
           { label: 'Compact cards', group: 'Show', checked: view.value.compact, onSelect: () => patch({ compact: !view.value.compact }) },
           { label: 'Summary line', checked: view.value.showSummary, onSelect: () => patch({ showSummary: !view.value.showSummary }) },
           { label: 'Tokens and cost on cards', checked: showUsage, onSelect: () => mango.settings.set('showUsage', !showUsage) },
