@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boardStatus, projectLabels, buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, filterCards, placeName, projectLabel, statusLabel, pendingApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion, STATUS_GROUPS, RECENT_COUNT } from './main.js'
+import { openChat, otherDisplay, statusToast, turnDetails, duration, dailyStats, boardStatus, projectLabels, buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, filterCards, placeName, projectLabel, statusLabel, pendingApprovals, decideApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion, STATUS_GROUPS, RECENT_COUNT } from './main.js'
 
-/** The board without its "Last used" group, which repeats chats from the others. */
-const statusBoard = o => buildBoard(o).filter(c => c.status !== 'recent')
+/** The board without its "Last used" group, so Idle contains all inactive chats. */
+const statusBoard = o => buildBoard({ ...o, hiddenGroups: ['status:recent'] }).filter(c => c.status !== 'recent')
 
 const t = (id, over = {}) => ({
   id, projectPath: '/work/alpha', title: id, agent: 'claude', model: 'm', status: 'working',
@@ -89,14 +89,39 @@ test('remote projects name their environment', () => {
 
 const agentMsg = (id, parts, usage) => ({ id, role: 'agent', parts, createdAt: 1, usage })
 
-test('pendingApproval finds the open request and where it sits', () => {
-  const thread = t('a', { status: 'waiting', messages: [
-    agentMsg('m1', [{ type: 'approval', state: 'allowed', command: 'ls' }]),
-    agentMsg('m2', [{ type: 'text', text: 'ok' }, { type: 'approval', state: 'pending', command: 'rm -rf build' }]),
+test('each approval targets its own live message and part, even after an insertion', () => {
+  const first = { type: 'approval', state: 'pending', id: 'a', command: 'ls', reason: 'Inspect files' }
+  const second = { type: 'approval', state: 'pending', id: 'b', title: 'Allow network access?' }
+  const thread = t('chat', { status: 'waiting', messages: [
+    agentMsg('old', [{ ...first, state: 'allowed' }]), agentMsg('m', [first, second]),
   ] })
-  assert.deepEqual(pendingApproval(thread), { messageId: 'm2', partIndex: 1, command: 'rm -rf build' })
-  assert.equal(pendingApproval(t('b')), null)
-  assert.equal(pendingApproval(t('c', { messages: [agentMsg('m', [{ type: 'question', state: 'pending', questions: [] }])] })), null)
+  const calls = []
+  const mango = { chat: { get: id => id === thread.id && thread }, stores: { threads: {
+    resolveApproval(...args) {
+      calls.push(args)
+      thread.messages[1].parts[args[2]].state = args[3] ? 'allowed' : 'denied'
+    },
+  } } }
+  const [a, b] = pendingApprovals(thread)
+  assert.equal(a.reason, 'Inspect files')
+  assert.equal(b.title, second.title)
+  thread.messages[1].parts.unshift({ type: 'text' })
+  assert.equal(decideApproval(mango, 'chat', b, false), true)
+  assert.equal(decideApproval(mango, 'chat', b, true), false)
+  first.command = 'pwd'
+  assert.equal(decideApproval(mango, 'chat', a, true), false)
+  assert.equal(decideApproval(mango, 'chat', pendingApprovals(thread)[0], true), true)
+  assert.deepEqual(calls, [['chat', 'm', 2, false], ['chat', 'm', 1, true]])
+  assert.deepEqual(pendingApprovals(thread), [])
+})
+
+test('a folded subagent with a live approval appears in Needs you until resolved', () => {
+  const part = { type: 'approval', state: 'pending', command: 'ls' }
+  const child = t('child', { parentId: 'parent', status: 'running', messages: [agentMsg('m', [part])] })
+  const board = () => statusBoard({ threads: [t('parent'), child], showSubagents: false })
+  assert.equal(board().find(c => c.status === 'waiting').cards[0].thread.id, child.id)
+  part.state = 'cancelled'
+  assert.equal(board()[0].cards[0].children[0].id, child.id)
 })
 
 test('usage adds up per chat, and cost stays unknown when never reported', () => {
@@ -187,11 +212,11 @@ test('Last used skips running and completed chats', () => {
     t('g', { updatedAt: 40, status: 'working' }), t('h', { updatedAt: 30, status: 'queued' }),
   ]
   const cols = buildBoard({ threads: list })
-  assert.equal(cols[2].key, 'status:recent')
-  assert.equal(cols[2].title, 'Last used')
+  assert.equal(cols[4].key, 'status:recent')
+  assert.equal(cols[4].title, 'Last used')
   assert.equal(RECENT_COUNT, 5)
-  assert.deepEqual(cols[2].cards.map(c => c.thread.id), ['c', 'e', 'f', 'g', 'h'])
-  // the chats stay in their own status group as well
+  assert.deepEqual(cols[4].cards.map(c => c.thread.id), ['e', 'g', 'a'])
+  assert.equal(cols.flatMap(c => c.cards).length, list.length)
   assert.ok(cols.find(c => c.status === 'waiting').cards.some(c => c.thread.id === 'c'))
   assert.ok(cols.find(c => c.status === 'done').cards.some(c => c.thread.id === 'd'))
 })
@@ -203,7 +228,7 @@ test('Last used is left out when everything is settled, and only exists in the S
   assert.ok(byProject.every(c => c.status !== 'recent'))
   const byAgent = buildBoard({ threads: [t('a')], groupBy: 'agent' })
   assert.ok(byAgent.every(c => c.status !== 'recent'))
-  assert.deepEqual(STATUS_GROUPS.map(g => g.key), ['finished', 'running', 'waiting', 'recent', 'queued', 'working', 'error', 'done'])
+  assert.deepEqual(STATUS_GROUPS.map(g => g.key), ['finished', 'running', 'waiting', 'queued', 'error', 'recent', 'working', 'done'])
 })
 
 test('hidden groups stay in the result, flagged, so the menu can bring them back', () => {
@@ -229,7 +254,7 @@ test('running leads every sort, even ahead of pins, and never appears in Last us
 test('filters count unique chats and prefer the original group', () => {
   const cols = buildBoard({ threads: [t('a'), t('b', { status: 'waiting' })] })
   const { counts, shown } = filterCards(cols, ['b'], 'pinned')
-  assert.deepEqual(counts.map(c => c[2]), [2, 0, 0, 1, 0, 0, 1])
+  assert.deepEqual(counts.map(c => c[2]), [2, 0, 0, 1, 0, 0, 1, 1])
   assert.deepEqual(shown.map(c => c.status), ['waiting'])
   assert.equal(filterCards(cols, [], 'running').shown.length, 0)
 })
@@ -252,4 +277,71 @@ test('unread successful turns lead until seen, without duplicating Last used', (
 test('same-named projects get distinct short labels', () => {
   const labels = projectLabels(['/work/a/app', '/work/b/app', '/work/site'])
   assert.deepEqual([...labels.values()], ['a/app', 'b/app', 'site'])
+})
+
+test('Last used takes five distinct idle cards and Focus leaves only actionable work', () => {
+  const threads = Array.from({ length: 7 }, (_, i) => t(String(i), { updatedAt: i }))
+  threads.push(t('failure', { status: 'error' }), t('active', { status: 'running' }))
+  const cols = buildBoard({ threads })
+  assert.equal(cols.find(c => c.status === 'recent').cards.length, 5)
+  assert.equal(cols.find(c => c.status === 'working').cards.length, 2)
+  assert.equal(new Set(cols.flatMap(c => c.cards.map(card => card.thread.id))).size, 9)
+  assert.deepEqual(filterCards(cols, [], 'focus').shown.map(c => c.status), ['running', 'error'])
+})
+
+test('turn details use successful writes only and skip background compaction', () => {
+  const edit = { type: 'tool', target: 'x.js', tool: 'edit', status: 'ok', diff: [{ kind: 'add' }, { kind: 'del' }] }
+  const details = turnDetails(t('x', { messages: [
+    { role: 'user', createdAt: 123, parts: [{ type: 'text', text: 'Start' }] },
+    { role: 'agent', elapsedMs: 456, parts: [edit, edit, { ...edit, status: 'error' }, { ...edit, tool: 'read' }] },
+    { role: 'agent', idle: true, parts: [] },
+  ] }))
+  assert.deepEqual(details, { files: ['x.js'], added: 2, removed: 2, start: 123, elapsed: 456, preview: 'You · Start' })
+  assert.equal(duration(3723000), '1:02:03')
+  assert.equal(duration(-1000), '00:00')
+})
+
+test('today totals only include agent work started on the local calendar day', () => {
+  const now = new Date(2026, 11, 15, 11)
+  const turn = { role: 'agent', createdAt: +now, elapsedMs: 65000, usage: { input: 90, output: 10 }, outcome: 'done' }
+  const chats = [t('x', { messages: [turn, { ...turn, idle: true }, { ...turn, createdAt: 0 }, { ...turn, role: 'user' }] })]
+  assert.deepEqual(dailyStats(chats, now), { ms: 65000, tokens: 100, turns: 1 })
+})
+
+test('status notices stay brief, expire and open the correct chat for actionable events', () => {
+  const thread = t('id', { title: 'Mission Control\n' + 'x'.repeat(60) })
+  const opened = []
+  for (const [status, timeout] of [['waiting', 5000], ['error', 4000], ['finished', 2500]]) {
+    const toast = statusToast(thread, status, id => opened.push(id))
+    assert.equal(toast.timeout, timeout)
+    assert.equal(toast.kind, 'info')
+    assert.equal(toast.body, undefined)
+    assert.match(toast.title, / · Mission Control x+…$/)
+    assert.ok(toast.title.length <= 36)
+    if (status === 'finished') assert.equal(toast.action, undefined)
+    else toast.action.run()
+  }
+  assert.deepEqual(opened, ['id', 'id'])
+})
+
+test('a chat opens centered on the other display, with a local fallback', async () => {
+  const current = { position: { x: 0, y: 0 } }
+  const left = { position: { x: -2560, y: 0 }, scaleFactor: 2,
+    workArea: { position: { x: -2560, y: 40 }, size: { width: 2560, height: 1400 } } }
+  assert.equal(otherDisplay(current, [current]), null)
+  const calls = []
+  const windows = { openChatWindow: (id, place) => calls.push([id, place]) }
+  const mango = {
+    stores: { byId: () => windows, threads: { isBusyChat: id => id === 'busy' } },
+    backend: { call: cmd => cmd.endsWith('current_monitor') ? current : [current, left] },
+    chat: { show: id => calls.push(id) }, log: { warn() {} },
+  }
+  await openChat(mango, 'a', true)
+  await openChat(mango, 'busy', true)
+  await openChat({ chat: mango.chat, get stores() { throw Error('unexpected lookup') } }, 'here', false)
+  const oneScreen = { ...mango, backend: { call: cmd => cmd.endsWith('current_monitor') ? current : [current] } }
+  await openChat(oneScreen, 'single', true)
+  windows.openChatWindow = async () => { throw Error('busy') }
+  await openChat(mango, 'fallback', true)
+  assert.deepEqual(calls, [['a', { x: -1080, y: 20, width: 880, height: 700 }], 'busy', 'here', 'single', 'fallback'])
 })

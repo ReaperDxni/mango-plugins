@@ -26,11 +26,10 @@ export const STATUS_COLUMNS = [
 /** How many chats the "Last used" group holds. */
 export const RECENT_COUNT = 5
 
-/** The groups of the Status view, for the View menu, with active work first. */
 export const STATUS_GROUPS = [
-  ...STATUS_COLUMNS.slice(0, 3),
-  { key: 'recent', title: 'Last used', hint: 'Recent chats excluding running and completed work' },
-  ...STATUS_COLUMNS.slice(3),
+  ...STATUS_COLUMNS.filter(c => !['working', 'done'].includes(c.key)),
+  { key: 'recent', title: 'Last used', hint: 'The five most recent idle chats' },
+  ...STATUS_COLUMNS.filter(c => ['working', 'done'].includes(c.key)),
 ]
 
 /** How urgent a status is, lowest first; orders cards inside a column. */
@@ -90,6 +89,23 @@ function clip(text, max) {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
 }
 
+const notices = {
+  waiting: { label: 'Needs you', timeout: 5000 },
+  error: { label: 'Failed', timeout: 4000 },
+  finished: { label: 'Finished', timeout: 2500 },
+}
+
+export function statusToast(thread, status, open) {
+  const { label, timeout } = notices[status]
+  const name = clip(thread.title, 24) || clip(projectLabel(thread.projectPath), 24) || 'Chat'
+  return {
+    title: label + ' · ' + name,
+    kind: 'info',
+    timeout,
+    ...(status === 'finished' ? {} : { action: { label: 'Open', run: () => open(thread.id) } }),
+  }
+}
+
 /** A few words for "how long ago": `now`, `4m`, `3h`, `2d`. */
 export function ago(then, now = Date.now()) {
   const s = Math.max(0, Math.round((now - then) / 1000))
@@ -139,21 +155,29 @@ export function statusLabel(status) {
   return STATUS_COLUMNS.find(c => c.key === status)?.title ?? String(status ?? '')
 }
 
-/** The approval a chat is waiting on, with where it sits in the chat, or null. */
-export function pendingApproval(thread) {
-  const messages = Array.isArray(thread?.messages) ? thread.messages : []
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const parts = Array.isArray(messages[i]?.parts) ? messages[i].parts : []
-    for (let j = parts.length - 1; j >= 0; j--) {
-      const part = parts[j]
+/** Keep a snapshot of exactly what the user sees, even if Mango inserts another tool row. */
+export function pendingApprovals(thread) {
+  const requests = []
+  for (const message of thread?.messages ?? []) {
+    message.parts?.forEach((part, partIndex) => {
       if (part.type === 'approval' && part.state === 'pending') {
-        return { messageId: messages[i].id, partIndex: j, command: String(part.command || part.title || '') }
+        const { id, title, command, reason } = part
+        requests.push({ messageId: message.id, partIndex, id, title, command, reason, part })
       }
-    }
+    })
   }
-  return null
+  return requests
 }
 
+export function decideApproval(mango, threadId, request, allow) {
+  const thread = mango.chat.get(threadId)
+  const current = pendingApprovals(thread).find(r =>
+    r.messageId === request.messageId && r.part === request.part && r.id === request.id &&
+    r.title === request.title && r.command === request.command && r.reason === request.reason)
+  if (!current) return false
+  mango.stores.threads.resolveApproval(threadId, current.messageId, current.partIndex, allow)
+  return true
+}
 
 /**
  * The question a chat is waiting on, and whether the card can answer it by itself. Only a plain question qualifies:
@@ -261,8 +285,14 @@ export function matchesQuery(thread, query) {
   return hay.some(v => v && String(v).toLowerCase().includes(q))
 }
 
+function hasApproval(thread) {
+  return ['waiting', 'running'].includes(thread.status) &&
+    thread.messages?.some(message => message.parts?.some(part => part.type === 'approval' && part.state === 'pending'))
+}
+
 // A successful turn returns to Working. Keep unread results separate from manually settled chats.
 export function boardStatus(thread) {
+  if (thread.status === 'running' && hasApproval(thread)) return 'waiting'
   if (thread.archived || thread.seen || !['working', 'done'].includes(thread.status)) return thread.status
   const last = thread.messages?.findLast(m => !m.idle)
   if (last?.role === 'agent' && (last.outcome === 'done' || (!last.outcome && thread.seen === false))) return 'finished'
@@ -320,7 +350,7 @@ export function buildBoard({
   const cards = []
   for (const thread of visible) {
     const isChild = Boolean(thread.parentId) && ids.has(thread.parentId)
-    if (isChild && !showSubagents) {
+    if (isChild && !showSubagents && !hasApproval(thread)) {
       if (!children.has(thread.parentId)) children.set(thread.parentId, [])
       children.get(thread.parentId).push(thread)
     } else {
@@ -348,18 +378,19 @@ export function buildBoard({
       cards: cards.filter(c => c.thread.agent === agent),
     }))
   } else {
-    // "Last used": recent chats outside Running and Done. They stay in their status group too.
-    const recent = cards
-      .filter(c => !['finished', 'running', 'done'].includes(c.status))
+    const recent = hiddenGroups.includes('status:recent') ? [] : cards
+      .filter(c => c.status === 'working')
       .sort((a, b) => (b.thread.updatedAt ?? 0) - (a.thread.updatedAt ?? 0))
       .slice(0, RECENT_COUNT)
+      .sort(comparator(sort, pinned))
+    const inRecent = new Set(recent)
     columns = STATUS_GROUPS.map(col => ({
       key: `status:${col.key}`,
       title: col.title,
       hint: col.hint,
       status: col.key,
-      cards: col.key === 'recent' ? recent : cards.filter(c => c.status === col.key),
-    })).filter(col => col.cards.length > 0)
+      cards: col.key === 'recent' ? recent : cards.filter(c => c.status === col.key && !inRecent.has(c)),
+    })).filter(col => col.cards.length > 0 || hiddenGroups.includes('status:' + col.status))
   }
   const hiddenKeys = new Set(hiddenGroups)
   for (const col of columns) col.hidden = hiddenKeys.has(col.key)
@@ -409,7 +440,10 @@ const CSS = `
 .mc-chip { display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--fg-muted); border: 0; border-radius: var(--radius-pill); padding: 2px 10px 2px 4px; font: inherit; font-size: var(--text-xs); cursor: pointer; }
 .mc-chip[aria-pressed="false"] { opacity: 0.4; }
 .mc-chip:hover { background: var(--bg-hover); }
-.mc-board { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-3) var(--space-6) var(--space-8); overflow: auto; }
+.mc-board { --mc-size: 275px; flex: 1; min-height: 0; min-width: 0; display: flex; flex-wrap: wrap; align-content: start; gap: var(--space-5) var(--space-3); padding: var(--space-5) var(--space-6); overflow: auto; }
+.mc-group { flex: 1 1 calc((var(--mc-size) + var(--space-3)) * var(--mc-slots) - var(--space-3)); max-width: 100%; }
+.mc-group.mc-folded { flex-basis: 100%; }
+.mc-folded .mc-group-head { margin-bottom: 0; }
 .mc-group-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--text-sm); font-weight: 500; color: var(--fg-subtle); }
 .mc-group-head .mc-count { color: var(--fg-faint); }
 .mc-pip { width: 7px; height: 7px; border-radius: 50%; background: var(--ripe-idle); }
@@ -436,8 +470,8 @@ const CSS = `
 .mc-card:active { background: var(--bg-active); }
 .mc-compact .mc-card { padding: var(--space-2) var(--space-3); }
 .mc-compact .mc-doing { -webkit-line-clamp: 1; }
-.mc-compact .mc-board { gap: var(--space-4); }
-.mc-compact .mc-cards { grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--space-2); }
+.mc-compact .mc-board { --mc-size: 240px; gap: var(--space-4) var(--space-3); }
+.mc-compact .mc-cards { gap: var(--space-2); }
 .mc-card[data-status="finished"] { box-shadow: inset 3px 0 var(--ripe-done); }
 .mc-finished { color: var(--ripe-done-fg); font-weight: 700; }
 .mc-details, .mc-project { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -448,7 +482,7 @@ const CSS = `
 .mc-toolbar .mc-chip:hover { background: var(--bg-hover); }
 .mc-toolbar .mc-chip[aria-pressed="true"] { background: var(--bg-active); color: var(--fg); }
 .mc-restore { color: var(--fg-subtle); font-size: var(--text-xs); }
-.mc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--space-3); }
+.mc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--mc-size), 100%), 1fr)); gap: var(--space-3); }
 .mc-empty { font-size: var(--text-sm); color: var(--fg-faint); }
 .mc-card { position: relative; display: flex; flex-direction: column; gap: var(--space-1); background: var(--bg-panel); border-radius: var(--radius-lg); padding: var(--space-4); cursor: pointer; color: inherit; font: inherit; transition: background var(--dur-fast); }
 .mc-card:hover { background: var(--bg-raised); }
@@ -473,41 +507,176 @@ const CSS = `
 .mc-options { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .mc-reply { flex: 1; min-width: 120px; background: var(--bg-inset); color: var(--fg); border: 1px solid transparent; border-radius: var(--radius-sm); padding: 4px 10px; font: inherit; font-size: var(--text-sm); }
 .mc-reply:focus { outline: none; border-color: var(--accent-line); }
+.mc-approval { cursor: auto; user-select: text; overflow-wrap: anywhere; white-space: pre-wrap; font-size: var(--text-sm); padding: var(--space-3); background: var(--bg-inset); border-radius: var(--radius-sm); }
+.mc-approval strong { display: block; color: var(--ripe-waiting-fg); }
+.mc-approval pre { white-space: pre-wrap; max-height: 220px; overflow: auto; margin: var(--space-2) 0; font-size: var(--text-xs); }
 .mc-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .mc-none { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; gap: var(--space-3); color: var(--fg-subtle); font-size: var(--text-md); }
+.mc { container-type: inline-size; min-width: 0; }
+.mc-layout { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--line-soft); }
+
+.mc-toolbar { padding-bottom: var(--space-4); }
+.mc-meter, .mc-action, .mc-fold, .mc-row { border: 0; font: inherit; color: var(--fg-muted); background: transparent; cursor: pointer; border-radius: var(--radius-sm); }
+.mc-meter, .mc-action { font-size: var(--text-sm); display: inline-flex; align-items: center; gap: 8px; padding: 5px 9px; background: var(--bg-panel); }
+.mc-meter b { font-weight: 650; color: var(--mc-tone, var(--fg)); font-variant-numeric: tabular-nums; }
+.mc-meter[data-status="finished"] { --mc-tone: var(--ripe-done-fg); }
+.mc-meter[data-status="running"] { --mc-tone: var(--ripe-running); }
+.mc-meter[data-status="waiting"] { --mc-tone: var(--ripe-waiting-fg); }
+.mc-meter[data-status="queued"] { --mc-tone: var(--ripe-queued); }
+.mc-meter[data-status="error"] { --mc-tone: var(--ripe-error-fg); }
+.mc-removed { color: var(--ripe-error-fg); }
+.mc-meter:hover, .mc-action:hover, .mc-row:hover, .mc-fold:hover { color: var(--fg); background: var(--bg-hover); }
+.mc-meter[aria-pressed="true"], .mc-row[aria-pressed="true"] { color: var(--fg); background: var(--bg-active); box-shadow: inset 0 -2px var(--mc-tone, var(--accent-line)); }
+.mc-fold { width: 22px; height: 22px; font-size: 15px; flex: none; }
+.mc-group-head { color: var(--fg); font-weight: 600; margin-bottom: var(--space-2); }
+.mc-card { min-height: 124px; }
+.mc-card:hover { outline: 1px solid var(--line-soft); }
+.mc-project { background: oklch(0.65 0.12 var(--mc-hue) / 0.12); padding-right: 7px; border-radius: var(--radius-xs); }
+.mc-diff, .mc-foot { display: flex; align-items: center; gap: 6px; color: var(--fg-subtle); font-size: var(--text-xs); }
+.mc-foot { margin-top: auto; padding-top: 5px; flex-wrap: wrap; }
+.mc-foot .mc-meta { flex: 1; min-width: 0; }
+.mc-foot .mc-action { padding: 4px 6px; background: var(--bg-inset); font-size: var(--text-xs); }
+.mc-foot .mc-action:hover { background: var(--bg-active); }
+.mc-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mc-quiet { color: var(--ripe-waiting-fg); }
+.mc-rail { flex: 0 0 clamp(214px, 21%, 304px); overflow: auto; padding: 0 var(--space-4) var(--space-4); border-left: 1px solid var(--line-soft); background: var(--bg-inset); }
+.mc-rail h3 { font-size: var(--text-sm); margin: var(--space-5) 6px var(--space-2); font-weight: 600; }
+.mc-today { margin: 0 6px; font-size: var(--text-xs); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.mc-row { display: flex; align-items: flex-start; gap: 9px; text-align: left; width: 100%; padding: 8px 6px; }
+.mc-row-body { display: grid; gap: 3px; min-width: 0; }
+.mc-row strong { font-size: var(--text-sm); font-weight: 500; color: var(--fg); }
+.mc-row small, .mc-row time { color: var(--fg-subtle); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.mc-compact .mc-card { min-height: 0; }
+.mc-dashboard .mc-top > :is(.mc-text-btn, .mc-seg, .mc-search, :last-child) { display: none; }
+.mc-dashboard .mc-meter { flex: 1; justify-content: space-between; font-size: var(--text-md); }
+.mc-dashboard .mc-meter b { font-size: var(--text-xl); }
+.mc-dashboard .mc-card-title { font-size: var(--text-lg); }
+@container (max-width: 870px) {
+  .mc-layout { flex-direction: column; }
+  .mc-rail { flex: 0 1 25%; border-left: 0; border-top: 1px solid var(--line-soft); }
+  .mc-top, .mc-board, .mc-chips { padding-inline: var(--space-3); }
+  .mc-top { gap: var(--space-2); }
+  .mc-toolbar { flex-wrap: nowrap; overflow-x: auto; }
+  .mc-toolbar > * { flex: none; }
+  .mc-top .mc-sum { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mc-group[data-status="running"] .mc-pip { animation: mc-pulse 2s ease-in-out infinite; }
+  .mc-card[data-status="finished"] { animation: mc-result 1.2s ease-out; }
+  @keyframes mc-pulse { 50% { opacity: .45; } }
+  @keyframes mc-result { from { background: color-mix(in srgb, var(--ripe-done) 18%, var(--bg-panel)); } }
+}
 `
 
 /* ------------------------------------------------------------------ plugin */
 
 export function filterCards(columns, pinned, focus) {
   const pins = new Set(pinned)
-  const unique = new Map()
-  for (const col of columns) {
-    for (const card of col.cards) unique.set(card.thread.id, card.thread)
-  }
+  const cards = columns.flatMap(col => col.cards)
   const filters = [
-    ['all', 'All chats', () => true],
-    ['finished', 'Finished', t => boardStatus(t) === 'finished'],
-    ['running', 'Running', t => t.status === 'running'],
-    ['waiting', 'Needs you', t => t.status === 'waiting'],
-    ['queued', 'Queued', t => t.status === 'queued'],
-    ['error', 'Failed', t => t.status === 'error'],
-    ['pinned', 'Pinned', t => pins.has(t.id)],
+    ['all', 'All', () => true],
+    ...STATUS_GROUPS.filter(c => !['recent', 'working', 'done'].includes(c.key))
+      .map(c => [c.key, c.title, card => card.status === c.key]),
+    ['pinned', 'Pinned', card => pins.has(card.thread.id)],
+    ['focus', 'Focus', card => !['working', 'done'].includes(card.status)],
   ]
-  const chats = [...unique.values()]
-  const counts = filters.map(([key, label, match]) => [key, label, chats.filter(match).length])
-  if (focus === 'all') return { counts, shown: columns }
+  const counts = filters.map(([key, label, match]) => [key, label, cards.filter(match).length])
   const match = filters.find(([key]) => key === focus)[2]
-  const seen = new Set()
-  // Prefer the actual status section over Last used when both are visible.
-  const shown = [...columns.filter(c => c.status !== 'recent'), ...columns.filter(c => c.status === 'recent')]
-    .map(col => ({ ...col, cards: col.cards.filter(({ thread }) => {
-      if (!match(thread) || seen.has(thread.id)) return false
-      seen.add(thread.id)
-      return true
-    }) }))
+  const shown = focus === 'all' ? columns : columns
+    .map(col => ({ ...col, cards: col.cards.filter(match) }))
     .filter(col => col.cards.length)
   return { counts, shown }
+}
+
+export function duration(ms) {
+  const secs = Math.max(0, Math.floor(ms / 1000))
+  const pad = n => String(n).padStart(2, '0')
+  return (secs >= 3600 ? Math.floor(secs / 3600) + ':' : '') + pad(Math.floor(secs / 60) % 60) + ':' + pad(secs % 60)
+}
+
+export function turnDetails(thread) {
+  const messages = thread.messages ?? []
+  const last = messages.findLast(m => !m.idle)
+  const asked = messages.findLast(m => m.role === 'user')
+  const files = new Set()
+  let added = 0, removed = 0
+  for (const part of last?.parts ?? []) {
+    if (part.type !== 'tool' || part.status !== 'ok' || !['write', 'edit'].includes(part.tool)) continue
+    if (part.target) files.add(part.target)
+    for (const line of part.diff ?? []) {
+      if (line.kind === 'add') added++
+      if (line.kind === 'del') removed++
+    }
+  }
+  const recent = []
+  for (let i = messages.length - 1; i >= 0 && recent.length < 3; i--) {
+    if (!messages[i].idle) recent.unshift(messages[i])
+  }
+  const preview = recent.map(m => {
+    const body = (m.parts ?? []).filter(p => p.type === 'text').map(p => p.text).join(' ')
+    return body ? (m.role === 'user' ? 'You' : agentLabel(thread.agent)) + ' · ' + clip(body, 320) : ''
+  }).filter(Boolean).join('\n\n')
+  return { files: [...files], added, removed, preview, start: asked?.createdAt ?? last?.createdAt, elapsed: last?.elapsedMs }
+}
+
+export function dailyStats(chats, today = new Date()) {
+  const day = today.toDateString()
+  const stats = { turns: 0, ms: 0, tokens: 0 }
+  for (const thread of chats) {
+    for (const m of thread.messages ?? []) {
+      if (m.role !== 'agent' || m.idle || new Date(m.createdAt).toDateString() !== day) continue
+      if (m.outcome === 'done') stats.turns++
+      stats.ms += m.elapsedMs ?? 0
+      stats.tokens += (Number(m.usage?.input) || 0) + (Number(m.usage?.output) || 0)
+    }
+  }
+  return stats
+}
+
+function projectHue(path) {
+  let hue = 0
+  for (const c of path ?? '') hue = (hue * 31 + c.charCodeAt(0)) % 360
+  return hue
+}
+
+// Tauri reports physical coordinates. Mango accepts logical window bounds.
+export function otherDisplay(current, monitors) {
+  if (!current) return null
+  const target = monitors.find(m => m.position.x !== current.position.x || m.position.y !== current.position.y)
+  if (!target) return null
+  const { position, size } = target.workArea ?? target
+  const scale = target.scaleFactor || 1
+  const w = size.width / scale
+  const h = size.height / scale
+  if (w < 640 || h < 480) return null
+  const width = Math.min(880, Math.floor(w))
+  const height = Math.min(820, Math.floor(h))
+  return {
+    x: Math.round(position.x / scale + (w - width) / 2),
+    y: Math.round(position.y / scale + (h - height) / 2),
+    width, height,
+  }
+}
+
+export async function openChat(mango, id, secondScreen) {
+  if (!secondScreen) return mango.chat.show(id)
+  const windows = mango.stores?.byId?.('windows')
+  if (windows?.openChatWindow && mango.backend?.call && !mango.stores.threads?.isBusyChat?.(id)) {
+    try {
+      const [current, monitors] = await Promise.all([
+        mango.backend.call('plugin:window|current_monitor', {}),
+        mango.backend.call('plugin:window|available_monitors', {}),
+      ])
+      const place = otherDisplay(current, monitors)
+      if (place) {
+        await windows.openChatWindow(id, place)
+        return
+      }
+    } catch (error) {
+      mango.log.warn('Opening chat in this window instead', error)
+    }
+  }
+  mango.chat.show(id)
 }
 
 export function activate(mango) {
@@ -523,6 +692,11 @@ export function activate(mango) {
     hiddenGroups: [],
     showSummary: true,
     compact: false,
+    openOnOtherDisplay: false,
+    rail: true,
+    dashboard: false,
+    sound: false,
+    collapsed: ['status:working', 'status:done'],
     sort: 'urgency',
     query: '',
     showArchived: false,
@@ -554,6 +728,29 @@ export function activate(mango) {
   const canDecide = () => typeof mango.stores?.threads?.resolveApproval === 'function'
   const canAnswer = () => typeof mango.stores?.threads?.answerQuestion === 'function'
 
+  // The event log is scoped to this plugin session. Resolve titles at render time.
+  const events = ref([])
+  const dismissed = ref(new Set())
+  let sequence = 0
+  const record = (id, status) => {
+    events.value = [{ id, status, time: Date.now(), key: ++sequence }, ...events.value.slice(0, 49)]
+  }
+  let audio
+  const chime = status => {
+    try {
+      audio ??= new AudioContext()
+      void audio.resume().catch(() => {})
+      const tone = audio.createOscillator()
+      const gain = audio.createGain()
+      tone.frequency.value = status === 'error' ? 294 : 660
+      gain.gain.setValueAtTime(0.035, audio.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.22)
+      tone.connect(gain).connect(audio.destination)
+      tone.start()
+      tone.stop(audio.currentTime + 0.23)
+    } catch { /* Audio may be unavailable in the host. */ }
+  }
+
   /* ---- the board */
 
   const Board = defineComponent({
@@ -561,14 +758,28 @@ export function activate(mango) {
       // Relative times ("4m") need a clock; the chats themselves are reactive on their own.
       const now = ref(Date.now())
       let timer
-      onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 5000) })
+      onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
       onUnmounted(() => clearInterval(timer))
 
+      // Isolate per-second clock updates from card rendering and history scans.
+      const Clock = defineComponent({
+        props: ['start', 'updated', 'running'],
+        setup(props) {
+          return () => {
+            const age = now.value - props.updated
+            const quiet = props.running && age >= 300000
+            const time = props.running && props.start ? duration(now.value - props.start)
+              : age < 60000 ? Math.max(0, Math.floor(age / 1000)) + 's ago' : ago(props.updated, now.value)
+            return h('span', { class: ['mc-time', quiet && 'mc-quiet'], title: props.running ? 'Time since last request' : 'Last activity' },
+              quiet ? time + ' · quiet ' + ago(props.updated, now.value) : time)
+          }
+        },
+      })
       const projectPaths = computed(() => [...new Set([...mango.workspace.openProjects(), ...threads().map(t => t.projectPath)])])
       const labels = computed(() => projectLabels(projectPaths.value))
       const columns = computed(() =>
         buildBoard({
-          threads: threads(),
+          threads: threads().filter(t => !dismissed.value.has(t.id) && !dismissed.value.has(t.parentId)),
           groupBy: view.value.groupBy,
           hiddenProjects: view.value.hiddenProjects,
           query: view.value.query,
@@ -584,6 +795,54 @@ export function activate(mango) {
       const visible = computed(() => columns.value.filter(c => !c.hidden))
       const dashboard = computed(() => filterCards(visible.value, pinned.value, focus.value))
 
+      const cost = computed(() => threads().filter(t => !t.archived).reduce((n, t) =>
+        addUsage(n, usageFor(t)), { tokens: 0, costUsd: null }).costUsd)
+      const currentDay = computed(() => new Date(now.value).setHours(0, 0, 0, 0))
+      const stats = computed(() => dailyStats(threads(), new Date(currentDay.value)))
+      const projectRows = computed(() => {
+        const rows = new Map(projectPaths.value.map(path => [path, { path, counts: {} }]))
+        for (const t of threads()) {
+          if (t.archived || (t.parentId && !hasApproval(t))) continue
+          const counts = rows.get(t.projectPath).counts
+          const status = boardStatus(t)
+          counts[status] = (counts[status] ?? 0) + 1
+        }
+        return [...rows.values()]
+      })
+      const selectProject = path => patch({ hiddenProjects: path == null ? [] : projectPaths.value.filter(p => p !== path) })
+      const quickReply = async thread => {
+        const text = await mango.ui.prompt({
+          title: 'Reply to ' + (thread.title || 'Untitled chat'),
+          body: 'Confirm to send to ' + labels.value.get(thread.projectPath) + '.',
+          placeholder: 'Message for the agent',
+        })
+        if (!text?.trim()) return
+        try {
+          await mango.chat.send(thread.id, text.trim())
+        } catch (error) {
+          mango.ui.toast({ title: 'Could not send reply', body: String(error), kind: 'error' })
+        }
+      }
+      const markRead = thread => {
+        const store = mango.stores?.threads
+        if (boardStatus(thread) !== 'finished' || !store?.persist) return
+        thread.seen = true
+        store.persist(thread.id)
+      }
+      const action = (label, run) => h('button', {
+        type: 'button', class: 'mc-action', onClick: e => { e.stopPropagation(); run() },
+      }, label)
+      const opening = new Set()
+      const open = async id => {
+        if (opening.has(id)) return
+        opening.add(id)
+        try {
+          await openChat(mango, id, view.value.openOnOtherDisplay)
+        } finally {
+          opening.delete(id)
+        }
+      }
+
       const stop = thread => mango.chat.stop(thread.id)
       const rename = async thread => {
         const title = await mango.ui.prompt({ title: 'Rename chat', value: thread.title })
@@ -596,7 +855,9 @@ export function activate(mango) {
       }
       const decide = (thread, approval, allow) => {
         try {
-          mango.stores.threads.resolveApproval(thread.id, approval.messageId, approval.partIndex, allow)
+          if (!decideApproval(mango, thread.id, approval, allow)) {
+            mango.ui.toast({ title: 'This request changed or was already answered', kind: 'warning' })
+          }
         } catch (error) {
           mango.log.warn('Could not answer the approval from the board:', error)
           mango.chat.show(thread.id)
@@ -628,7 +889,10 @@ export function activate(mango) {
         const live = thread.status === 'running' || thread.status === 'queued'
         const isPinned = pinned.value.includes(thread.id)
         void mango.ui.contextMenu({ x: event.clientX, y: event.clientY }, [
-          { label: 'Open chat', icon: 'external-link', onSelect: () => mango.chat.show(thread.id) },
+          { label: 'Open chat', icon: 'external-link', onSelect: () => open(thread.id) },
+          ...(boardStatus(thread) === 'finished' ? [{
+            label: 'Dismiss until next run', onSelect: () => dismissed.value.add(thread.id),
+          }] : []),
           { label: 'Stop', icon: 'square', disabled: !live, onSelect: () => stop(thread) },
           { label: 'Rename', icon: 'pencil', onSelect: () => rename(thread) },
           { label: isPinned ? 'Unpin' : 'Pin to top', icon: 'pin', divider: true, onSelect: () => togglePin(thread.id) },
@@ -641,17 +905,19 @@ export function activate(mango) {
         const isPinned = pinned.value.includes(thread.id)
         const doing = activityOf(thread)
         const working = children.filter(c => c.status === 'running').length
-        const meta = [agentLabel(thread.agent), thread.branch].filter(Boolean).join(' · ')
-        const approval = thread.status === 'waiting' && canDecide() ? pendingApproval(thread) : null
-        const question = thread.status === 'waiting' && !approval && canAnswer() ? pendingQuestion(thread) : null
+        const details = turnDetails(thread)
+        const hue = mango.stores?.workspace?.projectPrefs?.[thread.projectPath]?.color ?? projectHue(thread.projectPath)
+        const meta = [agentLabel(thread.agent), thread.model, thread.branch].filter(Boolean).join(' · ')
+        const approvals = status === 'waiting' ? pendingApprovals(thread) : []
+        const question = thread.status === 'waiting' && !approvals.length && canAnswer() ? pendingQuestion(thread) : null
         const reconnecting = Boolean(liveOf(thread.id)?.reconnecting)
         const usage = totalUsage(thread, children)
         const used = mango.settings.get('showUsage') ? usageLine(usage) : ''
         const pct = mango.settings.get('showUsage') ? contextPct(thread) : null
         return h('div', {
-          key: thread.id, class: 'mc-card', role: 'button', tabindex: 0, 'data-status': status,
+          key: thread.id, class: 'mc-card', style: { '--mc-hue': hue }, role: 'button', tabindex: 0, 'data-status': status,
           'aria-label': `${thread.title || 'Untitled chat'}, ${labels.value.get(thread.projectPath)}, ${statusLabel(status)}`,
-          onClick: () => mango.chat.show(thread.id),
+          onClick: () => open(thread.id),
           onContextmenu: e => cardMenu(e, thread, usage),
         }, [
           h('div', { class: 'mc-card-top' }, [
@@ -663,7 +929,7 @@ export function activate(mango) {
               h(IconButton, { label: isPinned ? 'Unpin' : 'Pin', active: isPinned, size: 'sm',
                 onClick: e => { e.stopPropagation(); togglePin(thread.id) },
               }, () => h(Icon, { icon: 'pin' }))),
-            h('span', { class: 'mc-time' }, ago(thread.updatedAt ?? 0, now.value)),
+            h(Clock, { start: details.start, updated: thread.updatedAt, running: status === 'running' }),
             live
               ? h('span', { class: 'mc-stop' }, h(IconButton, { label: 'Stop', size: 'sm', onClick: e => { e.stopPropagation(); stop(thread) } }, () => h(Icon, { icon: 'square' })))
               : null,
@@ -673,16 +939,22 @@ export function activate(mango) {
               h(ProjectBadge, { path: thread.projectPath, size: 'sm' }),
               h('span', { class: 'mc-heading' }, labels.value.get(thread.projectPath)),
             ]),
-            h('span', { class: 'mc-meta', title: [meta, thread.model].filter(Boolean).join(' · ') }, meta),
+            h('span', { class: 'mc-meta', title: meta }, meta),
           ]),
           reconnecting ? h('div', { class: 'mc-recon' }, 'Connection lost. The run goes on; reconnecting…') : null,
-          doing ? h('div', { class: 'mc-doing', title: approval?.command || undefined }, doing) : null,
-          approval
-            ? h('div', { class: 'mc-actions' }, [
-                h(Button, { variant: 'primary', size: 'sm', onClick: e => { e.stopPropagation(); decide(thread, approval, true) } }, () => 'Allow'),
-                h(Button, { variant: 'secondary', size: 'sm', onClick: e => { e.stopPropagation(); decide(thread, approval, false) } }, () => 'Deny'),
-              ])
-            : null,
+          doing && !approvals.length ? h('div', { class: 'mc-doing', title: details.preview || doing }, doing) : null,
+          ...approvals.map(approval => h('div', {
+            class: 'mc-approval selectable', key: JSON.stringify([approval.messageId, approval.id ?? approval.partIndex]),
+            role: 'group', 'aria-label': approval.title || 'Approval requested', onClick: e => e.stopPropagation(),
+          }, [
+            h('strong', null, approval.title || 'Approval requested'),
+            approval.command ? h('pre', null, approval.command) : null,
+            approval.reason ? h('div', null, approval.reason) : null,
+            h('div', { class: 'mc-actions' }, canDecide() && (approval.title || approval.command || approval.reason) ? [
+              h(Button, { variant: 'primary', size: 'sm', onClick: () => decide(thread, approval, true) }, () => 'Allow'),
+              h(Button, { variant: 'secondary', size: 'sm', onClick: () => decide(thread, approval, false) }, () => 'Deny'),
+            ] : [action('Review in chat', () => open(thread.id))]),
+          ])),
           question?.inline
             ? h('div', { class: 'mc-options', onClick: e => e.stopPropagation() }, [
                 ...question.options.map(option =>
@@ -702,7 +974,17 @@ export function activate(mango) {
           children.length
             ? h('div', { class: 'mc-sub' }, `${children.length} sub-agent${children.length === 1 ? '' : 's'}${working ? ` · ${working} running` : ''}`)
             : null,
-          used ? h('div', { class: 'mc-usage' }, used) : null,
+          details.files.length ? h('div', { class: 'mc-diff', title: details.files.join('\n') }, [
+            details.files.length + (details.files.length === 1 ? ' file' : ' files'),
+            details.added ? h('span', { class: 'mc-finished' }, '+' + details.added) : null,
+            details.removed ? h('span', { class: 'mc-removed' }, '−' + details.removed) : null,
+          ]) : null,
+          h('div', { class: 'mc-foot' }, [
+            h('span', { class: 'mc-meta', title: used }, [used, pct != null ? pct + '% ctx' : '', !live && details.elapsed != null ? duration(details.elapsed) : ''].filter(Boolean).join(' · ')),
+            status === 'finished' ? action('Review', () => open(thread.id)) : null,
+            status === 'finished' && mango.stores?.threads?.persist ? action('Mark read', () => markRead(thread)) : null,
+            !thread.parentId && !thread.archived && status !== 'waiting' ? action('Reply', () => quickReply(thread)) : null,
+          ]),
           pct != null
             ? h('div', { class: 'mc-ctx', 'data-high': String(pct >= 80), title: `Context ${pct}% full` }, h('i', { style: { width: `${pct}%` } }))
             : null,
@@ -712,7 +994,8 @@ export function activate(mango) {
       /** Arrow keys move between cards, Enter opens one, `/` jumps to the filter. */
       const onKey = e => {
         const root = e.currentTarget
-        if (e.key === '/' && !(e.target instanceof HTMLInputElement)) {
+        if (e.key === 'Escape' && view.value.dashboard) patch({ dashboard: false })
+        if (!view.value.dashboard && e.key === '/' && !(e.target instanceof HTMLInputElement)) {
           e.preventDefault()
           root.querySelector('.mc-search')?.focus()
           return
@@ -747,9 +1030,21 @@ export function activate(mango) {
         next?.scrollIntoView({ block: 'nearest' })
       }
 
-      const group = col =>
-        h('section', { class: 'mc-group', 'data-status': col.status ?? '', key: col.key }, [
+      const filteredFolds = ref([])
+      const group = col => {
+        const filtering = focus.value !== 'all' || Boolean(view.value.query)
+        const folds = filtering ? filteredFolds.value : view.value.collapsed
+        const collapsed = folds.includes(col.key)
+        return h('section', { class: ['mc-group', collapsed && 'mc-folded'], style: { '--mc-slots': Math.max(1, col.cards.length) }, 'data-status': col.status ?? '', key: col.key }, [
           h('header', { class: 'mc-group-head' }, [
+            h('button', {
+              type: 'button', class: 'mc-fold', 'aria-expanded': String(!collapsed), 'aria-label': (collapsed ? 'Expand ' : 'Collapse ') + col.title,
+              onClick: () => {
+                const next = collapsed ? folds.filter(k => k !== col.key) : [...folds, col.key]
+                if (filtering) filteredFolds.value = next
+                else patch({ collapsed: next })
+              },
+            }, collapsed ? '▸' : '▾'),
             col.projectPath ? h(ProjectBadge, { path: col.projectPath, size: 'sm' }) : h('span', { class: 'mc-pip' }),
             h('span', { class: 'mc-heading', title: col.projectPath || col.title }, labels.value.get(col.projectPath) ?? col.title),
             h('span', { class: 'mc-count' }, String(col.cards.length)),
@@ -758,10 +1053,11 @@ export function activate(mango) {
               : null,
             h('span', { class: 'mc-hide' }, h(IconButton, { label: `Hide ${col.title}`, size: 'sm', onClick: () => toggleGroup(col.key) }, () => h(Icon, { icon: 'eye-off' }))),
           ]),
-          col.cards.length
+          collapsed ? null : col.cards.length
             ? h('div', { class: 'mc-cards' }, col.cards.map(card))
             : h('div', { class: 'mc-empty' }, 'No chats yet.'),
         ])
+      }
 
       const toggleGroup = key => {
         const hidden = view.value.hiddenGroups
@@ -772,8 +1068,14 @@ export function activate(mango) {
         const showUsage = Boolean(mango.settings.get('showUsage'))
         void mango.ui.contextMenu(e.currentTarget, [
           { label: 'Compact cards', group: 'Show', checked: view.value.compact, onSelect: () => patch({ compact: !view.value.compact }) },
+          { label: 'Sound on finish or failure', checked: view.value.sound, onSelect: () => {
+            patch({ sound: !view.value.sound })
+            if (view.value.sound) chime('finished')
+          } },
           { label: 'Summary line', checked: view.value.showSummary, onSelect: () => patch({ showSummary: !view.value.showSummary }) },
           { label: 'Tokens and cost on cards', checked: showUsage, onSelect: () => mango.settings.set('showUsage', !showUsage) },
+          { label: 'Open chats on another display', checked: view.value.openOnOtherDisplay,
+            onSelect: () => patch({ openOnOtherDisplay: !view.value.openOnOtherDisplay }) },
           { label: 'Archived chats', checked: view.value.showArchived, onSelect: () => patch({ showArchived: !view.value.showArchived }) },
         ])
       }
@@ -784,7 +1086,6 @@ export function activate(mango) {
 
       return () => {
         const all = threads()
-        const sum = tally(all)
         const projects = projectPaths.value
         const empty = !all.length
         const archivedOnly = !view.value.showArchived && all.every(t => t.archived)
@@ -795,11 +1096,12 @@ export function activate(mango) {
         }
         const reset = () => {
           focus.value = 'all'
+          dismissed.value.clear()
           const prefix = view.value.groupBy + ':'
           patch({ query: '', hiddenProjects: [], hiddenGroups: view.value.hiddenGroups.filter(k => !k.startsWith(prefix)) })
         }
-        const [, focusLabel, focusCount] = counts.find(([key]) => key === focus.value)
         const hidden = columns.value.filter(c => c.hidden)
+        const dismissedCount = all.filter(t => dismissed.value.has(t.id)).length
         const selected = projects.filter(path => !view.value.hiddenProjects.includes(path))
         const projectFilter = selected.length !== projects.length
         const hasFilters = projectFilter || focus.value !== 'all' || view.value.query
@@ -807,28 +1109,60 @@ export function activate(mango) {
           { label: 'All projects', checked: !projectFilter, onSelect: () => patch({ hiddenProjects: [] }) },
           ...projects.map(path => ({
             label: labels.value.get(path), checked: projectFilter && selected.length === 1 && selected.includes(path),
-            onSelect: () => patch({ hiddenProjects: projects.filter(p => p !== path) }),
+            onSelect: () => selectProject(path),
           })),
         ])
-        const filterMenu = e => mango.ui.contextMenu(e.currentTarget, counts.map(([key, label, count]) => ({
-          label: `${label} · ${count}`, checked: focus.value === key, onSelect: () => { focus.value = key },
-        })))
-        const costTotal = all.filter(t => !t.archived).reduce((n, t) => addUsage(n, usageFor(t)), { tokens: 0, costUsd: null }).costUsd
+        const byId = new Map(all.map(t => [t.id, t]))
+        const feed = events.value.filter(item => byId.has(item.id) && !byId.get(item.id).archived)
+        const rail = view.value.rail && h('aside', { class: 'mc-rail' }, [
+          h('h3', {}, 'Today'),
+          h('div', { class: 'mc-today', title: 'Agent turns started today · total reported duration · tokens' },
+            [stats.value.turns + ' finished', duration(stats.value.ms), mango.settings.get('showUsage') ? formatTokens(stats.value.tokens) + ' tokens' : ''].filter(Boolean).join(' · ')),
+          h('h3', {}, 'Projects'),
+          ...projectRows.value.map(({ path, counts }) => {
+            const active = selected.length === 1 && selected.includes(path) && projectFilter
+            const states = STATUS_GROUPS.filter(g => counts[g.key] && !['working', 'done'].includes(g.key))
+            return h('button', { type: 'button', class: 'mc-row', key: path, title: path,
+              'aria-pressed': String(active), onClick: () => selectProject(active ? null : path),
+            }, [
+              h(ProjectBadge, { path, size: 'sm' }),
+              h('span', { class: 'mc-row-body' }, [
+                h('strong', { class: 'mc-heading' }, labels.value.get(path)),
+                h('small', {}, states.map(g => counts[g.key] + ' ' + g.title).join(' · ') || 'All quiet'),
+              ]),
+            ])
+          }),
+          h('h3', {}, 'Live activity'),
+          !feed.length ? h('div', { class: 'mc-today' }, 'New events will appear here.') : null,
+          ...feed.map(({ key, id, status, time }) => {
+            const t = byId.get(id)
+            return h('button', { type: 'button', key, class: 'mc-row', onClick: () => open(id) }, [
+              h('time', {}, new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
+              h('span', { class: 'mc-row-body' }, [
+                h('strong', { class: 'mc-heading' }, t.title || 'Untitled chat'),
+                h('small', { class: 'mc-heading' }, statusLabel(status) + ' · ' + labels.value.get(t.projectPath)),
+              ]),
+            ])
+          }),
+        ])
+        const costTotal = view.value.showSummary && mango.settings.get('showUsage') ? cost.value : null
 
-        return h('div', { class: ['mc', view.value.compact && 'mc-compact'], onKeydown: onKey }, [
+        return h('div', { class: ['mc', view.value.compact && 'mc-compact', view.value.dashboard && 'mc-dashboard'], onKeydown: onKey }, [
           h('div', { class: 'mc-top' }, [
             h('div', { class: 'mc-title' }, 'Mission Control'),
             view.value.showSummary
-              ? h('div', { class: 'mc-sum', title: costTotal != null ? 'Total used by the chats on the board, as the agents report it' : undefined }, summary(sum, mango.settings.get('showUsage') ? costTotal : null))
+              ? h('div', { class: 'mc-sum', title: costTotal != null ? 'Total used by the chats on the board, as the agents report it' : undefined }, [projects.length + (projects.length === 1 ? ' project' : ' projects'), mango.settings.get('showUsage') && costTotal > 0 ? formatCost(costTotal) : ''].filter(Boolean).join(' · '))
               : null,
             h('div', { class: 'mc-spacer' }),
+            action(view.value.dashboard ? 'Exit dashboard' : 'Dashboard', () => patch({ dashboard: !view.value.dashboard })),
+            action(view.value.rail ? 'Hide panel' : 'Show panel', () => patch({ rail: !view.value.rail })),
             h('button', { type: 'button', class: 'mc-text-btn', onClick: viewMenu }, 'Display'),
             h('button', {
               type: 'button', class: 'mc-text-btn',
               onClick: e => void mango.ui.contextMenu(e.currentTarget, SORTS.map(([value, label]) => ({
                 label, checked: view.value.sort === value, onSelect: () => patch({ sort: value }),
               }))),
-            }, `Sort: ${SORTS.find(([v]) => v === view.value.sort)?.[1] ?? 'Needs attention first'}`),
+            }, 'Sort ▾'),
             seg([['status', 'Status'], ['project', 'Project'], ['agent', 'Agent']], view.value.groupBy, v => patch({ groupBy: v })),
             h('input', {
               class: 'mc-search', type: 'search', placeholder: 'Filter  /', 'aria-label': 'Filter chats', value: view.value.query,
@@ -844,30 +1178,41 @@ export function activate(mango) {
                   '⌄',
                 ])
               : null,
-            h('button', { type: 'button', class: 'mc-chip', 'aria-pressed': String(focus.value !== 'all'), onClick: filterMenu },
-              `${focusLabel} · ${focusCount}  ⌄`),
+            ...counts.map(([key, label, count]) => h('button', {
+              key, type: 'button', class: 'mc-meter', 'data-status': key,
+              'aria-pressed': String(focus.value === key),
+              title: key === 'focus' ? 'Active chats, failures and unread results' : label,
+              onClick: () => {
+                filteredFolds.value = []
+                focus.value = focus.value === key ? 'all' : key
+              },
+            }, [label, h('b', {}, String(count))])),
             hasFilters ? h('button', { type: 'button', class: 'mc-text-btn', onClick: clearFilters }, 'Clear filters') : null,
           ]),
-          hidden.length ? h('div', { class: 'mc-chips mc-restore' }, [
-            'Hidden',
+          hidden.length || dismissedCount ? h('div', { class: 'mc-chips mc-restore' }, [
+            dismissedCount ? action('Restore dismissed · ' + dismissedCount, () => dismissed.value.clear()) : null,
+            hidden.length ? 'Hidden' : null,
             ...hidden.map(col => h('button', {
               type: 'button', class: 'mc-chip', key: col.key, onClick: () => toggleGroup(col.key),
               'aria-label': `Show ${col.title}`,
             }, [h(Icon, { icon: 'plus' }), h('span', { class: 'mc-heading' }, labels.value.get(col.projectPath) ?? col.title)])),
           ]) : null,
-          empty
-            ? h('div', { class: 'mc-none' }, [
-                h('div', {}, 'No chats yet. Start one and it shows up here.'),
-                h(Button, { variant: 'primary', onClick: () => newChat() }, () => 'New chat'),
-              ])
-            : shown.length === 0
+          h('div', { class: 'mc-layout' }, [
+            empty
               ? h('div', { class: 'mc-none' }, [
-                  archivedOnly ? 'All chats are archived.' : 'No chats match.',
-                  archivedOnly
-                    ? h(Button, { variant: 'secondary', onClick: () => patch({ showArchived: true }) }, () => 'Show archived chats')
-                    : h(Button, { variant: 'secondary', onClick: reset }, () => 'Reset filters and show groups'),
+                  h('div', {}, 'No chats yet. Start one and it shows up here.'),
+                  h(Button, { variant: 'primary', onClick: () => newChat() }, () => 'New chat'),
                 ])
-              : h('div', { class: 'mc-board' }, shown.map(group)),
+              : shown.length === 0
+                ? h('div', { class: 'mc-none' }, [
+                    archivedOnly ? 'All chats are archived.' : 'No chats match.',
+                    archivedOnly
+                      ? h(Button, { variant: 'secondary', onClick: () => patch({ showArchived: true }) }, () => 'Show archived chats')
+                      : h(Button, { variant: 'secondary', onClick: reset }, () => 'Reset filters and show groups'),
+                  ])
+                : h('div', { class: 'mc-board' }, shown.map(group)),
+            rail,
+          ]),
         ])
       }
     },
@@ -926,29 +1271,38 @@ export function activate(mango) {
 
   /* ---- telling the person */
 
-  const tell = (threadId, kind, title, body) => {
+  const tell = (threadId, status) => {
     const thread = mango.chat.get(threadId)
     if (!thread) return
     // The chat in front of the person already says it.
     if (mango.chat.active()?.id === threadId && document.hasFocus()) return
-    const label = `${thread.title || 'A chat'} · ${projectLabel(thread.projectPath)}`
-    mango.ui.toast({
-      title: `${title}: ${label}`, body, kind, timeout: kind === 'info' ? 6000 : 0,
-      action: { label: 'Open', run: () => mango.chat.show(threadId) },
-    })
-    if (mango.settings.get('systemNotify') && !document.hasFocus()) mango.ui.notify(title, label)
+    mango.ui.toast(statusToast(thread, status, id => mango.chat.show(id)))
+    if (mango.settings.get('systemNotify') && !document.hasFocus()) {
+      mango.ui.notify(notices[status].label, clip(thread.title || projectLabel(thread.projectPath), 48))
+    }
   }
 
   mango.chat.onStatusChange((threadId, status) => {
+    dismissed.value.delete(threadId)
+    if (['running', 'waiting', 'queued', 'error'].includes(status)) record(threadId, status)
+    if (status === 'error' && view.value.sound) chime(status)
     if (status === 'waiting' && mango.settings.get('notifyWaiting')) {
-      tell(threadId, 'warning', 'Needs you', activityOf(mango.chat.get(threadId)))
+      tell(threadId, 'waiting')
     } else if (status === 'error' && mango.settings.get('notifyError')) {
-      tell(threadId, 'error', 'Failed', activityOf(mango.chat.get(threadId)))
+      tell(threadId, 'error')
     }
   })
   mango.chat.onTurnEnd((threadId, ok) => {
-    if (ok && mango.settings.get('notifyFinished')) tell(threadId, 'success', 'Finished', activityOf(mango.chat.get(threadId)))
+    const thread = mango.chat.get(threadId)
+    const last = thread?.messages?.at(-1)
+    if (!ok || !last || last.idle || last.role !== 'agent' || last.outcome !== 'done') return
+    record(threadId, 'finished')
+    if (view.value.sound) chime('finished')
+    if (mango.settings.get('notifyFinished')) tell(threadId, 'finished')
   })
 
-  mango.onBeforeClose(() => mango.storage.set('view', { ...view.value, query: '' }))
+  mango.onDispose(() => { void audio?.close() })
+  mango.onBeforeClose(() => {
+    mango.storage.set('view', { ...view.value, query: '' })
+  })
 }

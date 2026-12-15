@@ -15,16 +15,30 @@ A board of every agent chat in every open project. Each card is one chat and sho
 
 Open it from the tool strip, the command palette (**Open Mission Control**), `Ctrl/⌘ Shift M`, or `/mission` in a chat.
 
-- **Finished** shows successful unread results at the top until Mango marks them as seen. **Running** follows
-  immediately below. Both take priority within project and agent groups. **Last used** excludes both and Done.
-- Each card carries Mango's colored project badge and name. Matching names include parent folders.
-- **All projects** selects a project. **All chats** filters by status or pins and counts each chat once.
-  **Clear filters** restores the full selection without changing hidden groups.
-- **Open a chat** in the current Mango window with a click or Enter.
-- **Display** controls compact cards, the summary, usage and archived chats. Hover over a group heading
+- **Finished** comes first, followed by **Running**. Choose **Review** to open the result or **Mark read** to
+  clear the unread flag in Mango. Right-click a result to dismiss it for this session until its status changes.
+  **Restore dismissed** brings those cards back.
+- **Last used** holds the five most recently updated idle chats. Other idle chats and Done start collapsed.
+  Use the arrow beside a heading to fold or expand it. Each chat appears once.
+- Click a status count to filter the visible cards. **Focus** combines unread results, active work, requests and
+  failures. Select the same filter again or choose **All** to return. **Clear filters** also clears project and search.
+- **Dashboard** enlarges the status counts and hides setup controls. Press Escape to return.
+- The side panel shows all open projects, their top-level chat statuses and the latest 50 events since the
+  plugin started. Select a project to filter the board or an event to open the chat in this window. **Today**
+  totals successful turns, reported duration and tokens for agent messages started today in open projects.
+- Project badges use Mango's colors. Matching folder names include parent folders. Hover over the activity text
+  to preview recent messages. **Reply** sends a follow-up when you confirm. Mango handles active runs according
+  to your follow-up setting.
+- The live clock measures time since the last request. **Quiet** means five minutes without a chat update.
+  File counts and added or deleted lines come from successful edit and write tools in the latest agent reply.
+  Repeated edits can count the same lines more than once.
+- **Open a chat** in the current Mango window with a click or Enter. Enable **Display → Open chats on another display**
+  to move chats to a separate Mango window on your other monitor. The choice is saved and defaults to off.
+  Busy chats stay in the current window, as do all chats when no second display is available.
+- **Display** controls compact cards, the summary, usage, archived chats and optional sounds. Hover over a group heading
   to hide it. Select its name in the **Hidden** row to restore it.
 - **Sort** by priority, latest activity or title. Press **/** to search.
-- **Answer from the card.** A command waiting for approval has **Allow** and **Deny**. A plain question (one question, up
+- **Answer from the card.** Each pending approval in **Needs you** shows its full command and reason when available, with separate **Allow** and **Deny** buttons. Subagents awaiting approval appear even when normally folded. A plain question (one question, up
   to four options, and/or a typed answer) shows its options as buttons and an **Other…** field: press Enter to send.
   Anything bigger, such as several questions, picking more than one option, or a secret answer, is answered in its chat:
   click the card.
@@ -36,13 +50,14 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
 - A remote run whose connection dropped is marked on its card. The run goes on in the environment while Mango reconnects.
 - Chats that need you are counted on the tool strip and in the titlebar. Optional toasts and system notifications tell
   you when one needs you, fails, or finishes a turn (not for the chat you are looking at).
+  Toasts show only the status and a short chat name. Use **Open** on errors or requests to see details before the notice disappears.
 
 ## Usage and cost
 
 A card adds up what its chat's messages report: tokens, and cost when the agent's CLI says one (an agent on a
 subscription may report tokens only). A chat's sub-agents are counted in its card. The context bar shows how full the
 chat's window is and turns warm at 80%. The top of the board adds up the cost of the chats on it. Turn the card figures off
-with **View > Tokens and cost on cards** (or in the plugin's settings), and the board's total with **View > Summary line**.
+with **Display > Tokens and cost on cards** (or in the plugin's settings), and the board's total with **Display > Summary line**.
 
 ## Remote environments
 
@@ -57,7 +72,7 @@ Group the board by, show sub-agent chats as their own cards, show usage, and the
 
 ## What it reaches
 
-The board uses Mango's chat, workspace, UI, settings and storage APIs. Inline answers, approvals and connection
+The board uses Mango's chat, workspace, UI, settings and storage APIs. Inline answers, approvals, read status, project colors and connection
 indicators depend on internal Mango stores. Agent output is rendered as text.
 
 ## Developing
