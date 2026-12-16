@@ -84,3 +84,9 @@ node --test main.test.mjs
 ```
 
 Add the folder in **Settings > Plugins > Add from a link > Add local folder**, then press **Reload** after an edit.
+
+### Display → Permissions
+
+Auto-accept edits switches all eligible chats across open projects between Ask and Accept edits, including hidden chats. A dash indicates mixed modes. Turning it off sets all eligible chats to Ask. Archived chats, sub-agents, Plan and Full auto are excluded. Changes apply on the next run and leave pending requests untouched.
+
+The separate new-chat option switches newly created Ask chats to Accept edits while the plugin is active. Turning it off leaves existing chats unchanged. Enable Show permission mode on cards to see each chat's configured mode.

@@ -520,7 +520,7 @@ const CSS = `
 .mc-ctx { height: 3px; border-radius: 2px; background: var(--line-soft); overflow: hidden; margin-top: var(--space-2); }
 .mc-ctx > i { display: block; height: 100%; background: var(--fg-faint); border-radius: 2px; }
 .mc-ctx[data-high="true"] > i { background: var(--ripe-waiting); }
-.mc-options { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.mc-card .mc-options { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .mc-reply { flex: 1; min-width: 120px; background: var(--bg-inset); color: var(--fg); border: 1px solid transparent; border-radius: var(--radius-sm); padding: 4px 10px; font: inherit; font-size: var(--text-sm); }
 .mc-reply:focus { outline: none; border-color: var(--accent-line); }
 .mc-approval { cursor: auto; user-select: text; overflow-wrap: anywhere; white-space: pre-wrap; font-size: var(--text-sm); padding: var(--space-3); background: var(--bg-inset); border-radius: var(--radius-sm); }
@@ -675,6 +675,16 @@ export async function openChat(mango, id, secondScreen) {
   mango.chat.show(id)
 }
 
+const modeNames = { plan: 'Plan', ask: 'Ask', edits: 'Accept edits', auto: 'Full auto' }
+const editableMode = t => !t.archived && !t.parentId && (t.mode === 'ask' || t.mode === 'edits')
+
+export function applyEditMode(store, chats, enabled) {
+  const mode = enabled ? 'edits' : 'ask'
+  for (const t of chats) {
+    if (editableMode(t) && t.mode !== mode) store.setMode(t.id, mode)
+  }
+}
+
 export function activate(mango) {
   const { defineComponent, h, ref, computed, onMounted, onUnmounted } = mango.vue
   const { Button, IconButton, Icon, ThreadDot, ProjectBadge } = mango.ui.components
@@ -692,6 +702,8 @@ export function activate(mango) {
     dashboard: false,
     highlights: true,
     notifications: true,
+    editsForNew: false,
+    showMode: false,
     sound: false,
     collapsed: ['status:working', 'status:done'],
     sort: 'urgency',
@@ -708,6 +720,10 @@ export function activate(mango) {
   })
 
   const threads = () => mango.chat.list()
+  const modesAvailable = typeof mango.stores?.threads?.setMode === 'function'
+  if (modesAvailable) mango.chat.onThreadCreated?.(thread => {
+    if (view.value.editsForNew) applyEditMode(mango.stores.threads, [thread], true)
+  })
   const starts = new Map()
   let lastStart = 0
   for (const t of threads()) {
@@ -892,7 +908,7 @@ export function activate(mango) {
         const working = children.filter(c => c.status === 'running').length
         const details = turnDetails(thread)
         const hue = mango.stores?.workspace?.projectPrefs?.[thread.projectPath]?.color ?? projectHue(thread.projectPath)
-        const meta = [agentLabel(thread.agent), thread.model, thread.branch].filter(Boolean).join(' · ')
+        const meta = [view.value.showMode && modeNames[thread.mode], agentLabel(thread.agent), thread.model, thread.branch].filter(Boolean).join(' · ')
         const approvals = status === 'waiting' ? pendingApprovals(thread) : []
         const question = thread.status === 'waiting' && !approvals.length && canAnswer() ? pendingQuestion(thread) : null
         const reconnecting = Boolean(liveOf(thread.id)?.reconnecting)
@@ -1059,6 +1075,8 @@ export function activate(mango) {
 
       const displayOpen = ref(false)
       const displayPanel = () => {
+        const eligible = threads().filter(editableMode)
+        const edits = eligible.filter(t => t.mode === 'edits').length
         const muted = !view.value.notifications
         const toggle = (label, key, disabled = false) => {
           const local = Object.hasOwn(view.value, key)
@@ -1085,6 +1103,20 @@ export function activate(mango) {
             toggle('Archived chats', 'showArchived'),
             toggle('Separate sub-agent cards', 'showSubagents'),
             toggle('Open chats on another display', 'openOnOtherDisplay'),
+          ]),
+          section('Permissions', [
+            h('label', {}, [
+              'Auto-accept edits (' + edits + '/' + eligible.length + ')',
+              h('input', {
+                type: 'checkbox', disabled: !modesAvailable || !eligible.length,
+                checked: edits > 0 && edits === eligible.length,
+                indeterminate: edits > 0 && edits < eligible.length,
+                onChange: e => applyEditMode(mango.stores.threads, eligible, e.target.checked),
+              }),
+            ]),
+            h('small', {}, 'All open projects, including hidden chats. Off sets Ask. Excludes archived chats, sub-agents, Plan and Full auto. Takes effect next run.'),
+            toggle('Auto-accept edits in new chats', 'editsForNew', !modesAvailable || !mango.chat.onThreadCreated),
+            toggle('Show permission mode on cards', 'showMode'),
           ]),
           section('Notifications', [
             toggle('Enable notifications', 'notifications'),

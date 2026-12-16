@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { openChat, otherDisplay, statusToast, turnDetails, duration, boardStatus, projectLabels, buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, filterCards, placeName, projectLabel, statusLabel, pendingApprovals, decideApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion, STATUS_GROUPS, RECENT_COUNT } from './main.js'
+import { applyEditMode, openChat, otherDisplay, statusToast, turnDetails, duration, boardStatus, projectLabels, buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, filterCards, placeName, projectLabel, statusLabel, pendingApprovals, decideApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion, STATUS_GROUPS, RECENT_COUNT } from './main.js'
 
 /** The board without its "Last used" group, so Idle contains all inactive chats. */
 const statusBoard = o => buildBoard({ ...o, hiddenGroups: ['status:recent'] }).filter(c => c.status !== 'recent')
@@ -352,4 +352,14 @@ test('running chats stay in start order across updates, pins and new runs', () =
   assert.deepEqual(order('recent', starts), ['z', 'a', 'b'])
   starts.set('z', 50)
   assert.deepEqual(order('recent', starts), ['a', 'b', 'z'])
+})
+
+test('bulk edit permissions only switch Ask and Accept edits in active parent chats', () => {
+  const changes = []
+  const store = { setMode: (...args) => changes.push(args) }
+  const chats = ['ask', 'edits', 'plan', 'auto', undefined].map(mode => t(mode, { mode }))
+  chats.push(t('child', { parentId: 'ask', mode: 'ask' }), t('old', { archived: true, mode: 'edits' }))
+  applyEditMode(store, chats, true)
+  applyEditMode(store, chats, false)
+  assert.deepEqual(changes, [['ask', 'edits'], ['edits', 'ask']])
 })
