@@ -20,6 +20,10 @@ Without a mark, Flight Recorder starts with the last 24 hours. **15m**, **1h**, 
 
 ## Read a conversation
 
+Each chat is a folder. Click its name to show all matching turns underneath, newest first. Several folders can stay open together. The number beside a folder counts matching turns.
+
+**Show subagents** is off by default. Check it to include child chats as labeled folders. Hidden subagents are excluded from search, totals, shared files and handoffs.
+
 The timeline shows each prompt’s number within its chat. Numbering starts at 1 in the available history and stays the same when you filter. Agent updates without a prompt have their own label.
 
 Choose a turn to open the full conversation on the right, newest first. Click a prompt header to expand its request, answer, files and tools. Click it again to collapse it. The left-side filters apply to the timeline, so earlier prompts remain available for context. With no boxes checked, **Handoff** uses the expanded turn.
@@ -28,12 +32,12 @@ Choose a turn to open the full conversation on the right, newest first. Click a 
 
 - Search across chat titles, requests, answers, project paths, branches, agents, models, file paths and tool names, targets and summaries. Every search word must match somewhere in the same turn.
 - **Edits** shows successful `edit` and `write` calls. Expand a file with a chevron to see its recorded diff, up to 200 lines. The history icon beside a file finds that exact path in the same project and time range, clearing other filters.
-- **Shared files** counts distinct chats in the filtered results, including subagents. Relative paths match across branches and worktrees of the same project. Two chats can touch a path without conflicting.
+- **Shared files** counts distinct chats in the filtered results, including subagents when enabled. Relative paths match across branches and worktrees of the same project. Two chats can touch a path without conflicting.
 - With a timeline entry focused, move with **↑** and **↓**, select with **Space** and open details with **Enter**. In narrow panes, use **Timeline** to return to the list.
 
 ## Hand off a selection
 
-Check individual turns or select all matches, including rows beyond the first 80. Changing filters clears the selection. **Handoff** previews the selected turns, or the current turn if none are checked. Edit the preview to remove sensitive text before using **Copy Markdown**. Edits stay in the preview and disappear when you leave it or change the selection.
+Check individual turns or select all matches, including collapsed folders and chats beyond the first 80. Changing filters clears the selection. **Handoff** previews the selected turns, or the current turn if none are checked. Edit the preview to remove sensitive text before using **Copy Markdown**. Edits stay in the preview and disappear when you leave it or change the selection.
 
 The preview uses UTC timestamps and chronological order. Each entry includes up to 400 characters of the request, 1,000 of the answer and eight edit paths. Excerpts end in an ellipsis. If the handoff would exceed 16,000 characters, it keeps the newest complete entries and reports how many it omitted.
 

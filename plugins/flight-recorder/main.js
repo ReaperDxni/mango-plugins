@@ -249,6 +249,16 @@ export function activityBins(turns, start, end, size = 48) {
   return bins
 }
 
+/** Input is newest first. Map insertion order ranks chats by their latest matching turn. */
+export function chatFolders(turns) {
+  const groups = new Map()
+  for (const turn of turns) {
+    if (!groups.has(turn.threadId)) groups.set(turn.threadId, [])
+    groups.get(turn.threadId).push(turn)
+  }
+  return [...groups.values()]
+}
+
 export function activate(mango) {
   const german = /^de(?:-|$)/i.test(globalThis.document?.documentElement?.lang || '')
   const say = (en, de) => german ? de : en
@@ -313,6 +323,8 @@ export function activate(mango) {
       const status = ref('')
       const edits = ref(false)
       const overlap = ref(false)
+      const showChildren = ref(false)
+      const openFolders = ref(new Set())
       const slice = ref(null)
       const focus = ref('')
       const diffPath = ref('')
@@ -325,9 +337,11 @@ export function activate(mango) {
       // A token streamed into one chat should not reparse all the other histories.
       const threads = computed(() => new Map(mango.chat.list().map(thread => [thread.id, thread])))
       const cache = new WeakMap()
+      const children = computed(() => [...threads.value.values()].filter(t => t.parentId && !t.archived && t.messages?.some(m => m.role === 'agent')))
       const turns = computed(() => {
         const all = []
         for (const thread of threads.value.values()) {
+          if (thread.parentId && !showChildren.value) continue
           if (!cache.has(thread)) cache.set(thread, computed(() => threadTurns(thread, threads.value)))
           for (const turn of cache.get(thread).value) all.push(turn)
         }
@@ -352,6 +366,7 @@ export function activate(mango) {
       const series = computed(() => overlap.value ? overlapping.value : matches.value)
       const shown = computed(() => slice.value ? series.value.filter(t =>
         t.time >= slice.value.from && t.time < slice.value.until) : series.value)
+      const folders = computed(() => chatFolders(shown.value))
       const current = computed(() => shown.value.find(t => t.id === focus.value) || shown.value[0])
       // Filters narrow the timeline. Keep the whole conversation available for context.
       const conversation = computed(() => {
@@ -375,6 +390,18 @@ export function activate(mango) {
       watch(() => activeTurn.value?.id, () => { diffPath.value = '' })
       const picked = computed(() => shown.value.filter(t => selected.value.has(t.id)))
       const filtered = computed(() => file.value || query.value || project.value || agent.value || status.value || edits.value || overlap.value || slice.value)
+      watch(showChildren, visible => {
+        preview.value = null
+        selected.value.clear()
+        if (!shown.value.some(t => t.id === focus.value)) {
+          focus.value = ''
+          expanded.value = false
+        }
+        if (!visible) {
+          if (!agents.value.includes(agent.value)) agent.value = ''
+          if (!projects.value.includes(project.value)) project.value = ''
+        }
+      })
       watch([period, file, query, project, agent, status, edits], () => { overlap.value = false })
       watch([period, file, query, project, agent, status, edits, overlap], () => { slice.value = null })
       watch([period, file, query, project, agent, status, edits, overlap, slice], () => {
@@ -383,8 +410,13 @@ export function activate(mango) {
         expanded.value = false
         preview.value = null
         limit.value = 80
+        openFolders.value.clear()
+        if (shown.value.length) openFolders.value.add(shown.value[0].threadId)
         if (list.value) list.value.scrollTop = 0
       })
+      watch(() => folders.value[0]?.[0].threadId, (first, previous) => {
+        if (first && !previous) openFolders.value.add(first)
+      }, { immediate: true })
       const reset = () => {
         file.value = query.value = project.value = agent.value = status.value = ''
         edits.value = overlap.value = false
@@ -464,6 +496,12 @@ export function activate(mango) {
               'aria-pressed': overlap.value, disabled: !shared.value.length && !overlap.value,
               title: say('Show turns editing files also edited by another chat in these results', 'Zeige Änderungen an Dateien, die mehrere Chats in diesen Ergebnissen bearbeitet haben'),
             }),
+          h('label', { class: 'fr-children' }, [
+            h('input', { type: 'checkbox', checked: showChildren.value,
+              onChange: e => { showChildren.value = e.target.checked } }),
+            say('Show subagents', 'Subagenten anzeigen'),
+            h('span', { class: 'fr-muted' }, String(children.value.length)),
+          ]),
           file.value && button('link fr-target', [h('span', file.value), icon('x')], () => { file.value = '' }, { title: say('Clear file filter', 'Dateifilter entfernen') }),
           filtered.value && button('link', say('Reset', 'Zurücksetzen'), reset),
         ])
@@ -484,7 +522,8 @@ export function activate(mango) {
         if (!entries[next]) return
         entries[next].focus()
         preview.value = null
-        focus.value = shown.value[next].id
+        focus.value = entries[next].dataset.turnId
+        openId.value = null
       }
 
       const promptLabel = t => t.promptNumber == null
@@ -492,47 +531,66 @@ export function activate(mango) {
         : 'Prompt #' + t.promptNumber
 
       function row(t) {
-        const title = t.title
+        const label = promptLabel(t)
         return box('row', [
-          h('input', { type: 'checkbox', 'aria-label': say('Include in handoff · ', 'Zur Übergabe hinzufügen · ') + title,
+          h('input', { type: 'checkbox',
+            'aria-label': say('Include in handoff · ', 'Zur Übergabe hinzufügen · ') + t.title + ' · ' + label,
             checked: selected.value.has(t.id), onChange: () => toggle(t.id) }),
           button('entry', [
-            h('time', { title: t.time ? timestamps.format(t.time) : say('Time unavailable', 'Zeit unbekannt') }, t.time ? clock(t.time) : '—'),
             box('summary', [
-              box('name', [h('span', title), h('small', promptLabel(t))]),
-              box('meta', [
-                h('span', { title: t.projectPath }, [icon('folder'), projectLabel(t.projectPath)]),
-                '·', h('span', agentName(t.agent)),
-                t.files.length ? h('span', { class: 'fr-files' }, [icon('file-pen'), String(t.files.length)]) : null,
-                t.parentId && icon('network'),
-              ]),
+              box('name', [h('span', label), h('time', { title: t.time ? timestamps.format(t.time) : '' }, t.time ? dateTime(t.time) : '—')]),
               box('excerpt', (t.request || t.answer || say('No text', 'Kein Text')).slice(0, 250)),
             ]),
             box('state', [tag(t), duration(t.elapsedMs)]),
           ], () => choose(t), {
-            'aria-current': t.id === current.value?.id ? 'true' : null, onKeydown: event => onRowKey(event, t),
+            'data-turn-id': t.id, 'aria-current': t.id === current.value?.id ? 'true' : null,
+            onKeydown: event => onRowKey(event, t),
             title: say('↑ ↓ Browse · Space to select · Enter to view', '↑ ↓ Blättern · Leertaste zum Auswählen · Eingabe zum Öffnen'),
           }),
         ], { key: t.id })
       }
 
-      function timeline() {
-        const rows = []
-        let last
-        for (const t of shown.value.slice(0, limit.value)) {
-          const day = t.time ? days.format(t.time) : say('Time unavailable', 'Zeit unbekannt')
-          if (day !== last) rows.push(box('day', day === days.format(now.value) ? say('Today', 'Heute') : day))
-          last = day
-          rows.push(row(t))
+      function folder(group) {
+        const latest = group[0]
+        const id = latest.threadId
+        const open = openFolders.value.has(id)
+        const toggleFolder = () => {
+          if (open) openFolders.value.delete(id)
+          else {
+            openFolders.value.add(id)
+            focus.value = latest.id
+            openId.value = null
+            preview.value = null
+          }
         }
-        if (shown.value.length > limit.value) rows.push(button('more', say('Show more turns', 'Weitere Runden anzeigen'), () => { limit.value += 80 }))
+        return box('folder', [
+          button('folder-head', [
+            icon(open ? 'chevron-down' : 'chevron-right'),
+            icon(open ? 'folder-open' : 'folder'),
+            box('summary', [
+              box('name', latest.title),
+              box('meta', [
+                latest.parentId && h('span', { class: 'fr-files' }, [icon('network'), 'Subagent']),
+                h('span', { title: latest.projectPath }, projectLabel(latest.projectPath)),
+                '·', h('span', agentName(latest.agent)),
+              ]),
+            ]),
+            h('span', { class: 'fr-count' }, String(group.length)),
+          ], toggleFolder, { 'aria-expanded': open, title: latest.title }),
+          open && box('children-list', group.map(row)),
+        ], { key: id })
+      }
+
+      function timeline() {
+        const rows = folders.value.slice(0, limit.value).map(folder)
+        if (folders.value.length > limit.value) rows.push(button('more', say('Show more chats', 'Weitere Chats anzeigen'), () => { limit.value += 80 }))
         return box('timeline', [
           box('head', [
             h('input', { type: 'checkbox', 'aria-label': say('Select all matching turns', 'Alle Treffer auswählen'),
               checked: picked.value.length === shown.value.length, indeterminate: !!picked.value.length && picked.value.length !== shown.value.length,
               onChange: e => { preview.value = null; selected.value = new Set(e.target.checked ? shown.value.map(t => t.id) : []) } }),
-            picked.value.length ? picked.value.length + say(' selected', ' ausgewählt') : say('Timeline', 'Verlauf'),
-            h('span', { class: 'fr-muted' }, picked.value.length ? say('of ', 'von ') + shown.value.length : String(shown.value.length)),
+            picked.value.length ? picked.value.length + say(' selected', ' ausgewählt') : 'Chats',
+            h('span', { class: 'fr-muted' }, picked.value.length ? say('of ', 'von ') + shown.value.length : String(folders.value.length)),
             slice.value && button('link', [intervalLabel(slice.value), icon('x')], () => { slice.value = null },
               { 'aria-label': say('Clear time interval', 'Zeitabschnitt entfernen') + ' · ' + intervalLabel(slice.value) }),
           ]),
@@ -667,7 +725,9 @@ export function activate(mango) {
               icon('history'),
               h('h2', turns.value.length ? say('No matching turns', 'Keine passenden Runden') : say('No agent turns yet', 'Noch keine Agentenrunden')),
               turns.value.length ? button('btn', say('Show all turns', 'Alle Runden anzeigen'), () => { reset(); period.value = 'All' })
-                : say('Run an agent in an open project to see its work here.', 'Starte einen Agenten in einem offenen Projekt, um seine Arbeit hier zu sehen.'),
+                : children.value.length && !showChildren.value
+                  ? say('Enable “Show subagents” to see hidden chats.', 'Aktiviere „Subagenten anzeigen“, um ausgeblendete Chats zu sehen.')
+                  : say('Run an agent in an open project to see its work here.', 'Starte einen Agenten in einem offenen Projekt, um seine Arbeit hier zu sehen.'),
             ]),
           ]),
         ])
@@ -742,7 +802,17 @@ const styles = `
 .fr-head :is(.fr-btn,.fr-primary) { margin-left:auto; }
 .fr-root .fr-head .fr-back { display:none; }
 .fr-scroll,.fr-detail { overflow:auto; min-height:0; scrollbar-width:thin; }
-.fr-day { font-size:11px; font-weight:550; padding:6px 18px; color:var(--fg-subtle); border-bottom:1px solid var(--line-soft); }
+.fr-children { display:flex; align-items:center; gap:7px; cursor:pointer; font-size:12px; color:var(--fg-muted); white-space:nowrap; }
+.fr-folder { border-bottom:1px solid var(--line); }
+.fr-root .fr-folder-head { display:flex; align-items:center; gap:9px; padding:13px 17px; width:100%; text-align:left; }
+.fr-root .fr-folder-head:hover { background:var(--bg-hover); }
+.fr-folder-head > svg:first-child { color:var(--fg-subtle); }
+.fr-folder-head > svg:nth-child(2) { width:18px; height:18px; color:var(--accent-ink); }
+.fr-count { padding:2px 8px; border-radius:6px; background:var(--bg-raised); color:var(--fg-muted); font:11px var(--font-mono); }
+.fr-children-list { border-left:1px solid var(--line-strong); margin-left:24px; background:var(--bg-canvas); }
+.fr-children-list .fr-row:last-child { border-bottom:none; }
+.fr-entry[aria-current=true] .fr-name span { color:var(--accent-ink); }
+.fr-entry .fr-name { flex-wrap:wrap; }
 .fr-root input[type=checkbox] { width:14px; height:14px; flex:none; accent-color:var(--accent); appearance:auto; }
 .fr-row { position:relative; border-bottom:1px solid var(--line-soft); }
 .fr-row input { position:absolute; left:18px; z-index:1; }
@@ -758,8 +828,7 @@ const styles = `
 .fr-name,.fr-excerpt,.fr-summary .fr-meta,.fr-meta span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .fr-name { display:flex; align-items:center; gap:7px; font-weight:580; letter-spacing:-.1px; }
 .fr-name span,.fr-snippet { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.fr-name small { flex:none; color:var(--fg-subtle); font:10px var(--font-mono); }
-.fr-entry[aria-current=true] small { color:var(--accent-ink); }
+
 .fr-mail { margin-top:20px; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
 .fr-message + .fr-message { border-top:1px solid var(--line); }
 .fr-root .fr-envelope { display:flex; align-items:center; width:100%; gap:9px; background:var(--bg-panel); padding:14px; text-align:left; font-size:12px; }

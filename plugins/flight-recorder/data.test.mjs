@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { collectTurns, filterTurns } from './main.js'
+import { chatFolders, collectTurns, filterTurns } from './main.js'
 
 const text = text => ({ type: 'text', text })
 const user = prompt => ({ role: 'user', parts: [text(prompt)] })
@@ -88,4 +88,15 @@ test('number prompts within each chat before filtering and skip background updat
   ])
   assert.deepEqual(turns.map(t => [t.promptNumber, t.promptCount]), [[2, 2], [1, 1], [null, 2], [1, 2]])
   assert.equal(filterTurns(turns, { after: 4 })[0].promptNumber, 2)
+})
+
+test('folders separate same-titled chats and retain prompt order and numbering after filtering', () => {
+  const turns = collectTurns([
+    chat('a', [user('First'), reply(1, []), user('Second'), reply(4, [])]),
+    chat('b', [user('Other'), reply(3, [])]),
+  ])
+  const folders = chatFolders(turns)
+  assert.deepEqual(folders.map(group => group.map(t => t.time)), [[4, 1], [3]])
+  assert.equal(chatFolders(filterTurns(turns, { after: 2 }))[0][0].promptNumber, 2)
+  assert.deepEqual(chatFolders([]), [])
 })
