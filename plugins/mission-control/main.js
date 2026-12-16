@@ -491,7 +491,7 @@ const CSS = `
 .mc-toolbar .mc-chip:hover { background: var(--bg-hover); }
 .mc-toolbar .mc-chip[aria-pressed="true"] { background: var(--bg-active); color: var(--fg); }
 .mc-restore { color: var(--fg-subtle); font-size: var(--text-xs); }
-.mc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--mc-size), 100%), 1fr)); gap: var(--space-3); }
+.mc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--mc-size), 100%), 1fr)); gap: var(--space-3); }
 .mc-empty { font-size: var(--text-sm); color: var(--fg-faint); }
 .mc-card { position: relative; display: flex; flex-direction: column; gap: var(--space-1); background: var(--bg-panel); border-radius: var(--radius-lg); padding: var(--space-4); cursor: pointer; color: inherit; font: inherit; transition: background var(--dur-fast); }
 .mc-card:hover { background: var(--bg-raised); }

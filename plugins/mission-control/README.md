@@ -23,7 +23,7 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
 - Click a status count to filter the visible cards. **Focus** combines unread results, active work, requests and
   failures. Select the same filter again or choose **All** to return. **Clear filters** also clears project and search.
 - **Dashboard** enlarges the status counts and hides setup controls. Press Escape to return.
-- The board uses the full width. Cards expand to fill available columns in each group.
+- The board uses the full width. Cards keep the same column width even in groups with only one chat.
 - Project badges use Mango's colors. Matching folder names include parent folders. Hover over the activity text
   to preview recent messages. **Reply** sends a follow-up when you confirm. Mango handles active runs according
   to your follow-up setting.
