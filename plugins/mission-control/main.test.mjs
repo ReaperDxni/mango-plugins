@@ -308,9 +308,9 @@ test('status notices stay brief, expire and open the correct chat for actionable
     const toast = statusToast(thread, status, id => opened.push(id))
     assert.equal(toast.timeout, timeout)
     assert.equal(toast.kind, 'info')
-    assert.equal(toast.body, undefined)
-    assert.match(toast.title, / · Mission Control x+…$/)
-    assert.ok(toast.title.length <= 36)
+    assert.equal(toast.title, "alpha · " + ({ waiting: "Needs you", error: "Failed", finished: "Finished" })[status])
+    assert.match(toast.body, /^Mission Control x+…$/)
+    assert.equal(toast.body.length, 48)
     if (status === 'finished') assert.equal(toast.action, undefined)
     else toast.action.run()
   }

@@ -95,11 +95,11 @@ const notices = {
   finished: { label: 'Finished', timeout: 2500 },
 }
 
-export function statusToast(thread, status, open) {
+export function statusToast(thread, status, open, project = projectLabel(thread.projectPath)) {
   const { label, timeout } = notices[status]
-  const name = clip(thread.title, 24) || clip(projectLabel(thread.projectPath), 24) || 'Chat'
   return {
-    title: label + ' · ' + name,
+    title: project + ' · ' + label,
+    body: clip(thread.title, 48) || 'Untitled chat',
     kind: 'info',
     timeout,
     ...(status === 'finished' ? {} : { action: { label: 'Open', run: () => open(thread.id) } }),
@@ -434,6 +434,13 @@ export function summary(sum, costUsd = null) {
 
 const CSS = `
 .mc { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg-canvas); color: var(--fg); font-family: var(--font-ui); }
+.mc-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr)); gap:12px; padding:12px var(--space-6); max-height:45%; overflow:auto; flex:none; }
+.mc-options section { background:var(--bg-panel); border-radius:var(--radius-lg); padding:12px; min-width:0; }
+.mc-options h3 { margin:2px 6px 8px; font-size:var(--text-sm); }
+.mc-options label { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 6px; border-radius:var(--radius-sm); font-size:var(--text-sm); color:var(--fg-muted); cursor:pointer; }
+.mc-options label:hover { background:var(--bg-hover); }
+.mc-options label:has(:disabled) { opacity:.5; cursor:default; }
+.mc-options input { margin:0; accent-color:var(--ripe-running); cursor:inherit; }
 .mc-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-5) var(--space-6) var(--space-3); }
 .mc-title { font-size: var(--text-xl); font-weight: 600; letter-spacing: -0.01em; }
 .mc-sum { font-size: var(--text-sm); color: var(--fg-subtle); }
@@ -517,6 +524,9 @@ const CSS = `
 .mc-reply { flex: 1; min-width: 120px; background: var(--bg-inset); color: var(--fg); border: 1px solid transparent; border-radius: var(--radius-sm); padding: 4px 10px; font: inherit; font-size: var(--text-sm); }
 .mc-reply:focus { outline: none; border-color: var(--accent-line); }
 .mc-approval { cursor: auto; user-select: text; overflow-wrap: anywhere; white-space: pre-wrap; font-size: var(--text-sm); padding: var(--space-3); background: var(--bg-inset); border-radius: var(--radius-sm); }
+.mc-approval strong, .mc-approval summary, .mc-approval-reason { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mc-approval summary { cursor: pointer; font: var(--text-xs) monospace; margin: var(--space-2) 0; }
+.mc-approval summary::marker { color: var(--ripe-waiting-fg); }
 .mc-approval strong { display: block; color: var(--ripe-waiting-fg); }
 .mc-approval pre { white-space: pre-wrap; max-height: 220px; overflow: auto; margin: var(--space-2) 0; font-size: var(--text-xs); }
 .mc-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
@@ -681,6 +691,7 @@ export function activate(mango) {
     openOnOtherDisplay: false,
     dashboard: false,
     highlights: true,
+    notifications: true,
     sound: false,
     collapsed: ['status:working', 'status:done'],
     sort: 'urgency',
@@ -921,9 +932,12 @@ export function activate(mango) {
             class: 'mc-approval selectable', key: JSON.stringify([approval.messageId, approval.id ?? approval.partIndex]),
             role: 'group', 'aria-label': approval.title || 'Approval requested', onClick: e => e.stopPropagation(),
           }, [
-            h('strong', null, approval.title || 'Approval requested'),
-            approval.command ? h('pre', null, approval.command) : null,
-            approval.reason ? h('div', null, approval.reason) : null,
+            h('strong', { title: approval.title }, approval.title || 'Approval requested'),
+            approval.command ? h('details', { key: approval.command }, [
+              h('summary', { title: approval.command }, approval.command.replace(/\r?\n/g, ' ↵ ')),
+              h('pre', null, approval.command),
+            ]) : null,
+            approval.reason ? h('div', { class: 'mc-approval-reason', title: approval.reason }, approval.reason) : null,
             h('div', { class: 'mc-actions' }, canDecide() && (approval.title || approval.command || approval.reason) ? [
               h(Button, { variant: 'primary', size: 'sm', onClick: () => decide(thread, approval, true) }, () => 'Allow'),
               h(Button, { variant: 'secondary', size: 'sm', onClick: () => decide(thread, approval, false) }, () => 'Deny'),
@@ -968,6 +982,11 @@ export function activate(mango) {
       /** Arrow keys move between cards, Enter opens one, `/` jumps to the filter. */
       const onKey = e => {
         const root = e.currentTarget
+        if (e.key === 'Escape' && displayOpen.value) {
+          displayOpen.value = false
+          root.querySelector('.mc-display')?.focus()
+          return
+        }
         if (e.key === 'Escape' && view.value.dashboard) patch({ dashboard: false })
         if (!view.value.dashboard && e.key === '/' && !(e.target instanceof HTMLInputElement)) {
           e.preventDefault()
@@ -1038,20 +1057,43 @@ export function activate(mango) {
         patch({ hiddenGroups: hidden.includes(key) ? hidden.filter(k => k !== key) : [...hidden, key] })
       }
 
-      const viewMenu = e => {
-        const showUsage = Boolean(mango.settings.get('showUsage'))
-        void mango.ui.contextMenu(e.currentTarget, [
-          { label: 'Compact cards', group: 'Show', checked: view.value.compact, onSelect: () => patch({ compact: !view.value.compact }) },
-          { label: 'Status flashes and colored borders', checked: view.value.highlights, onSelect: () => patch({ highlights: !view.value.highlights }) },
-          { label: 'Sound on finish or failure', checked: view.value.sound, onSelect: () => {
-            patch({ sound: !view.value.sound })
-            if (view.value.sound) chime('finished')
-          } },
-          { label: 'Summary line', checked: view.value.showSummary, onSelect: () => patch({ showSummary: !view.value.showSummary }) },
-          { label: 'Tokens and cost on cards', checked: showUsage, onSelect: () => mango.settings.set('showUsage', !showUsage) },
-          { label: 'Open chats on another display', checked: view.value.openOnOtherDisplay,
-            onSelect: () => patch({ openOnOtherDisplay: !view.value.openOnOtherDisplay }) },
-          { label: 'Archived chats', checked: view.value.showArchived, onSelect: () => patch({ showArchived: !view.value.showArchived }) },
+      const displayOpen = ref(false)
+      const displayPanel = () => {
+        const muted = !view.value.notifications
+        const toggle = (label, key, disabled = false) => {
+          const local = Object.hasOwn(view.value, key)
+          return h('label', { key }, [label, h('input', {
+            type: 'checkbox', disabled,
+            checked: Boolean(local ? view.value[key] : mango.settings.get(key)),
+            onChange: e => {
+              const enabled = e.target.checked
+              if (local) patch({ [key]: enabled })
+              else mango.settings.set(key, enabled)
+              if (key === 'sound' && enabled) chime('finished')
+            },
+          })])
+        }
+        const section = (title, items) => h('section', {}, [h('h3', {}, title), ...items])
+        return h('div', { class: 'mc-options', role: 'region', 'aria-label': 'Display settings' }, [
+          section('Cards', [
+            toggle('Compact cards', 'compact'),
+            toggle('Status flashes and colored borders', 'highlights'),
+            toggle('Tokens and cost', 'showUsage'),
+          ]),
+          section('Board', [
+            toggle('Summary line', 'showSummary'),
+            toggle('Archived chats', 'showArchived'),
+            toggle('Separate sub-agent cards', 'showSubagents'),
+            toggle('Open chats on another display', 'openOnOtherDisplay'),
+          ]),
+          section('Notifications', [
+            toggle('Enable notifications', 'notifications'),
+            toggle('Needs you', 'notifyWaiting', muted),
+            toggle('Failed', 'notifyError', muted),
+            toggle('Finished', 'notifyFinished', muted),
+            toggle('System notifications', 'systemNotify', muted),
+            toggle('Sound on finish or failure', 'sound', muted),
+          ]),
         ])
       }
 
@@ -1097,7 +1139,10 @@ export function activate(mango) {
               : null,
             h('div', { class: 'mc-spacer' }),
             action(view.value.dashboard ? 'Exit dashboard' : 'Dashboard', () => patch({ dashboard: !view.value.dashboard })),
-            h('button', { type: 'button', class: 'mc-text-btn', onClick: viewMenu }, 'Display'),
+            h('button', { type: 'button', class: 'mc-text-btn mc-display',
+              'aria-expanded': String(displayOpen.value),
+              onClick: () => { displayOpen.value = !displayOpen.value },
+            }, displayOpen.value ? 'Display ▴' : 'Display ▾'),
             h('button', {
               type: 'button', class: 'mc-text-btn',
               onClick: e => void mango.ui.contextMenu(e.currentTarget, SORTS.map(([value, label]) => ({
@@ -1111,6 +1156,7 @@ export function activate(mango) {
             }),
             h(Button, { variant: 'primary', size: 'sm', onClick: () => newChat() }, () => [h(Icon, { icon: 'plus' }), 'New chat']),
           ]),
+          displayOpen.value && !view.value.dashboard ? displayPanel() : null,
           h('div', { class: 'mc-chips mc-toolbar' }, [
             projects.length > 1 || projectFilter
               ? h('button', { type: 'button', class: 'mc-chip', 'aria-pressed': String(projectFilter), onClick: projectMenu }, [
@@ -1216,9 +1262,12 @@ export function activate(mango) {
     if (!thread) return
     // The chat in front of the person already says it.
     if (mango.chat.active()?.id === threadId && document.hasFocus()) return
-    mango.ui.toast(statusToast(thread, status, id => mango.chat.show(id)))
+    const paths = new Set([thread.projectPath, ...mango.workspace.openProjects(), ...threads().map(t => t.projectPath)])
+    const project = projectLabels([...paths]).get(thread.projectPath)
+    const notice = statusToast(thread, status, id => mango.chat.show(id), project)
+    mango.ui.toast(notice)
     if (mango.settings.get('systemNotify') && !document.hasFocus()) {
-      mango.ui.notify(notices[status].label, clip(thread.title || projectLabel(thread.projectPath), 48))
+      mango.ui.notify(notice.title, notice.body)
     }
   }
 
@@ -1229,6 +1278,7 @@ export function activate(mango) {
     }
     if (status !== 'running' && status !== 'waiting') starts.delete(threadId)
     dismissed.value.delete(threadId)
+    if (!view.value.notifications) return
     if (status === 'error' && view.value.sound) chime(status)
     if (status === 'waiting' && mango.settings.get('notifyWaiting')) {
       tell(threadId, 'waiting')
@@ -1237,6 +1287,7 @@ export function activate(mango) {
     }
   })
   mango.chat.onTurnEnd((threadId, ok) => {
+    if (!view.value.notifications) return
     const thread = mango.chat.get(threadId)
     const last = thread?.messages?.at(-1)
     if (!ok || !last || last.idle || last.role !== 'agent' || last.outcome !== 'done') return

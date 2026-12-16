@@ -33,6 +33,7 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
 - **Open a chat** in the current Mango window with a click or Enter. Enable **Display → Open chats on another display**
   to move chats to a separate Mango window on your other monitor. The choice is saved and defaults to off.
   Busy chats stay in the current window, as do all chats when no second display is available.
+- **Display** opens inline. Changes apply immediately. Press Escape or click Display again to close. Under **Notifications**, turn off **Enable notifications** to mute all chat alerts and sounds without losing individual preferences.
 - **Display → Status flashes and colored borders** toggles the running pulse, completion flash and colored left edges together. Enabled by default.
 - **Display** controls compact cards, the summary, usage, archived chats and optional sounds. Hover over a group heading
   to hide it. Select its name in the **Hidden** row to restore it.
@@ -49,14 +50,14 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
 - A remote run whose connection dropped is marked on its card. The run goes on in the environment while Mango reconnects.
 - Chats that need you are counted on the tool strip and in the titlebar. Optional toasts and system notifications tell
   you when one needs you, fails, or finishes a turn (not for the chat you are looking at).
-  Toasts show only the status and a short chat name. Use **Open** on errors or requests to see details before the notice disappears.
+  Notifications show the project and status above the chat title. Use **Open** on errors or requests to see details before the notice disappears.
 
 ## Usage and cost
 
 A card adds up what its chat's messages report: tokens, and cost when the agent's CLI says one (an agent on a
 subscription may report tokens only). A chat's sub-agents are counted in its card. The context bar shows how full the
 chat's window is and turns warm at 80%. The top of the board adds up the cost of the chats on it. Turn the card figures off
-with **Display > Tokens and cost on cards** (or in the plugin's settings), and the board's total with **Display > Summary line**.
+with **Display > Tokens and cost** (or in the plugin's settings), and the board's total with **Display > Summary line**.
 
 ## Remote environments
 
