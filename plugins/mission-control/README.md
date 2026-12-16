@@ -80,7 +80,7 @@ indicators depend on internal Mango stores. Agent output is rendered as text.
 Plain JavaScript, no build step. `main.js` holds the app-independent logic as named exports; test it with:
 
 ```bash
-node --test main.test.mjs
+node --test *.test.mjs
 ```
 
 Add the folder in **Settings > Plugins > Add from a link > Add local folder**, then press **Reload** after an edit.
@@ -99,3 +99,12 @@ The separate new-chat option switches newly created Ask chats to Accept edits wh
 - **Display → Cards** controls size, live activity, file changes, plan counts, hover previews and the five-minute inactivity hint. Counts come from reported plan updates. High context is flagged at 80% with usage enabled.
 - **Display → Board** offers project filters with counters, manual drag ordering within groups and a status-only privacy view. Privacy hides details in Mission Control and silences its alerts. Other Mango windows and app notifications are unaffected.
 - **Smart alerts** suppress completion notifications and completion sounds. **Fullscreen** uses the host fullscreen API and falls back to Dashboard if unavailable.
+
+### Mission Control 0.9
+
+- **Views → Save current view** remembers the current search text, project and status filters, grouping, hidden groups, archive visibility and sorting. Recall views from the same menu or by name in **Commands**, or delete them in **Display → Board**. Saved views never change permissions.
+- Click the usage total to compare projects or current models. The unpriced column counts tokens for which the agent reported no cost. Model grouping uses the current model of each chat, including earlier replies.
+- **⋯ → Add board note** stores a searchable reminder in local plugin storage. Click the note to edit it or clear its text to remove it. Notes are not sent to agents. Avoid storing secrets in notes or saved searches.
+- Click the file count to review reported edits from the last reply. The preview stays fixed while new events arrive. Changes made outside reported edit/write tools may be absent.
+- **Shared file hints** show when active chats report editing the same path. Click the hint for paths and other chat titles. Relative paths use each worktree or project root. This is a path comparison only. Turn hints off in **Display → Cards**.
+- Press **?** or **Ctrl/Cmd+K** while the board has focus. Use arrows to navigate, Enter to open and Escape to return. Space toggles a focused card's selection.
