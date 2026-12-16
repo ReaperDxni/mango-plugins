@@ -90,3 +90,12 @@ Add the folder in **Settings > Plugins > Add from a link > Add local folder**, t
 Auto-accept edits switches all eligible chats across open projects between Ask and Accept edits, including hidden chats. A dash indicates mixed modes. Turning it off sets all eligible chats to Ask. Archived chats, sub-agents, Plan and Full auto are excluded. Changes apply on the next run and leave pending requests untouched.
 
 The separate new-chat option switches newly created Ask chats to Accept edits while the plugin is active. Turning it off leaves existing chats unchanged. Enable Show permission mode on cards to see each chat's configured mode.
+
+### Mission Control 0.8
+
+- Use **⋯** on a card to select, rename, archive, branch a conversation, repeat its last text request, show the project in Mango Files or change model and permissions. Retry opens a text prompt without attachments. Project defaults save the agent, model and permission mode for new chats.
+- Ctrl/Cmd-click cards to select them. The toolbar acts on selected chats in the current filter. Check the recipients before sending a shared message. **Mark all read** applies to the results in that group.
+- **Commands** or Ctrl/Cmd+K with the board focused searches chats and actions. New chat uses the focused project when only one is visible.
+- **Display → Cards** controls size, live activity, file changes, plan counts, hover previews and the five-minute inactivity hint. Counts come from reported plan updates. High context is flagged at 80% with usage enabled.
+- **Display → Board** offers project filters with counters, manual drag ordering within groups and a status-only privacy view. Privacy hides details in Mission Control and silences its alerts. Other Mango windows and app notifications are unaffected.
+- **Smart alerts** suppress completion notifications and completion sounds. **Fullscreen** uses the host fullscreen API and falls back to Dashboard if unavailable.

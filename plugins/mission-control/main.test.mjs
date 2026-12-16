@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyEditMode, openChat, otherDisplay, statusToast, turnDetails, duration, boardStatus, projectLabels, buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, filterCards, placeName, projectLabel, statusLabel, pendingApprovals, decideApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion, STATUS_GROUPS, RECENT_COUNT } from './main.js'
+import { planProgress, reorder, applyEditMode, openChat, otherDisplay, statusToast, turnDetails, duration, boardStatus, projectLabels, buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, filterCards, placeName, projectLabel, statusLabel, pendingApprovals, decideApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion, STATUS_GROUPS, RECENT_COUNT } from './main.js'
 
 /** The board without its "Last used" group, so Idle contains all inactive chats. */
 const statusBoard = o => buildBoard({ ...o, hiddenGroups: ['status:recent'] }).filter(c => c.status !== 'recent')
@@ -362,4 +362,29 @@ test('bulk edit permissions only switch Ask and Accept edits in active parent ch
   applyEditMode(store, chats, true)
   applyEditMode(store, chats, false)
   assert.deepEqual(changes, [['ask', 'edits'], ['edits', 'ask']])
+})
+
+test('only show reported progress from a completed plan update in the current turn', () => {
+  const part = { type: 'tool', label: 'Updated plan', status: 'ok', summary: '3/7' }
+  const thread = { messages: [{ parts: [part] }] }
+  assert.equal(planProgress(thread), '3/7')
+  part.summary = '3/7 files'
+  assert.equal(planProgress(thread), '')
+  part.summary = '3/7'
+  thread.messages.push({ role: 'user', parts: [] })
+  assert.equal(planProgress(thread), '')
+})
+
+test('dragging moves cards in either direction and ignores missing ids', () => {
+  const ids = ['a', 'b', 'c']
+  assert.deepEqual(reorder(ids, 'c', 'a'), ['c', 'a', 'b'])
+  assert.deepEqual(reorder(ids, 'a', 'c'), ['b', 'c', 'a'])
+  assert.equal(reorder(ids, 'gone', 'b'), ids)
+  assert.deepEqual(ids, ['a', 'b', 'c'])
+})
+
+test('project counts treat a pending approval as waiting even while the agent runs', () => {
+  const thread = t('a', { status: 'running', messages: [{ parts: [{ type: 'approval', state: 'pending' }] }] })
+  assert.equal(tally([thread]).waiting, 1)
+  assert.equal(tally([thread]).running, 0)
 })
