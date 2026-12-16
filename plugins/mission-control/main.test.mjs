@@ -388,3 +388,12 @@ test('project counts treat a pending approval as waiting even while the agent ru
   assert.equal(tally([thread]).waiting, 1)
   assert.equal(tally([thread]).running, 0)
 })
+
+test('live usage adds the latest snapshot once and keeps unpriced tokens separate', () => {
+  const thread = t('a', { messages: [agentMsg('1', [], { input: 20, output: 5, costUsd: 687.52 })] })
+  assert.deepEqual(usageOf(thread, { input: 80, output: 10 }), { tokens: 115, costUsd: 687.52 })
+  const final = { input: 100, output: 25, costUsd: 0.25 }
+  assert.deepEqual(usageOf(thread, final), { tokens: 150, costUsd: 687.77 })
+  thread.messages.push(agentMsg('2', [], final))
+  assert.deepEqual(usageOf(thread), { tokens: 150, costUsd: 687.77 })
+})

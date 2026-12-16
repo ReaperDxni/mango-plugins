@@ -212,18 +212,19 @@ export function pendingQuestion(thread) {
 }
 
 /** What a chat has used so far: tokens, and the cost when the agent's CLI reported one (null otherwise). */
-export function usageOf(thread) {
+export function usageOf(thread, live) {
   let input = 0
   let output = 0
   let cost = 0
   let hasCost = false
-  for (const message of Array.isArray(thread?.messages) ? thread.messages : []) {
-    const u = message?.usage
-    if (!u) continue
+  const count = u => {
+    if (!u) return
     input += Number(u.input) || 0
     output += Number(u.output) || 0
-    if (typeof u.costUsd === 'number') { cost += u.costUsd; hasCost = true }
+    if (Number.isFinite(u.costUsd)) { cost += u.costUsd; hasCost = true }
   }
+  for (const message of thread?.messages ?? []) count(message?.usage)
+  count(live)
   return { tokens: input + output, costUsd: hasCost ? cost : null }
 }
 
@@ -768,7 +769,14 @@ export function activate(mango) {
   }
 
   /** Token and cost totals per chat, summed on each draw: a turn's usage arrives after its message does. */
-  const usageFor = usageOf
+  // Usage events are cumulative snapshots of one turn. Mango writes the final
+  // snapshot to the last reply when it handles turn-end, after the plugin hook.
+  const currentUsage = ref(new Map())
+  mango.chat.onAgentEvent?.((id, event) => {
+    if (event.type === 'usage' && event.usage) currentUsage.value.set(id, { ...event.usage })
+    if (event.type === 'turn-end') currentUsage.value.delete(id)
+  })
+  const usageFor = thread => usageOf(thread, currentUsage.value.get(thread.id))
   const totalUsage = (thread, children = []) => children.reduce((sum, c) => addUsage(sum, usageFor(c)), usageFor(thread))
 
   // Reaching into Mango's stores has no stability promise: use what is there, and nothing when it moved.
@@ -838,8 +846,9 @@ export function activate(mango) {
       const visible = computed(() => columns.value.filter(c => !c.hidden))
       const dashboard = computed(() => filterCards(visible.value, pinned.value, focus.value))
 
-      const cost = computed(() => threads().filter(t => !t.archived).reduce((n, t) =>
-        addUsage(n, usageFor(t)), { tokens: 0, costUsd: null }).costUsd)
+      const totals = computed(() => threads()
+        .filter(t => !t.archived && !view.value.hiddenProjects.includes(t.projectPath))
+        .reduce((n, t) => addUsage(n, usageFor(t)), { tokens: 0, costUsd: null }))
       const selectProject = path => patch({ hiddenProjects: path == null ? [] : projectPaths.value.filter(p => p !== path) })
       const quickReply = async (thread, previous = '') => {
         const text = await mango.ui.prompt({
@@ -1361,13 +1370,20 @@ export function activate(mango) {
             ]) : null
           })),
         ])
-        const costTotal = view.value.showSummary && mango.settings.get('showUsage') ? cost.value : null
+        const usage = view.value.showSummary && mango.settings.get('showUsage') ? totals.value : null
 
         return h('div', { tabindex: -1, class: ['mc', view.value.highlights && 'mc-highlights', view.value.compact && 'mc-compact', view.value.dashboard && 'mc-dashboard'], onKeydown: onKey }, [
           h('div', { class: 'mc-top' }, [
             h('div', { class: 'mc-title' }, 'Mission Control'),
             view.value.showSummary
-              ? h('div', { class: 'mc-sum', title: costTotal != null ? 'Total used by the chats on the board, as the agents report it' : undefined }, [projects.length + (projects.length === 1 ? ' project' : ' projects'), mango.settings.get('showUsage') && costTotal > 0 ? formatCost(costTotal) : ''].filter(Boolean).join(' · '))
+              ? h('div', {
+                  class: 'mc-sum',
+                  title: usage ? usage.tokens.toLocaleString() + ' tokens across non-archived chats in selected projects. Only reported costs are included. Codex reports tokens only.' : undefined,
+                }, [
+                  selected.length + (selected.length === 1 ? ' project' : ' projects'),
+                  usage?.costUsd != null ? formatCost(usage.costUsd) + ' reported' : '',
+                  usage?.tokens ? usage.tokens.toLocaleString() + ' tokens' : '',
+                ].filter(Boolean).join(' · '))
               : null,
             h('div', { class: 'mc-spacer' }),
             action('Fullscreen', fullScreen),
@@ -1543,6 +1559,7 @@ export function activate(mango) {
     }
   })
   mango.chat.onTurnEnd((threadId, ok) => {
+    currentUsage.value.delete(threadId)
     if (!view.value.notifications || view.value.privacy || view.value.smart) return
     const thread = mango.chat.get(threadId)
     const last = thread?.messages?.at(-1)
