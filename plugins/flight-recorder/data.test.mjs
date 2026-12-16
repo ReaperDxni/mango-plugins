@@ -1,0 +1,82 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { collectTurns, filterTurns } from './main.js'
+
+const text = text => ({ type: 'text', text })
+const user = prompt => ({ role: 'user', parts: [text(prompt)] })
+const reply = (createdAt, parts, extra = {}) => ({ id: String(createdAt), role: 'agent', createdAt, parts, ...extra })
+const chat = (id, messages, extra = {}) => ({
+  id, projectPath: '/work/store', title: 'Checkout', agent: 'codex', model: 'm', status: 'working', messages, ...extra,
+})
+
+test('interleaves turns across chats and keeps live status on the last unfinished message', () => {
+  const turns = collectTurns([
+    chat('a', [
+      user('First'), reply(1, [text('Ready')], { outcome: 'done', elapsedMs: 0 }),
+      user('Second'), reply(3, []),
+    ], { status: 'waiting' }),
+    chat('b', [reply(2, [], { outcome: 'stopped' })], { status: 'error' }),
+    chat('c', [reply(4, [])], { archived: true }),
+  ])
+  assert.deepEqual(turns.map(t => [t.threadId, t.time, t.status, t.request, t.elapsedMs]), [
+    ['a', 3, 'waiting', 'Second', null],
+    ['b', 2, 'stopped', '', null],
+    ['a', 1, 'done', 'First', 0],
+  ])
+})
+
+test('answers include text parts and tool records omit raw output', () => {
+  const turns = collectTurns([chat('a', [user('check'), reply(1, [
+    text('<tag>'), { type: 'thinking', text: 'private' }, { type: 'notice', text: 'internal' },
+    { type: 'tool', tool: 'bash', target: 'npm test', status: 'error', summary: 'failed', output: 'trace' },
+    text('End'),
+  ], { outcome: 'error' })])])
+  assert.equal(turns[0].answer, '<tag>\n\nEnd')
+  assert.deepEqual(turns[0].tools, [{ tool: 'bash', target: 'npm test', status: 'error', summary: 'failed' }])
+  for (const query of ['trace', 'private', 'internal']) assert.deepEqual(filterTurns(turns, { query }), [])
+})
+
+test('counts distinct successful edits using the parent worktree for nested agents', () => {
+  const tool = (target, tool = 'edit', status = 'ok') => ({ type: 'tool', target, tool, status })
+  const [turn] = collectTurns([
+    chat('child', [reply(2, [
+      tool('D:\\fix\\src\\a.js'), tool('./src/a.js', 'write'), tool('b.js', 'write'),
+      tool('c', 'read'), tool('d', 'edit', 'error'), tool('e', 'write', 'running'),
+      tool('/work/store/f'), tool(''),
+    ])], { parentId: 'parent' }),
+    chat('parent', [], { parentId: 'root' }),
+    chat('root', [], { worktree: 'D:\\fix', branch: 'fix' }),
+  ])
+  assert.deepEqual(turn.files, ['src/a.js', 'b.js', '/work/store/f'])
+  assert.equal(turn.parentId, 'parent')
+  assert.equal(turn.branch, 'fix')
+  assert.equal(turn.tools.length, 8)
+})
+
+test('incomplete history, repeated message IDs and background tasks keep distinct records', () => {
+  assert.deepEqual(collectTurns(null), [])
+  const turns = collectTurns([null, {}, chat('a', [
+    null, user('first'), reply(1, [null]), reply(1, null), user('ignored'), reply(2, [], { idle: true }),
+    { role: 'agent', parts: [{}] },
+  ], { status: 'running' }), chat('b', [reply(1, [])])])
+  assert.equal(new Set(turns.map(t => t.id)).size, 5)
+  assert.deepEqual(turns.map(t => t.request), ['', 'first', '', '', ''])
+  assert.deepEqual(turns.map(t => t.status), ['unknown', 'unknown', 'unknown', 'unknown', 'running'])
+})
+
+test('combines exact filters, inclusive time and case-insensitive words across fields', () => {
+  const turns = collectTurns([
+    chat('a', [user('New cart'), reply(100, [
+      text('Updated'), { type: 'tool', tool: 'write', target: 'settings.js', status: 'ok', summary: 'created' },
+    ], { outcome: 'done' })]),
+    chat('b', [reply(200, [])], { projectPath: '/work/app', agent: 'claude', status: 'running' }),
+  ])
+  const options = { projectPath: '/work/store', agent: 'codex', status: 'done', after: 100, editsOnly: true,
+    query: '  checkout  CART\nSettings.js   created UpdaTed ' }
+  assert.deepEqual(filterTurns(turns, options), [turns[1]])
+  for (const override of [{ after: 101 }, { query: 'cart missing' }, { status: 'running' }, { agent: 'claude' }, { projectPath: '/work/app' }]) {
+    assert.deepEqual(filterTurns(turns, { ...options, ...override }), [])
+  }
+  assert.deepEqual(filterTurns(turns, { editsOnly: true }), [turns[1]])
+  assert.deepEqual(filterTurns(turns, { projectPath: '', agent: '', status: '', query: ' ' }), turns)
+})

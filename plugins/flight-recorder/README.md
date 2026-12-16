@@ -1,0 +1,42 @@
+# Flight Recorder
+
+Catch up on work across the projects open in your Mango window. Each entry pairs a request with the agent's response, recorded edits, tool calls and outcome. Select a few entries to prepare a Markdown handoff.
+
+![Flight Recorder showing a search feature and its recorded changes using sample chats](screenshot.png)
+
+## Install
+
+In **Settings → Plugins → Add local folder**, choose `plugins/flight-recorder/`. Open a project, then use the history icon on the right or run **Open Flight Recorder**. Requires Mango 0.4.2 or later. No build or dependencies.
+
+The plugin reads Mango's interface language at activation. German uses **Flight Recorder öffnen**, **Zeit markieren** and **Übergabe**. Other languages use the English interface. Reload the plugin after changing the language.
+
+## Catch up
+
+1. Before leaving, click **Mark now** or run **Flight Recorder: Mark now** from the command palette. The command replaces any previous mark.
+2. On return, open Flight Recorder. A new tab starts at your saved mark. If the tab is already open, click **Since** beside the flag. This includes work started since the mark, work still running or waiting, and older turns whose recorded duration puts their finish after the mark.
+3. Pick **Failed** in the status filter to find problems, or **Shared files** to see edits to paths touched by several chats. Choose a row to read it. **Open chat** takes you to the original conversation.
+
+Without a mark, Flight Recorder starts with the last 24 hours. **15m**, **1h**, **24h**, **7d** and **All** use the agent message's start time. The chart counts starts, with failures in red. Click a bar to narrow the timeline. Click the selected interval to clear it. Totals above the list describe the full chart.
+
+## Inspect a change
+
+- Search across chat titles, requests, answers, project paths, branches, agents, models, file paths and tool names, targets and summaries. Every search word must match somewhere in the same turn.
+- **Edits** shows successful `edit` and `write` calls. Expand a file with a chevron to see its recorded diff, up to 200 lines. The history icon beside a file finds that exact path in the same project and time range, clearing other filters.
+- **Shared files** counts distinct chats in the filtered results, including subagents. Relative paths match across branches and worktrees of the same project. Two chats can touch a path without conflicting.
+- With a timeline entry focused, move with **↑** and **↓**, select with **Space** and open details with **Enter**. In narrow panes, use **Timeline** to return to the list.
+
+## Hand off a selection
+
+Check individual turns or select all matches, including rows beyond the first 80. Changing filters clears the selection. **Handoff** previews the selected turns, or the current turn if none are checked. Edit the preview to remove sensitive text before using **Copy Markdown**. Edits stay in the preview and disappear when you leave it or change the selection.
+
+The preview uses UTC timestamps and chronological order. Each entry includes up to 400 characters of the request, 1,000 of the answer and eight edit paths. Excerpts end in an ellipsis. If the handoff would exceed 16,000 characters, it keeps the newest complete entries and reports how many it omitted.
+
+## Data and limits
+
+Flight Recorder uses the existing chat history of open projects in this window. Archived chats are excluded. Closing a project removes its chats from the view. A chat's branch, model and agent reflect its current settings. Missing outcomes appear as unknown. Agents can change files through shell commands or omit diffs, so use Git for a complete working tree review.
+
+Only the optional time mark is stored by the plugin. It sends no messages, makes no network requests and reads no files. The handoff excludes tool logs, diffs, thinking and attachments. Requests and answers themselves can contain private information.
+
+## Test
+
+From the repository root, run `node --test plugins/flight-recorder/*.test.mjs`.

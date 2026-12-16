@@ -8,7 +8,7 @@
 Add tool windows, boards, slash commands and checks to the app you run your agents in.
 
 [![Mango](https://img.shields.io/badge/for-Mango%200.4.2%2B-informational)](https://github.com/ReaperMaga/mango)
-![Plugins](https://img.shields.io/badge/plugins-1-blue)
+![Plugins](https://img.shields.io/badge/plugins-2-blue)
 ![Build](https://img.shields.io/badge/build-none-lightgrey)
 
 [**Mango**](https://github.com/ReaperMaga/mango) ·
@@ -28,8 +28,11 @@ plugins made for Mango, one folder each under [`plugins/`](plugins/).
 | Plugin | What it does | Needs |
 | --- | --- | --- |
 | [Mission Control](plugins/mission-control/) | A board of every agent chat across your projects: which agent, which project and branch, what it is doing now, what it has cost, and which ones need you. Approve commands and answer questions from the card. | Mango 0.4.2+ |
+| [Flight Recorder](plugins/flight-recorder/) | Catch up since a time mark, inspect recorded edits across chats and copy selected turns as a Markdown handoff. | Mango 0.4.2+ |
 
 ![Mission Control](plugins/mission-control/screenshot.png)
+
+![Flight Recorder with sample chats](plugins/flight-recorder/screenshot.png)
 
 ## Install a plugin
 
@@ -78,7 +81,7 @@ These follow what Mango's own catalog review looks at:
 Keep logic that does not need the app in named exports, so it can be tested with Node alone:
 
 ```bash
-node --test plugins/mission-control/main.test.mjs
+node --test plugins/*/*.test.mjs
 ```
 
 ## Contributing
