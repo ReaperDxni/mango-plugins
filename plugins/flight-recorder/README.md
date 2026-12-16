@@ -2,7 +2,7 @@
 
 Catch up on work across the projects open in your Mango window. Each entry pairs a request with the agent's response, recorded edits, tool calls and outcome. Select a few entries to prepare a Markdown handoff.
 
-![Flight Recorder showing a search feature and its recorded changes using sample chats](screenshot.png)
+![Flight Recorder showing an attached screenshot in a sample discussion](screenshot.png)
 
 ## Install
 
@@ -36,10 +36,16 @@ The timeline shows each prompt’s number within its chat. Numbering starts at 1
 
 Choose a turn to open the full conversation on the right, newest first. Click a prompt header to expand its request, answer, files and tools. Click it again to collapse it. The left-side filters apply to the timeline, so earlier prompts remain available for context. With no boxes checked, **Handoff** uses the expanded turn.
 
+## Pictures and discussions
+
+Open a prompt and choose **Conversation** to see the request and response as separate comments. Mango renders Markdown, including local image references. The plugin also shows pictures attached to messages, screenshots returned by tools, and standalone local image filenames or file links. Search by attachment name to find a turn.
+
+Click a preview to enlarge it. Press Escape to return. GIFs play when Mango can load the original. If the original is gone, you may see a static thumbnail or an unavailable label. For local file links, Mango reads the current file relative to the chat’s worktree or project. That file may have changed since the conversation.
+
 ## Inspect a change
 
 - Search across chat titles, requests, answers, project paths, branches, agents, models, file paths and tool names, targets and summaries. Every search word must match somewhere in the same turn.
-- **Edits** shows successful `edit` and `write` calls. Expand a file with a chevron to see its recorded diff, up to 200 lines. The history icon beside a file finds that exact path in the same project and time range, clearing other filters.
+- **Edits** shows successful `edit` and `write` calls. Choose **Files changed** on a prompt with successful edits. The green and red counts summarize the recorded additions and deletions. Expand a file with a chevron to see its recorded diff, up to 200 lines. The history icon beside a file finds that exact path in the same project and time range, clearing other filters.
 - **Shared files** counts distinct chats in the filtered results, including subagents when enabled. Relative paths match across branches and worktrees of the same project. Two chats can touch a path without conflicting.
 - With a timeline entry focused, move with **↑** and **↓**, select with **Space** and open details with **Enter**. In narrow panes, use **Timeline** to return to the list.
 
@@ -53,7 +59,7 @@ The preview uses UTC timestamps and chronological order. Each entry includes up 
 
 Flight Recorder uses the existing chat history of open projects in this window. Archived chats are excluded. Closing a project removes its chats from the view. A chat's branch, model and agent reflect its current settings. Missing outcomes appear as unknown. Agents can change files through shell commands or omit diffs, so use Git for a complete working tree review.
 
-The plugin stores only your chat status selection and optional time mark. It sends no messages, makes no network requests and reads no files. The handoff excludes tool logs, diffs, thinking and attachments. Requests and answers themselves can contain private information.
+The plugin stores only your chat status selection and optional time mark. It sends no messages and never downloads web images. It asks Mango to load stored attachments and referenced local or project images for the expanded discussion. Image previews depend on the image APIs available in your Mango version. The handoff excludes tool logs, diffs, thinking and attachments. Requests and answers themselves can contain private information.
 
 ## Test
 

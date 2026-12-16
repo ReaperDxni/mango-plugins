@@ -1,11 +1,59 @@
 /**
- * Flight Recorder reconstructs turns from Mango's open chat histories. Only the optional
- * time mark is stored. The exported helpers work without Vue or a running Mango instance.
+ * Flight Recorder reconstructs turns from Mango's open chat histories. Only filter preferences
+ * and the optional time mark are stored. The exported helpers work without Vue or a running Mango instance.
  */
 
 /** Only text parts belong in a request or answer. Leave thinking, notices and tool output in the chat. */
 function messageText(parts) {
   return parts.filter(p => p?.type === 'text' && typeof p.text === 'string').map(p => p.text).join('\n\n').trim()
+}
+
+const rasterMime = /^image\/(?:png|jpeg|gif|webp|avif|bmp)$/i
+const rasterFile = /\.(png|jpe?g|gif|webp|avif|bmp)$/i
+
+/** Keep references only. The expanded comment loads the original from Mango. */
+export function chatPictures(...groups) {
+  const pictures = new Map()
+  for (const group of groups) {
+    if (!Array.isArray(group)) continue
+    for (const item of group) {
+      if (!item || typeof item !== 'object') continue
+      const path = turnString(item.path)
+      const name = turnString(item.name) || path.split(/[\\/]/).pop() || 'Image'
+      const ext = name.match(rasterFile)?.[1].toLowerCase()
+      const mime = rasterMime.test(turnString(item.mime)) ? item.mime.toLowerCase()
+        : ext ? 'image/' + (ext === 'jpg' ? 'jpeg' : ext) : ''
+      const thumb = /^data:image\/(?:png|jpeg|gif|webp|avif|bmp);base64,/i.test(turnString(item.thumb)) ? item.thumb : ''
+      if ((!mime && !thumb) || (!path && !thumb)) continue
+      const key = path || item.id || name
+      if (!pictures.has(key)) pictures.set(key, { name, path, mime, thumb })
+    }
+  }
+  return [...pictures.values()]
+}
+
+/** Markdown images are handled by Mango. Also recognize standalone local image names and file links. */
+export function linkedPictures(text, attachments = []) {
+  const paths = new Set()
+  let fence = ''
+  for (const line of text.split('\n')) {
+    const marker = line.trimStart().match(/^`{3,}|^~{3,}/)?.[0]
+    if (marker) {
+      if (!fence) fence = marker
+      else if (marker.startsWith(fence)) fence = ''
+      continue
+    }
+    if (fence || /^(?:    |\t)/.test(line)) continue
+    const raw = line.trim()
+    const link = raw.match(/^\[[^\]]*\]\((.+)\)$/)
+    const path = (link?.[1] || raw.replace(/^`([^`]+)`$/, '$1')).replace(/^<(.+)>$/, '$1')
+    if (!rasterFile.test(path) || /[<>|*?"\r\n]/.test(path)) continue
+    const local = path.replace(/^[a-z]:[\\/]/i, '')
+    if (/[:]|^[\\/]{2}/.test(local)) continue
+    if (!link && !raw.startsWith('`') && !path.includes('/') && path.split(/\s+/).length > 5) continue
+    if (!attachments.some(a => a.path === path || a.name === path)) paths.add(path)
+  }
+  return [...paths].map(path => ({ name: path.split(/[\\/]/).pop(), path, linked: true }))
 }
 
 function turnStatus(message, currentStatus) {
@@ -50,6 +98,7 @@ function threadTurns(thread, byId) {
   const worktree = turnString(thread.worktree || root.worktree)
   const ids = new Set()
   let request = ''
+  let attachments = []
   let askedAt = null
   let promptCount = 0
   let promptNumber = null
@@ -58,6 +107,7 @@ function threadTurns(thread, byId) {
     if (message?.role === 'user') {
       promptNumber = ++promptCount
       request = messageText(parts)
+      attachments = chatPictures(message.attachments)
       askedAt = message.createdAt
       continue
     }
@@ -88,6 +138,8 @@ function threadTurns(thread, byId) {
     // Mango measures elapsedMs from the request, even if the answer starts later.
     const started = !message.idle && Number.isFinite(askedAt) ? askedAt : time
     const errors = parts.filter(p => p?.type === 'notice' && p.level === 'error').map(p => turnString(p.text))
+    const answer = messageText(parts)
+    const images = chatPictures(message.attachments, ...parts.filter(p => p?.type === 'tool').map(p => p.images))
     result.push({
       id: JSON.stringify([thread.id, key]),
       threadId: thread.id,
@@ -101,10 +153,13 @@ function threadTurns(thread, byId) {
       status: turnStatus(message, index === messages.length - 1 ? thread.status : null),
       promptNumber: message.idle ? null : promptNumber,
       request: message.idle ? '' : request,
-      answer: messageText(parts),
+      answer,
+      requestPictures: message.idle ? [] : [...attachments, ...linkedPictures(request, attachments)],
+      answerPictures: [...images, ...linkedPictures(answer, [...attachments, ...images])],
       files: [...files], tools, patches, errors,
     })
     request = ''
+    attachments = []
     askedAt = null
     promptNumber = null
   }
@@ -127,6 +182,7 @@ export function filterTurns(turns, { query, projectPath, agent, status, after, e
     if (!words.length) return true
     const fields = [turn.title, turn.projectPath, turn.worktree, turn.branch, turn.agent, turn.model,
       turn.status, turn.request, turn.answer, ...turn.files]
+    for (const image of [...(turn.requestPictures ?? []), ...(turn.answerPictures ?? [])]) fields.push(image.name)
     for (const tool of turn.tools) fields.push(tool.tool, tool.target, tool.summary)
     const text = fields.join('\n').toLowerCase()
     return words.every(word => text.includes(word))
@@ -344,6 +400,56 @@ export function activate(mango) {
     for (const timer of timers) clearInterval(timer)
     timers.clear()
   })
+  // Only mounted for the open prompt. Native dialogs keep focus and handle Escape.
+  const Picture = defineComponent({
+    props: ['picture', 'base'],
+    setup(props) {
+      const dialog = ref(null)
+      const src = ref('')
+      const loading = ref(false)
+      watch([() => props.picture.path, () => props.picture.thumb, () => props.picture.mime, () => props.base], async (_, old, invalidate) => {
+        const pic = props.picture
+        let live = true
+        invalidate(() => { live = false })
+        src.value = pic.thumb || ''
+        loading.value = true
+        try {
+          if (!pic.path || !mango.backend?.call) return
+          const image = pic.linked
+            ? await mango.backend.call('chat_image', { path: pic.path, base: props.base })
+            : { mime: pic.mime, data: await mango.backend.call('attachment_read', { path: pic.path }) }
+          if (live && rasterMime.test(image?.mime) && typeof image.data === 'string' && image.data) {
+            src.value = 'data:' + image.mime + ';base64,' + image.data
+          }
+        } catch {
+          // A removed attachment may still have a saved thumbnail.
+        } finally {
+          if (live) loading.value = false
+        }
+      }, { immediate: true })
+      const close = () => dialog.value?.close()
+      return () => {
+        const pic = props.picture
+        const caption = [icon('image'), h('span', pic.name)]
+        if (!src.value) return box('missing', [...caption, loading.value ? '…' : say('Unavailable', 'Nicht verfügbar')])
+        return box('picture', [
+          button('thumbnail', [
+            h('img', { src: src.value, alt: pic.name, onError: () => {
+              src.value = src.value === pic.thumb ? '' : pic.thumb || ''
+            } }),
+            box('caption', [...caption, icon('maximize-2')]),
+          ], () => dialog.value.showModal(), { title: pic.name }),
+          h('dialog', { class: 'fr-viewer', ref: dialog, 'aria-label': pic.name,
+            onClick: e => { if (e.target === dialog.value) close() },
+          }, [
+            box('caption', [...caption, button('btn', icon('x'), close, { 'aria-label': say('Close', 'Schließen') })]),
+            h('img', { src: src.value, alt: pic.name }),
+          ]),
+        ])
+      }
+    },
+  })
+
   const Recorder = defineComponent({
     name: 'FlightRecorder',
     setup() {
@@ -371,6 +477,7 @@ export function activate(mango) {
       const slice = ref(null)
       const focus = ref('')
       const diffPath = ref('')
+      const filesView = ref(false)
       const selected = ref(new Set())
       const preview = ref(null)
       const expanded = ref(false)
@@ -441,7 +548,7 @@ export function activate(mango) {
         openId.value = null
         revealTurn()
       })
-      watch(() => activeTurn.value?.id, () => { diffPath.value = '' })
+      watch(() => activeTurn.value?.id, () => { diffPath.value = ''; filesView.value = false })
       const picked = computed(() => shown.value.filter(t => selected.value.has(t.id)))
       const filtered = computed(() => included.value.length || file.value || query.value || project.value || agent.value || status.value || edits.value || overlap.value || slice.value)
       watch(showChildren, visible => {
@@ -609,7 +716,7 @@ export function activate(mango) {
           button('entry', [
             box('summary', [
               box('name', [h('span', label), h('time', { title: t.time ? timestamps.format(t.time) : '' }, t.time ? dateTime(t.time) : '—')]),
-              box('excerpt', (t.request || t.answer || say('No text', 'Kein Text')).slice(0, 250)),
+              box('excerpt', (t.request || t.requestPictures[0]?.name || t.answer || t.answerPictures[0]?.name || say('No text', 'Kein Text')).slice(0, 250)),
             ]),
             box('state', [tag(t), duration(t.elapsedMs)]),
           ], () => choose(t), {
@@ -683,11 +790,22 @@ export function activate(mango) {
         }
         const label = say('Show edits in this project · ', 'Änderungen in diesem Projekt zeigen · ') + path
         const lines = open ? recordedDiff(patches, 200, locale) : []
+        let added = 0
+        let removed = 0
+        for (const patch of patches || []) {
+          for (const line of patch) {
+            if (line?.kind === 'add') added++
+            if (line?.kind === 'del') removed++
+          }
+        }
         return box('change', [
           box('file', [
             button('path', [icon(patches ? (open ? 'chevron-down' : 'chevron-right') : 'file-code'), h('span', path)],
               patches ? () => { diffPath.value = open ? '' : path } : history,
               { title: patches ? say('Toggle recorded diff for ', 'Gespeicherten Diff ein- oder ausblenden für ') + path : label, 'aria-expanded': patches ? open : null }),
+            added || removed ? h('span', { class: 'fr-delta', title: say('Recorded lines', 'Erfasste Zeilen') }, [
+              h('b', '+' + added), ' −' + removed,
+            ]) : null,
             button('link', [count ? count + say(' chats', ' Chats') : null, icon('history')], history, { title: label, 'aria-label': label }),
           ]),
           open && box('diff', lines.length ? lines.map(line =>
@@ -696,33 +814,69 @@ export function activate(mango) {
         ], { key: path })
       }
 
-      function envelope(t) {
-        const open = (openId.value ?? current.value.id) === t.id
-        const text = t.request || t.answer || say('No text', 'Kein Text')
-        return box('message', [
-          button('envelope', [
-            icon(open ? 'chevron-down' : 'chevron-right'),
-            h('strong', promptLabel(t)),
-            open ? tag(t) : h('span', { class: 'fr-snippet' }, text.slice(0, 180)),
-            h('time', { title: t.time ? timestamps.format(t.time) : '' }, t.time ? dateTime(t.time) : '—'),
-          ], () => {
-            openId.value = open ? '' : t.id
-            if (!open) revealTurn()
-          }, { 'aria-expanded': open }),
-          open && box('letter', [
+      function comment(t, user) {
+        const text = user ? t.request : t.answer
+        const pictures = user ? t.requestPictures : t.answerPictures
+        if (!text && !pictures.length && user) return null
+        const base = t.worktree || t.projectPath || null
+        const Markdown = mango.ui.components.Markdown
+        const author = user ? (t.parentId ? say('Parent agent', 'Hauptagent') : say('You', 'Du')) : agentName(t.agent)
+        return box('comment', [
+          box('avatar', [icon(user ? 'user' : 'bot')]),
+          box('bubble', [
+            box('byline', [
+              h('strong', author),
+              h('span', user ? say('opened this request', t.parentId ? 'hat diesen Auftrag erstellt' : 'hast diesen Auftrag erstellt') : say('replied', 'hat geantwortet')),
+              !user && duration(t.elapsedMs),
+            ]),
+            box('body', [
+              text ? (Markdown ? h(Markdown, { text, base }) : box('plain', text))
+                : !pictures.length && say('No response text recorded.', 'Kein Antworttext gespeichert.'),
+              pictures.length ? box('gallery', pictures.map(pic =>
+                h(Picture, { key: pic.path || pic.name, picture: pic, base }))) : null,
+            ]),
+          ]),
+        ], { 'data-author': user ? 'user' : 'agent' })
+      }
+
+      function discussion(t) {
+        const files = filesView.value && t.files.length > 0
+        return box('letter', [
+          box('tabs', [
+            button('tab', [icon('messages-square'), say('Conversation', 'Diskussion')],
+              () => { filesView.value = false }, { 'aria-pressed': !files }),
+            t.files.length ? button('tab', [icon('files'), say('Files changed', 'Geänderte Dateien'), h('b', t.files.length)],
+              () => { filesView.value = true }, { 'aria-pressed': files }) : null,
+          ]),
+          files ? t.files.map(path => fileRow(t, path)) : [
             t.errors.map(error => box('error', error)),
-            t.request && box('request', t.request),
-            box('sender', [icon('bot'), agentName(t.agent)]),
-            box('answer', t.answer || say('No response text recorded.', 'Kein Antworttext gespeichert.')),
-            t.files.length ? h('h3', say('Edited files · ', 'Bearbeitete Dateien · ') + t.files.length) : null,
-            t.files.map(path => fileRow(t, path)),
+            comment(t, true),
+            comment(t, false),
             t.tools.length ? h('details', [
               h('summary', say('Tool calls · ', 'Werkzeugaufrufe · ') + t.tools.length),
               t.tools.map(tool => box('tool', [
                 h('strong', tool.tool), h('code', tool.target), h('span', tool.status),
               ], { 'data-status': tool.status })),
             ]) : null,
-          ]),
+          ],
+        ])
+      }
+
+      function envelope(t) {
+        const open = (openId.value ?? current.value.id) === t.id
+        const text = t.request || t.requestPictures[0]?.name || t.answer || t.answerPictures[0]?.name || say('No text', 'Kein Text')
+        return box('message', [
+          button('envelope', [
+            icon(open ? 'chevron-down' : 'chevron-right'),
+            h('strong', promptLabel(t)),
+            (t.requestPictures.length || t.answerPictures.length) ? icon('paperclip') : null,
+            open ? tag(t) : h('span', { class: 'fr-snippet' }, text.slice(0, 180)),
+            h('time', { title: t.time ? timestamps.format(t.time) : '' }, t.time ? dateTime(t.time) : '—'),
+          ], () => {
+            openId.value = open ? '' : t.id
+            if (!open) revealTurn()
+          }, { 'aria-expanded': open }),
+          open && discussion(t),
         ], { key: t.id })
       }
 
@@ -928,8 +1082,39 @@ const styles = `
 .fr-envelope time { margin-left:auto; color:var(--fg-subtle); font-size:11px; white-space:nowrap; }
 .fr-snippet { color:var(--fg-subtle); }
 .fr-letter { padding:14px 16px 18px; }
-.fr-sender { display:flex; align-items:center; gap:6px; margin:16px 0 7px; color:var(--fg-muted); font-weight:600; font-size:12px; }
-.fr-sender svg { color:var(--accent-ink); }
+.fr-tabs,.fr-root .fr-tab,.fr-byline,.fr-caption,.fr-missing { display:flex; align-items:center; gap:7px; }
+.fr-tabs { border-bottom:1px solid var(--line); margin:-8px 0 16px; flex-wrap:wrap; }
+.fr-root .fr-tab { padding:9px 7px; color:var(--fg-muted); font-size:12px; }
+.fr-root .fr-tab[aria-pressed=true] { color:var(--fg); box-shadow:inset 0 -2px var(--accent); font-weight:550; }
+.fr-tab b { font-size:11px; background:var(--bg-active); border-radius:12px; padding:0 6px; }
+.fr-comment { display:flex; align-items:flex-start; gap:12px; position:relative; }
+.fr-comment + .fr-comment { padding-top:18px; }
+.fr-comment[data-author=user]::before { content:""; position:absolute; left:15px; top:30px; bottom:-18px; border-left:2px solid var(--line); }
+.fr-avatar { width:32px; height:32px; display:grid; place-items:center; border-radius:50%; background:var(--bg-raised); color:var(--fg-muted); }
+.fr-comment[data-author=agent] .fr-avatar { background:var(--accent-soft); color:var(--accent-ink); }
+.fr-bubble { flex:1; min-width:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.fr-byline { font-size:12px; color:var(--fg-subtle); padding:9px 13px; background:var(--bg-panel); border-bottom:1px solid var(--line-soft); }
+.fr-byline strong { color:var(--fg); }
+.fr-byline span,.fr-caption span,.fr-missing span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fr-body { padding:13px; line-height:1.6; }
+.fr-plain { white-space:pre-wrap; }
+.fr-body img { max-width:100%; }
+.fr-body pre { overflow:auto; }
+.fr-gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); gap:10px; }
+.fr-gallery:not(:first-child) { margin-top:12px; }
+.fr-picture { min-width:0; }
+.fr-root .fr-thumbnail { display:block; width:100%; border:1px solid var(--line); border-radius:7px; overflow:hidden; background:var(--bg-inset); }
+.fr-root .fr-thumbnail:hover { border-color:var(--accent-line); }
+.fr-thumbnail img { display:block; width:100%; max-height:285px; object-fit:contain; }
+.fr-caption,.fr-missing { padding:7px 10px; font-size:11px; color:var(--fg-muted); background:var(--bg-panel); text-align:left; }
+.fr-viewer { padding:0; border:1px solid var(--line); border-radius:10px; background:var(--bg-canvas); max-width:94vw; max-height:94vh; }
+.fr-viewer::backdrop { background:rgb(0 0 0 / 75%); }
+.fr-viewer img { display:block; max-width:92vw; max-height:84vh; object-fit:contain; }
+@container (max-width:480px) {
+  .fr-avatar,.fr-comment[data-author=user]::before { display:none; }
+  .fr-body { padding:10px; }
+  .fr-root .fr-tab { font-size:11px; padding-inline:2px; }
+}
 @container (max-width:480px) {
   .fr-envelope .fr-status { display:none; }
   .fr-root .fr-envelope { padding:10px 8px; gap:5px; }
@@ -943,9 +1128,9 @@ const styles = `
 .fr-detail h2,.fr-empty h2 { font-size:19px; line-height:1.35; letter-spacing:-.4px; }
 .fr-detail .fr-meta { margin-top:9px; gap:8px 15px; flex-wrap:wrap; }
 .fr-detail h3,.fr-detail summary { margin:22px 0 8px; font-size:12px; color:var(--fg-muted); font-weight:600; }
-.fr-request,.fr-answer { white-space:pre-wrap; line-height:1.65; }
-.fr-request { background:var(--bg-raised); border-radius:8px; padding:10px 13px; color:var(--fg); }
 .fr-root .fr-file,.fr-tool { width:100%; font:12px/1.5 var(--font-mono); border-bottom:1px solid var(--line-soft); color:var(--fg-muted); text-align:left; padding:9px 5px; }
+.fr-delta { color:var(--diff-del-fg); font:11px var(--font-mono); white-space:nowrap; }
+.fr-delta b { color:var(--diff-add-fg); }
 .fr-tool code { flex:1; min-width:0; overflow-wrap:anywhere; }
 .fr-root .fr-file { padding:2px 0; gap:0; }
 .fr-root .fr-path { display:flex; align-items:center; gap:7px; padding:8px 4px; flex:1; min-width:0; text-align:left; overflow-wrap:anywhere; border-radius:4px; }
