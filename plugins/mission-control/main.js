@@ -20,7 +20,7 @@ export const STATUS_COLUMNS = [
   { key: 'queued', title: 'Queued', hint: 'Message sent, agent not started' },
   { key: 'working', title: 'Idle', hint: 'Turn finished, waiting for your next message' },
   { key: 'error', title: 'Failed', hint: 'The last run ended in an error' },
-  { key: 'done', title: 'Done', hint: 'Marked done' },
+  { key: 'done', title: 'Settled', hint: 'Chats you marked as settled' },
 ]
 
 /** How many chats the "Last used" group holds. */
@@ -523,11 +523,11 @@ button.mc-sum:hover, button.mc-sum[aria-expanded="true"] { color: var(--fg); }
 .mc-group[data-status="error"] .mc-pip { background: var(--ripe-error); }
 .mc-group[data-status="finished"] .mc-pip, .mc-group[data-status="done"] .mc-pip { background: var(--ripe-done); }
 .mc-heading { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.mc-hide, .mc-stop, .mc-pin { display: inline-flex; flex: none; transition: opacity var(--dur-fast); }
+.mc-hide, .mc-stop, .mc-settle, .mc-pin { display: inline-flex; flex: none; transition: opacity var(--dur-fast); }
 @media (hover: hover) {
-  .mc-hide, .mc-stop, .mc-pin:not(.is-pinned) { opacity: 0; pointer-events: none; }
+  .mc-hide, .mc-stop, .mc-settle, .mc-pin:not(.is-pinned) { opacity: 0; pointer-events: none; }
   .mc-group-head:is(:hover, :focus-within) .mc-hide,
-  .mc-card:is(:hover, :focus-within) :is(.mc-stop, .mc-pin) { opacity: 1; pointer-events: auto; }
+  .mc-card:is(:hover, :focus-within) :is(.mc-stop, .mc-settle, .mc-pin) { opacity: 1; pointer-events: auto; }
 }
 .mc button { white-space: nowrap; }
 .mc-group, .mc-card, .mc-chip { min-width: 0; }
@@ -808,6 +808,23 @@ export function applyEditMode(store, chats, enabled) {
   }
 }
 
+function settlementAction(t) {
+  if (!t || t.archived || t.parentId) return null
+  if (t.status === 'done') return { label: 'Mark working', icon: 'rotate-ccw', target: 'working' }
+  if (['working', 'finished', 'error'].includes(t.status)) {
+    return { label: 'Settle', icon: 'circle-check', target: 'done' }
+  }
+  return null
+}
+
+// Recheck the live chat after a menu, confirmation or cross-window round trip.
+function applySettlement(mango, request) {
+  const t = mango.chat.get(request.id)
+  const action = settlementAction(t)
+  if (!action || action.target !== request.target || t.updatedAt !== request.updatedAt) return
+  mango.stores.threads.setStatus?.(t.id, request.target)
+}
+
 // Include open tabs and still-running chats even when their project has closed.
 // The underlying store may also contain unrelated history from closed projects.
 function localBoardChats(mango) {
@@ -822,7 +839,7 @@ function localBoardChats(mango) {
 
 // Mango keeps each chat in one window. Share only card metadata, never
 // messages, command arguments or approval handles. Actions stay with the owner.
-export function windowActivity(chats, starts) {
+export function windowActivity(chats, starts, allowSettle = false) {
   const rows = []
   for (const t of chats) {
     if (t.archived) continue
@@ -830,6 +847,7 @@ export function windowActivity(chats, starts) {
     // Derive Finished in the owner, where the outcome and read state are available.
     const status = boardStatus(t)
     rows.push({ id, title, projectPath, agent, model, updatedAt, status,
+      canSettle: allowSettle && Boolean(settlementAction(t)),
       start: status === 'running' ? starts.get(id) ?? runStart(t) : undefined,
       parentId: hasApproval(t) ? undefined : parentId })
   }
@@ -844,7 +862,7 @@ export function linkWindows(mango, starts) {
   const channel = new BroadcastChannel('mango.mission-control.activity.v1')
   const seen = new Map()
   const local = mango.vue.computed(() => localBoardChats(mango))
-  const snapshot = mango.vue.computed(() => JSON.stringify(windowActivity(local.value, starts)))
+  const snapshot = mango.vue.computed(() => JSON.stringify(windowActivity(local.value, starts, typeof mango.stores.threads?.setStatus === 'function')))
   const send = (type, data) => channel.postMessage({ from, type, data })
   const publish = () => send('activity', snapshot.value)
   const forget = owner => {
@@ -855,6 +873,10 @@ export function linkWindows(mango, starts) {
     if (!msg || msg.from === from || typeof msg.from !== 'string') return
     if (msg.type === 'hello') return publish()
     if (msg.type === 'bye') return forget(msg.from)
+    if (msg.type === 'settlement' && msg.data?.owner === from && seen.has(msg.from)) {
+      if (local.value.some(t => t.id === msg.data.id)) applySettlement(mango, msg.data)
+      return
+    }
     if (msg.type === 'show' && msg.data?.owner === from) {
       const chat = mango.chat.get(msg.data.id)
       if (chat) mango.chat.show(chat.id)
@@ -890,7 +912,7 @@ export function linkWindows(mango, starts) {
     send('show', { owner, id })
     return windows.focus(owner)
   }
-  return { peers, reveal }
+  return { peers, reveal, sendSettlement: request => send('settlement', request) }
 }
 
 export function activate(mango) {
@@ -941,7 +963,7 @@ export function activate(mango) {
     if (t.status === 'running' || t.status === 'waiting') starts.set(t.id, runStart(t))
   }
 
-  const { peers, reveal } = linkWindows(mango, starts)
+  const { peers, reveal, sendSettlement } = linkWindows(mango, starts)
   const merged = computed(() => {
     const byId = new Map(localBoardChats(mango).map(t => [t.id, t]))
     for (const rows of peers.value.values()) {
@@ -1165,6 +1187,22 @@ export function activate(mango) {
       }
 
       const store = mango.stores?.threads
+      const settlement = t => {
+        if (t.remoteWindow ? !t.canSettle : typeof store?.setStatus !== 'function') return null
+        const option = settlementAction(t)
+        if (!option) return null
+        const request = { owner: t.remoteWindow, id: t.id, updatedAt: t.updatedAt, target: option.target }
+        return {
+          ...option,
+          onSelect: () => request.owner ? sendSettlement(request) : applySettlement(mango, request),
+        }
+      }
+      const settleButton = option => option ? h('span', { class: 'mc-settle' },
+        h(IconButton, {
+          label: option.label, size: 'sm',
+          title: option.target === 'done' ? 'Settle and close chat tab' : 'Mark working',
+          onClick: e => { e.stopPropagation(); option.onSelect() },
+        }, () => h(Icon, { icon: option.icon }))) : null
       const picked = ref(new Set())
       const togglePick = id => picked.value.has(id) ? picked.value.delete(id) : picked.value.add(id)
       const failed = error => mango.ui.toast({ title: 'Action failed', body: String(error), kind: 'error' })
@@ -1184,14 +1222,15 @@ export function activate(mango) {
       }
       const permissions = (anchor, chats) => mango.ui.contextMenu(anchor,
         Object.entries(modeNames).map(([mode, label]) => ({
-          label, checked: chats.every(t => t.mode === mode),
+          label, icon: { plan: 'clipboard-list', ask: 'message-circle-question', edits: 'file-pen', auto: 'zap' }[mode],
+          checked: chats.every(t => t.mode === mode),
           onSelect: () => batch('Set permission mode to ' + label, chats, t => store.setMode(t.id, mode)),
         })))
       const modelMenu = (anchor, t) => {
         const models = mango.stores.byId?.('models')?.list(t.agent, t.projectPath) ?? []
         if (!models.length) return failed('No models available for this agent')
         mango.ui.contextMenu(anchor, models.map(m => ({
-          label: m.label || m.id, checked: t.model === m.id,
+          label: m.label || m.id, icon: 'cpu', checked: t.model === m.id,
           onSelect: () => store.setModel(t.id, m.id, m.efforts),
         })))
       }
@@ -1209,11 +1248,16 @@ export function activate(mango) {
         const writable = chats.filter(t => !t.parentId && !t.archived)
         const busy = writable.filter(t => !idle(t))
         const inactive = writable.filter(idle)
+        const changes = new Map(inactive.map(t => [t, settlement(t)]))
+        const settle = inactive.filter(t => changes.get(t)?.target === 'done')
+        const reopen = inactive.filter(t => changes.get(t)?.target === 'working')
         const finished = chats.filter(t => boardStatus(t) === 'finished')
         const recipients = writable.filter(t => boardStatus(t) !== 'waiting')
         return h('div', { class: 'mc-chips' }, [
           chats.length + ' selected',
           busy.length ? action('Stop ' + busy.length, () => batch('Stop', busy, stop)) : null,
+          settle.length ? action('Settle ' + settle.length, () => batch('Settle and close tabs', settle, t => changes.get(t).onSelect())) : null,
+          reopen.length ? action('Mark working ' + reopen.length, () => batch('Mark working', reopen, t => changes.get(t).onSelect())) : null,
           inactive.length ? action('Archive ' + inactive.length, () => batch('Archive', inactive, t => store.archive(t.id))) : null,
           finished.length ? action('Mark read', () => finished.forEach(markRead)) : null,
           writable.length ? action('Permissions', e => permissions(e.currentTarget, writable)) : null,
@@ -1293,28 +1337,36 @@ export function activate(mango) {
         const isPinned = pinned.value.includes(thread.id)
         event.stopPropagation()
         const anchor = { x: event.clientX, y: event.clientY }
+        const option = settlement(thread)
+        if (thread.remoteWindow) {
+          return mango.ui.contextMenu(anchor, [
+            ...(option ? [option] : []),
+            { label: 'Open in other window', icon: 'external-link', onSelect: () => open(thread.id) },
+          ])
+        }
         const editable = !thread.parentId && !thread.archived
         void mango.ui.contextMenu(anchor, [
-          { label: picked.value.has(thread.id) ? 'Deselect' : 'Select', onSelect: () => togglePick(thread.id) },
+          ...(option ? [option] : []),
+          { label: picked.value.has(thread.id) ? 'Deselect' : 'Select', icon: picked.value.has(thread.id) ? 'square-minus' : 'square-check', onSelect: () => togglePick(thread.id) },
           ...(editable ? [
-            { label: 'Permission mode…', onSelect: () => permissions(anchor, [thread]) },
-            { label: 'Model…', onSelect: () => modelMenu(anchor, thread) },
-            { label: 'Use as project defaults…', onSelect: () => preset(thread) },
-            { label: 'Duplicate as branch', disabled: !idle(thread) || !thread.messages.length,
+            { label: 'Permission mode…', icon: 'shield-check', onSelect: () => permissions(anchor, [thread]) },
+            { label: 'Model…', icon: 'cpu', onSelect: () => modelMenu(anchor, thread) },
+            { label: 'Use as project defaults…', icon: 'settings', onSelect: () => preset(thread) },
+            { label: 'Duplicate as branch', icon: 'git-branch', disabled: !idle(thread) || !thread.messages.length,
               onSelect: () => store.branchFrom(thread.id, thread.messages.at(-1).id) },
-            { label: 'Repeat last request…', disabled: !idle(thread) || !lastRequest(thread),
+            { label: 'Repeat last request…', icon: 'repeat', disabled: !idle(thread) || !lastRequest(thread),
               onSelect: () => quickReply(thread, lastRequest(thread)) },
-            { label: 'Archive', disabled: !idle(thread), onSelect: () => store.archive(thread.id) },
+            { label: 'Archive', icon: 'archive', disabled: !idle(thread), onSelect: () => store.archive(thread.id) },
           ] : []),
-          { label: 'Show project in Files', onSelect: () => mango.ui.files.reveal(thread.projectPath).catch(failed) },
-          { label: notes.value[thread.id] ? 'Edit board note…' : 'Add board note…', onSelect: () => editNote(thread) },
+          { label: 'Show project in Files', icon: 'folder-open', onSelect: () => mango.ui.files.reveal(thread.projectPath).catch(failed) },
+          { label: notes.value[thread.id] ? 'Edit board note…' : 'Add board note…', icon: 'sticky-note', onSelect: () => editNote(thread) },
           { label: 'Open chat', icon: 'external-link', onSelect: () => open(thread.id) },
           ...(boardStatus(thread) === 'finished' ? [{
-            label: 'Dismiss until next run', onSelect: () => dismissed.value.add(thread.id),
+            label: 'Dismiss until next run', icon: 'eye-off', onSelect: () => dismissed.value.add(thread.id),
           }] : []),
           { label: 'Stop', icon: 'square', disabled: !live, onSelect: () => stop(thread) },
           { label: 'Rename', icon: 'pencil', onSelect: () => rename(thread) },
-          { label: isPinned ? 'Unpin' : 'Pin to top', icon: 'pin', divider: true, onSelect: () => togglePin(thread.id) },
+          { label: isPinned ? 'Unpin' : 'Pin to top', icon: isPinned ? 'pin-off' : 'pin', divider: true, onSelect: () => togglePin(thread.id) },
           { label: 'Copy summary', icon: 'clipboard-copy', onSelect: () => copySummary(thread, usage) },
         ])
       }
@@ -1362,8 +1414,10 @@ export function activate(mango) {
 
       const card = ({ thread, children, status }, col, ids) => {
         const id = thread.id
+        const option = settlement(thread)
         if (thread.remoteWindow) return h('div', {
           class: 'mc-card', key: id, role: 'button', tabindex: 0, 'data-status': status,
+          onContextmenu: e => cardMenu(e, thread),
           title: 'Show chat in its Mango window', onClick: e => {
             if (!e.ctrlKey && !e.metaKey) open(id)
           },
@@ -1371,7 +1425,9 @@ export function activate(mango) {
           h('div', { class: 'mc-card-top' }, [
             status === 'finished' ? h('span', { class: 'mc-finished' }, '✓') : h('span', { class: 'mc-pip' }),
             h('div', { class: 'mc-card-title' }, thread.title || 'Untitled chat'),
+            h('button', { type: 'button', class: 'mc-more', 'aria-label': 'Chat actions', onClick: e => cardMenu(e, thread) }, '⋯'),
             h(Clock, { start: thread.start, updated: thread.updatedAt, running: status === 'running' }),
+            settleButton(option),
           ]),
           h('div', { class: 'mc-details' }, [
             h('span', { class: 'mc-project' }, [
@@ -1431,7 +1487,7 @@ export function activate(mango) {
             h(Clock, { start: details.start, updated: thread.updatedAt, running: status === 'running' }),
             live
               ? h('span', { class: 'mc-stop' }, h(IconButton, { label: 'Stop', size: 'sm', onClick: e => { e.stopPropagation(); stop(thread) } }, () => h(Icon, { icon: 'square' })))
-              : null,
+              : settleButton(option),
           ]),
           h('div', { class: 'mc-details' }, [
             h('span', { class: 'mc-project', title: thread.projectPath }, [

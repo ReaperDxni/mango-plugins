@@ -18,7 +18,7 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
 - **Finished** comes first, followed by **Running**. Choose **Review** to open the result or **Mark read** to
   clear the unread flag in Mango. Right-click a result to dismiss it for this session until its status changes.
   **Restore dismissed** brings those cards back.
-- **Last used** holds the five most recently updated idle chats. Other idle chats and Done start collapsed.
+- **Last used** holds the five most recently updated idle chats. Other idle chats and Settled start collapsed.
   Use the arrow beside a heading to fold or expand it. Each chat appears once.
 - Click a status count to filter the visible cards. **Focus** combines unread results, active work, requests and
   failures. Select the same filter again or choose **All** to return. **Clear filters** also clears project and search.
@@ -111,4 +111,8 @@ The separate new-chat option switches newly created Ask chats to Accept edits wh
 
 ### Mission Control 0.9.2
 
-Chats in other Mango windows stay on the board after their runs end. Unread successes appear in Finished. A chat already seen in the other window moves to Last used or Idle. Failed and Done use the same groups as local chats. Archived chats are excluded from window sharing. Enable the plugin in both windows. Select a card labeled **Other Mango window** to focus the owning window and open the chat there. Control actions, approvals and usage totals stay local to their window. The windows exchange card metadata through BroadcastChannel without sending message bodies or approval commands.
+Chats in other Mango windows stay on the board after their runs end. Unread successes appear in Finished. A chat already seen in the other window moves to Last used or Idle. Failed and Settled use the same groups as local chats. Archived chats are excluded from window sharing. Enable the plugin in both windows. Select a card labeled **Other Mango window** to focus the owning window and open the chat there. Approvals and usage totals stay local to their window. The windows exchange card metadata through BroadcastChannel without sending message bodies or approval commands.
+
+### Mission Control 0.9.3
+
+Use the check icon on a card or **⋯ → Settle** to close the chat tab and move the chat to **Settled**. Expand that group and choose **Mark working** to return it to the active list. Running, queued, waiting, archived and sub-agent chats are excluded. Ctrl/Cmd-click local cards to settle several at once after confirmation. Individual cards in another Mango window support the same status actions when both windows run 0.9.3 or later.

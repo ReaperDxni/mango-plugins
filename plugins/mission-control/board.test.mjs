@@ -15,9 +15,9 @@ function board(state, projects = ['/a', '/b']) {
     },
     settings: { get: key => key === 'showUsage', onChange: noop }, theme: { addStyles: noop },
     storage: { get: key => state[key], set: (key, value) => { state[key] = structuredClone(value) } },
-    workspace: { openProjects: () => projects }, stores: { threads: {} },
+    workspace: { openProjects: () => projects }, stores: { threads: state.store ?? {}, byId: () => undefined },
     commands: registry, shortcuts: registry, onDispose: noop, onBeforeClose: noop,
-    chat: { list: () => state.threads ?? [], onAgentEvent: fn => { agentEvent = fn }, slashCommands: registry, onStatusChange: noop, onTurnEnd: noop },
+    chat: { get: id => state.threads?.find(t => t.id === id), list: () => state.threads ?? [], onAgentEvent: fn => { agentEvent = fn }, slashCommands: registry, onStatusChange: noop, onTurnEnd: noop },
     ui: {
       components: {}, tabs: { register: tab => { component = tab.view.component } },
       navItems: registry, statusItems: registry, contextMenu: (_, items) => { menu = items },
@@ -117,4 +117,53 @@ test('card notes survive a reload and can be cancelled or cleared', async () => 
   state.name = ''
   await edit()
   assert.deepEqual(state.notes, {})
+})
+
+test('card menus use icons and settle or restore through the Mango store', () => {
+  const thread = { id: 'one', title: 'Test', projectPath: '/a', status: 'working', agent: 'codex', messages: [] }
+  const calls = []
+  const b = board({
+    threads: [thread], view: { collapsed: [], projectsBar: true },
+    store: { setStatus: (id, status) => { calls.push([id, status]); thread.status = status } },
+  })
+  const menu = () => {
+    b.find(n => n.props?.class === 'mc-more').props.onClick({ preventDefault() {}, stopPropagation() {} })
+    assert.ok(b.menu().every(item => item.icon))
+    return b.menu()
+  }
+  menu().find(item => item.label === 'Settle').onSelect()
+  assert.ok(b.find(n => n.children === 'Settled'))
+  menu().find(item => item.label === 'Mark working').onSelect()
+  assert.deepEqual(calls, [['one', 'done'], ['one', 'working']])
+  const stale = menu().find(item => item.label === 'Settle')
+  for (const status of ['running', 'waiting', 'queued']) {
+    thread.status = status
+    stale.onSelect()
+    assert.ok(!menu().some(item => item.label === 'Settle'))
+  }
+  assert.equal(calls.length, 2)
+  menu().find(item => item.label === 'Permission mode…').onSelect()
+  assert.ok(b.menu().every(item => item.icon))
+})
+
+test('bulk settle confirms and only changes eligible local chats', async () => {
+  const calls = []
+  const state = {
+    confirm: false,
+    threads: ['working', 'error', 'running'].map(status => ({
+      id: status, title: status, projectPath: '/a', status, agent: 'codex', messages: [],
+    })),
+    store: { setStatus: (id, status) => calls.push([id, status]) },
+  }
+  const b = board(state)
+  for (const t of state.threads) {
+    b.find(n => n.props?.['data-status'] === t.status && n.props.role === 'button').props.onClick({ ctrlKey: true })
+  }
+  b.click('Settle 2')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(calls.length, 0)
+  state.confirm = true
+  b.click('Settle 2')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls.sort(), [['error', 'done'], ['working', 'done']])
 })
