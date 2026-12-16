@@ -475,13 +475,13 @@ const CSS = `
 .mc-chip span.mc-heading { min-width: 0; }
 .mc-group-head { min-height: 22px; }
 .mc-group-head .mc-count { font-variant-numeric: tabular-nums; background: var(--bg-inset); border-radius: var(--radius-pill); padding: 1px 7px; }
-.mc-card[data-status="running"] { box-shadow: inset 3px 0 var(--ripe-running); }
+.mc-highlights .mc-card[data-status="running"] { box-shadow: inset 3px 0 var(--ripe-running); }
 .mc-card:active { background: var(--bg-active); }
 .mc-compact .mc-card { padding: var(--space-2) var(--space-3); }
 .mc-compact .mc-doing { -webkit-line-clamp: 1; }
 .mc-compact .mc-board { --mc-size: 240px; gap: var(--space-4) var(--space-3); }
 .mc-compact .mc-cards { gap: var(--space-2); }
-.mc-card[data-status="finished"] { box-shadow: inset 3px 0 var(--ripe-done); }
+.mc-highlights .mc-card[data-status="finished"] { box-shadow: inset 3px 0 var(--ripe-done); }
 .mc-finished { color: var(--ripe-done-fg); font-weight: 700; }
 .mc-details, .mc-project { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mc-details { gap: var(--space-3); margin-block: 2px; }
@@ -491,13 +491,13 @@ const CSS = `
 .mc-toolbar .mc-chip:hover { background: var(--bg-hover); }
 .mc-toolbar .mc-chip[aria-pressed="true"] { background: var(--bg-active); color: var(--fg); }
 .mc-restore { color: var(--fg-subtle); font-size: var(--text-xs); }
-.mc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--mc-size), 100%), 1fr)); gap: var(--space-3); }
+.mc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--mc-size), 100%), 1fr)); gap: var(--space-3); }
 .mc-empty { font-size: var(--text-sm); color: var(--fg-faint); }
 .mc-card { position: relative; display: flex; flex-direction: column; gap: var(--space-1); background: var(--bg-panel); border-radius: var(--radius-lg); padding: var(--space-4); cursor: pointer; color: inherit; font: inherit; transition: background var(--dur-fast); }
 .mc-card:hover { background: var(--bg-raised); }
 .mc-card:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
-.mc-card[data-status="waiting"] { box-shadow: inset 3px 0 0 var(--ripe-waiting); }
-.mc-card[data-status="error"] { box-shadow: inset 3px 0 0 var(--ripe-error); }
+.mc-highlights .mc-card[data-status="waiting"] { box-shadow: inset 3px 0 0 var(--ripe-waiting); }
+.mc-highlights .mc-card[data-status="error"] { box-shadow: inset 3px 0 0 var(--ripe-error); }
 .mc-card-top { display: flex; align-items: center; gap: var(--space-2); }
 .mc-card-title { flex: 1; min-width: 0; font-size: var(--text-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mc-time { font-size: var(--text-xs); color: var(--fg-faint); }
@@ -525,7 +525,7 @@ const CSS = `
 .mc-layout { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--line-soft); }
 
 .mc-toolbar { padding-bottom: var(--space-4); }
-.mc-meter, .mc-action, .mc-fold, .mc-row { border: 0; font: inherit; color: var(--fg-muted); background: transparent; cursor: pointer; border-radius: var(--radius-sm); }
+.mc-meter, .mc-action, .mc-fold { border: 0; font: inherit; color: var(--fg-muted); background: transparent; cursor: pointer; border-radius: var(--radius-sm); }
 .mc-meter, .mc-action { font-size: var(--text-sm); display: inline-flex; align-items: center; gap: 8px; padding: 5px 9px; background: var(--bg-panel); }
 .mc-meter b { font-weight: 650; color: var(--mc-tone, var(--fg)); font-variant-numeric: tabular-nums; }
 .mc-meter[data-status="finished"] { --mc-tone: var(--ripe-done-fg); }
@@ -534,8 +534,8 @@ const CSS = `
 .mc-meter[data-status="queued"] { --mc-tone: var(--ripe-queued); }
 .mc-meter[data-status="error"] { --mc-tone: var(--ripe-error-fg); }
 .mc-removed { color: var(--ripe-error-fg); }
-.mc-meter:hover, .mc-action:hover, .mc-row:hover, .mc-fold:hover { color: var(--fg); background: var(--bg-hover); }
-.mc-meter[aria-pressed="true"], .mc-row[aria-pressed="true"] { color: var(--fg); background: var(--bg-active); box-shadow: inset 0 -2px var(--mc-tone, var(--accent-line)); }
+.mc-meter:hover, .mc-action:hover, .mc-fold:hover { color: var(--fg); background: var(--bg-hover); }
+.mc-meter[aria-pressed="true"] { color: var(--fg); background: var(--bg-active); box-shadow: inset 0 -2px var(--mc-tone, var(--accent-line)); }
 .mc-fold { width: 22px; height: 22px; font-size: 15px; flex: none; }
 .mc-group-head { color: var(--fg); font-weight: 600; margin-bottom: var(--space-2); }
 .mc-card { min-height: 124px; }
@@ -548,21 +548,12 @@ const CSS = `
 .mc-foot .mc-action:hover { background: var(--bg-active); }
 .mc-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mc-quiet { color: var(--ripe-waiting-fg); }
-.mc-rail { flex: 0 0 clamp(214px, 21%, 304px); overflow: auto; padding: 0 var(--space-4) var(--space-4); border-left: 1px solid var(--line-soft); background: var(--bg-panel); }
-.mc-rail h3 { color: var(--fg); font-size: var(--text-sm); margin: var(--space-5) 6px var(--space-2); font-weight: 600; }
-.mc-today { margin: 0 6px; font-size: var(--text-xs); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
-.mc-row { display: flex; align-items: flex-start; gap: 9px; text-align: left; width: 100%; padding: 8px 6px; }
-.mc-row-body { display: grid; gap: 3px; min-width: 0; }
-.mc-row strong { font-size: var(--text-sm); font-weight: 500; color: var(--fg); }
-.mc-row small, .mc-row time { color: var(--fg-subtle); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .mc-compact .mc-card { min-height: 0; }
 .mc-dashboard .mc-top > :is(.mc-text-btn, .mc-seg, .mc-search, :last-child) { display: none; }
 .mc-dashboard .mc-meter { flex: 1; justify-content: space-between; font-size: var(--text-md); }
 .mc-dashboard .mc-meter b { font-size: var(--text-xl); }
 .mc-dashboard .mc-card-title { font-size: var(--text-lg); }
 @container (max-width: 870px) {
-  .mc-layout { flex-direction: column; }
-  .mc-rail { flex: 0 1 25%; border-left: 0; border-top: 1px solid var(--line-soft); }
   .mc-top, .mc-board, .mc-chips { padding-inline: var(--space-3); }
   .mc-top { gap: var(--space-2); }
   .mc-toolbar { flex-wrap: nowrap; overflow-x: auto; }
@@ -570,8 +561,8 @@ const CSS = `
   .mc-top .mc-sum { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .mc-group[data-status="running"] .mc-pip { animation: mc-pulse 2s ease-in-out infinite; }
-  .mc-card[data-status="finished"] { animation: mc-result 1.2s ease-out; }
+  .mc-highlights .mc-group[data-status="running"] .mc-pip { animation: mc-pulse 2s ease-in-out infinite; }
+  .mc-highlights .mc-card[data-status="finished"] { animation: mc-result 1.2s ease-out; }
   @keyframes mc-pulse { 50% { opacity: .45; } }
   @keyframes mc-result { from { background: color-mix(in srgb, var(--ripe-done) 18%, var(--bg-panel)); } }
 }
@@ -626,20 +617,6 @@ export function turnDetails(thread) {
     return body ? (m.role === 'user' ? 'You' : agentLabel(thread.agent)) + ' · ' + clip(body, 320) : ''
   }).filter(Boolean).join('\n\n')
   return { files: [...files], added, removed, preview, start: asked?.createdAt ?? last?.createdAt, elapsed: last?.elapsedMs }
-}
-
-export function dailyStats(chats, today = new Date()) {
-  const day = today.toDateString()
-  const stats = { turns: 0, ms: 0, tokens: 0 }
-  for (const thread of chats) {
-    for (const m of thread.messages ?? []) {
-      if (m.role !== 'agent' || m.idle || new Date(m.createdAt).toDateString() !== day) continue
-      if (m.outcome === 'done') stats.turns++
-      stats.ms += m.elapsedMs ?? 0
-      stats.tokens += (Number(m.usage?.input) || 0) + (Number(m.usage?.output) || 0)
-    }
-  }
-  return stats
 }
 
 function projectHue(path) {
@@ -702,8 +679,8 @@ export function activate(mango) {
     showSummary: true,
     compact: false,
     openOnOtherDisplay: false,
-    rail: true,
     dashboard: false,
+    highlights: true,
     sound: false,
     collapsed: ['status:working', 'status:done'],
     sort: 'urgency',
@@ -742,13 +719,7 @@ export function activate(mango) {
   const canDecide = () => typeof mango.stores?.threads?.resolveApproval === 'function'
   const canAnswer = () => typeof mango.stores?.threads?.answerQuestion === 'function'
 
-  // The event log is scoped to this plugin session. Resolve titles at render time.
-  const events = ref([])
   const dismissed = ref(new Set())
-  let sequence = 0
-  const record = (id, status) => {
-    events.value = [{ id, status, time: Date.now(), key: ++sequence }, ...events.value.slice(0, 49)]
-  }
   let audio
   const chime = status => {
     try {
@@ -812,18 +783,6 @@ export function activate(mango) {
 
       const cost = computed(() => threads().filter(t => !t.archived).reduce((n, t) =>
         addUsage(n, usageFor(t)), { tokens: 0, costUsd: null }).costUsd)
-      const currentDay = computed(() => new Date(now.value).setHours(0, 0, 0, 0))
-      const stats = computed(() => dailyStats(threads(), new Date(currentDay.value)))
-      const projectRows = computed(() => {
-        const rows = new Map(projectPaths.value.map(path => [path, { path, counts: {} }]))
-        for (const t of threads()) {
-          if (t.archived || (t.parentId && !hasApproval(t))) continue
-          const counts = rows.get(t.projectPath).counts
-          const status = boardStatus(t)
-          counts[status] = (counts[status] ?? 0) + 1
-        }
-        return [...rows.values()]
-      })
       const selectProject = path => patch({ hiddenProjects: path == null ? [] : projectPaths.value.filter(p => p !== path) })
       const quickReply = async thread => {
         const text = await mango.ui.prompt({
@@ -1083,6 +1042,7 @@ export function activate(mango) {
         const showUsage = Boolean(mango.settings.get('showUsage'))
         void mango.ui.contextMenu(e.currentTarget, [
           { label: 'Compact cards', group: 'Show', checked: view.value.compact, onSelect: () => patch({ compact: !view.value.compact }) },
+          { label: 'Status flashes and colored borders', checked: view.value.highlights, onSelect: () => patch({ highlights: !view.value.highlights }) },
           { label: 'Sound on finish or failure', checked: view.value.sound, onSelect: () => {
             patch({ sound: !view.value.sound })
             if (view.value.sound) chime('finished')
@@ -1127,42 +1087,9 @@ export function activate(mango) {
             onSelect: () => selectProject(path),
           })),
         ])
-        const byId = new Map(all.map(t => [t.id, t]))
-        const feed = events.value.filter(item => byId.has(item.id) && !byId.get(item.id).archived)
-        const rail = view.value.rail && h('aside', { class: 'mc-rail' }, [
-          h('h3', {}, 'Today'),
-          h('div', { class: 'mc-today', title: 'Agent turns started today · total reported duration · tokens' },
-            [stats.value.turns + ' finished', duration(stats.value.ms), mango.settings.get('showUsage') ? formatTokens(stats.value.tokens) + ' tokens' : ''].filter(Boolean).join(' · ')),
-          h('h3', {}, 'Projects'),
-          ...projectRows.value.map(({ path, counts }) => {
-            const active = selected.length === 1 && selected.includes(path) && projectFilter
-            const states = STATUS_GROUPS.filter(g => counts[g.key] && !['working', 'done'].includes(g.key))
-            return h('button', { type: 'button', class: 'mc-row', key: path, title: path,
-              'aria-pressed': String(active), onClick: () => selectProject(active ? null : path),
-            }, [
-              h(ProjectBadge, { path, size: 'sm' }),
-              h('span', { class: 'mc-row-body' }, [
-                h('strong', { class: 'mc-heading' }, labels.value.get(path)),
-                h('small', {}, states.map(g => counts[g.key] + ' ' + g.title).join(' · ') || 'All quiet'),
-              ]),
-            ])
-          }),
-          h('h3', {}, 'Live activity'),
-          !feed.length ? h('div', { class: 'mc-today' }, 'New events will appear here.') : null,
-          ...feed.map(({ key, id, status, time }) => {
-            const t = byId.get(id)
-            return h('button', { type: 'button', key, class: 'mc-row', onClick: () => open(id) }, [
-              h('time', {}, new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
-              h('span', { class: 'mc-row-body' }, [
-                h('strong', { class: 'mc-heading' }, t.title || 'Untitled chat'),
-                h('small', { class: 'mc-heading' }, statusLabel(status) + ' · ' + labels.value.get(t.projectPath)),
-              ]),
-            ])
-          }),
-        ])
         const costTotal = view.value.showSummary && mango.settings.get('showUsage') ? cost.value : null
 
-        return h('div', { class: ['mc', view.value.compact && 'mc-compact', view.value.dashboard && 'mc-dashboard'], onKeydown: onKey }, [
+        return h('div', { class: ['mc', view.value.highlights && 'mc-highlights', view.value.compact && 'mc-compact', view.value.dashboard && 'mc-dashboard'], onKeydown: onKey }, [
           h('div', { class: 'mc-top' }, [
             h('div', { class: 'mc-title' }, 'Mission Control'),
             view.value.showSummary
@@ -1170,7 +1097,6 @@ export function activate(mango) {
               : null,
             h('div', { class: 'mc-spacer' }),
             action(view.value.dashboard ? 'Exit dashboard' : 'Dashboard', () => patch({ dashboard: !view.value.dashboard })),
-            action(view.value.rail ? 'Hide panel' : 'Show panel', () => patch({ rail: !view.value.rail })),
             h('button', { type: 'button', class: 'mc-text-btn', onClick: viewMenu }, 'Display'),
             h('button', {
               type: 'button', class: 'mc-text-btn',
@@ -1226,7 +1152,6 @@ export function activate(mango) {
                       : h(Button, { variant: 'secondary', onClick: reset }, () => 'Reset filters and show groups'),
                   ])
                 : h('div', { class: 'mc-board' }, shown.map(group)),
-            rail,
           ]),
         ])
       }
@@ -1304,7 +1229,6 @@ export function activate(mango) {
     }
     if (status !== 'running' && status !== 'waiting') starts.delete(threadId)
     dismissed.value.delete(threadId)
-    if (['running', 'waiting', 'queued', 'error'].includes(status)) record(threadId, status)
     if (status === 'error' && view.value.sound) chime(status)
     if (status === 'waiting' && mango.settings.get('notifyWaiting')) {
       tell(threadId, 'waiting')
@@ -1316,7 +1240,6 @@ export function activate(mango) {
     const thread = mango.chat.get(threadId)
     const last = thread?.messages?.at(-1)
     if (!ok || !last || last.idle || last.role !== 'agent' || last.outcome !== 'done') return
-    record(threadId, 'finished')
     if (view.value.sound) chime('finished')
     if (mango.settings.get('notifyFinished')) tell(threadId, 'finished')
   })

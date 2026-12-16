@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { openChat, otherDisplay, statusToast, turnDetails, duration, dailyStats, boardStatus, projectLabels, buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, filterCards, placeName, projectLabel, statusLabel, pendingApprovals, decideApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion, STATUS_GROUPS, RECENT_COUNT } from './main.js'
+import { openChat, otherDisplay, statusToast, turnDetails, duration, boardStatus, projectLabels, buildBoard, activityOf, ago, tally, matchesQuery, projectName, summary, filterCards, placeName, projectLabel, statusLabel, pendingApprovals, decideApproval, usageOf, addUsage, formatTokens, formatCost, usageLine, contextPct, summaryText, pendingQuestion, STATUS_GROUPS, RECENT_COUNT } from './main.js'
 
 /** The board without its "Last used" group, so Idle contains all inactive chats. */
 const statusBoard = o => buildBoard({ ...o, hiddenGroups: ['status:recent'] }).filter(c => c.status !== 'recent')
@@ -299,13 +299,6 @@ test('turn details use successful writes only and skip background compaction', (
   assert.deepEqual(details, { files: ['x.js'], added: 2, removed: 2, start: 123, elapsed: 456, preview: 'You · Start' })
   assert.equal(duration(3723000), '1:02:03')
   assert.equal(duration(-1000), '00:00')
-})
-
-test('today totals only include agent work started on the local calendar day', () => {
-  const now = new Date(2026, 11, 15, 11)
-  const turn = { role: 'agent', createdAt: +now, elapsedMs: 65000, usage: { input: 90, output: 10 }, outcome: 'done' }
-  const chats = [t('x', { messages: [turn, { ...turn, idle: true }, { ...turn, createdAt: 0 }, { ...turn, role: 'user' }] })]
-  assert.deepEqual(dailyStats(chats, now), { ms: 65000, tokens: 100, turns: 1 })
 })
 
 test('status notices stay brief, expire and open the correct chat for actionable events', () => {

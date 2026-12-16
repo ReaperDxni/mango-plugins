@@ -23,9 +23,7 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
 - Click a status count to filter the visible cards. **Focus** combines unread results, active work, requests and
   failures. Select the same filter again or choose **All** to return. **Clear filters** also clears project and search.
 - **Dashboard** enlarges the status counts and hides setup controls. Press Escape to return.
-- The side panel shows all open projects, their top-level chat statuses and the latest 50 events since the
-  plugin started. Select a project to filter the board or an event to open the chat in this window. **Today**
-  totals successful turns, reported duration and tokens for agent messages started today in open projects.
+- The board uses the full width. Cards expand to fill available columns in each group.
 - Project badges use Mango's colors. Matching folder names include parent folders. Hover over the activity text
   to preview recent messages. **Reply** sends a follow-up when you confirm. Mango handles active runs according
   to your follow-up setting.
@@ -35,6 +33,7 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
 - **Open a chat** in the current Mango window with a click or Enter. Enable **Display → Open chats on another display**
   to move chats to a separate Mango window on your other monitor. The choice is saved and defaults to off.
   Busy chats stay in the current window, as do all chats when no second display is available.
+- **Display → Status flashes and colored borders** toggles the running pulse, completion flash and colored left edges together. Enabled by default.
 - **Display** controls compact cards, the summary, usage, archived chats and optional sounds. Hover over a group heading
   to hide it. Select its name in the **Hidden** row to restore it.
 - **Sort** by priority, latest activity or title. Running chats always stay in start order, oldest first. Press **/** to search.
