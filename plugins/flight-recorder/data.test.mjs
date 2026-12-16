@@ -80,3 +80,12 @@ test('combines exact filters, inclusive time and case-insensitive words across f
   assert.deepEqual(filterTurns(turns, { editsOnly: true }), [turns[1]])
   assert.deepEqual(filterTurns(turns, { projectPath: '', agent: '', status: '', query: ' ' }), turns)
 })
+
+test('number prompts within each chat before filtering and skip background updates', () => {
+  const turns = collectTurns([
+    chat('a', [user('First'), reply(1, []), reply(2, [], { idle: true }), user('Second'), reply(4, [])]),
+    chat('b', [user(''), reply(3, [])]),
+  ])
+  assert.deepEqual(turns.map(t => [t.promptNumber, t.promptCount]), [[2, 2], [1, 1], [null, 2], [1, 2]])
+  assert.equal(filterTurns(turns, { after: 4 })[0].promptNumber, 2)
+})

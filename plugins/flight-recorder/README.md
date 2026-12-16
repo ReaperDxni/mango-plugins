@@ -18,6 +18,12 @@ The plugin reads Mango's interface language at activation. German uses **Flight 
 
 Without a mark, Flight Recorder starts with the last 24 hours. **15m**, **1h**, **24h**, **7d** and **All** use the agent message's start time. The chart counts starts, with failures in red. Click a bar to narrow the timeline. Click the selected interval to clear it. Totals above the list describe the full chart.
 
+## Read a conversation
+
+The timeline shows each prompt’s number within its chat. Numbering starts at 1 in the available history and stays the same when you filter. Agent updates without a prompt have their own label.
+
+Choose a turn to open the full conversation on the right, newest first. Click a prompt header to expand its request, answer, files and tools. Click it again to collapse it. The left-side filters apply to the timeline, so earlier prompts remain available for context. With no boxes checked, **Handoff** uses the expanded turn.
+
 ## Inspect a change
 
 - Search across chat titles, requests, answers, project paths, branches, agents, models, file paths and tool names, targets and summaries. Every search word must match somewhere in the same turn.

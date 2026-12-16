@@ -51,9 +51,12 @@ function threadTurns(thread, byId) {
   const ids = new Set()
   let request = ''
   let askedAt = null
+  let promptCount = 0
+  let promptNumber = null
   for (const [index, message] of messages.entries()) {
     const parts = Array.isArray(message?.parts) ? message.parts : []
     if (message?.role === 'user') {
+      promptNumber = ++promptCount
       request = messageText(parts)
       askedAt = message.createdAt
       continue
@@ -96,13 +99,16 @@ function threadTurns(thread, byId) {
       model: turnString(thread.model),
       time, elapsedMs, finishedAt: elapsedMs == null ? null : started + elapsedMs,
       status: turnStatus(message, index === messages.length - 1 ? thread.status : null),
+      promptNumber: message.idle ? null : promptNumber,
       request: message.idle ? '' : request,
       answer: messageText(parts),
       files: [...files], tools, patches, errors,
     })
     request = ''
     askedAt = null
+    promptNumber = null
   }
+  for (const turn of result) turn.promptCount = promptCount
   return result
 }
 
@@ -347,7 +353,26 @@ export function activate(mango) {
       const shown = computed(() => slice.value ? series.value.filter(t =>
         t.time >= slice.value.from && t.time < slice.value.until) : series.value)
       const current = computed(() => shown.value.find(t => t.id === focus.value) || shown.value[0])
-      watch(() => current.value?.id, () => { diffPath.value = '' })
+      // Filters narrow the timeline. Keep the whole conversation available for context.
+      const conversation = computed(() => {
+        const id = current.value?.threadId
+        return turns.value.filter(turn => turn.threadId === id)
+      })
+      const openId = ref(null)
+      const activeTurn = computed(() => conversation.value.find(turn => turn.id === openId.value) || current.value)
+      const detail = ref(null)
+      const revealTurn = () => mango.vue.nextTick(() => {
+        const pane = detail.value
+        const heading = pane?.querySelector('.fr-envelope[aria-expanded=true]')
+        if (!heading) return
+        const offset = heading.getBoundingClientRect().top - pane.getBoundingClientRect().top
+        if (offset < 0 || offset > pane.clientHeight / 2) pane.scrollTop += offset - 12
+      })
+      watch(() => current.value?.id, () => {
+        openId.value = null
+        revealTurn()
+      })
+      watch(() => activeTurn.value?.id, () => { diffPath.value = '' })
       const picked = computed(() => shown.value.filter(t => selected.value.has(t.id)))
       const filtered = computed(() => file.value || query.value || project.value || agent.value || status.value || edits.value || overlap.value || slice.value)
       watch([period, file, query, project, agent, status, edits], () => { overlap.value = false })
@@ -368,7 +393,9 @@ export function activate(mango) {
       const choose = turn => {
         preview.value = null
         focus.value = turn.id
+        openId.value = null
         expanded.value = true
+        revealTurn()
       }
       const toggle = id => {
         preview.value = null
@@ -376,7 +403,7 @@ export function activate(mango) {
         else selected.value.add(id)
       }
       const handoff = () => {
-        preview.value = buildHandoff(picked.value.length ? picked.value : [current.value], locale)
+        preview.value = buildHandoff(picked.value.length ? picked.value : [activeTurn.value], locale)
         expanded.value = true
       }
       const closePreview = () => {
@@ -460,6 +487,10 @@ export function activate(mango) {
         focus.value = shown.value[next].id
       }
 
+      const promptLabel = t => t.promptNumber == null
+        ? say('Agent update', 'Agentenmeldung')
+        : 'Prompt #' + t.promptNumber
+
       function row(t) {
         const title = t.title
         return box('row', [
@@ -468,7 +499,7 @@ export function activate(mango) {
           button('entry', [
             h('time', { title: t.time ? timestamps.format(t.time) : say('Time unavailable', 'Zeit unbekannt') }, t.time ? clock(t.time) : '—'),
             box('summary', [
-              box('name', title),
+              box('name', [h('span', title), h('small', promptLabel(t))]),
               box('meta', [
                 h('span', { title: t.projectPath }, [icon('folder'), projectLabel(t.projectPath)]),
                 '·', h('span', agentName(t.agent)),
@@ -534,6 +565,36 @@ export function activate(mango) {
         ], { key: path })
       }
 
+      function envelope(t) {
+        const open = (openId.value ?? current.value.id) === t.id
+        const text = t.request || t.answer || say('No text', 'Kein Text')
+        return box('message', [
+          button('envelope', [
+            icon(open ? 'chevron-down' : 'chevron-right'),
+            h('strong', promptLabel(t)),
+            open ? tag(t) : h('span', { class: 'fr-snippet' }, text.slice(0, 180)),
+            h('time', { title: t.time ? timestamps.format(t.time) : '' }, t.time ? dateTime(t.time) : '—'),
+          ], () => {
+            openId.value = open ? '' : t.id
+            if (!open) revealTurn()
+          }, { 'aria-expanded': open }),
+          open && box('letter', [
+            t.errors.map(error => box('error', error)),
+            t.request && box('request', t.request),
+            box('sender', [icon('bot'), agentName(t.agent)]),
+            box('answer', t.answer || say('No response text recorded.', 'Kein Antworttext gespeichert.')),
+            t.files.length ? h('h3', say('Edited files · ', 'Bearbeitete Dateien · ') + t.files.length) : null,
+            t.files.map(path => fileRow(t, path)),
+            t.tools.length ? h('details', [
+              h('summary', say('Tool calls · ', 'Werkzeugaufrufe · ') + t.tools.length),
+              t.tools.map(tool => box('tool', [
+                h('strong', tool.tool), h('code', tool.target), h('span', tool.status),
+              ], { 'data-status': tool.status })),
+            ]) : null,
+          ]),
+        ], { key: t.id })
+      }
+
       function inspector(t) {
         const back = button('link fr-back', [icon('arrow-left'), say('Timeline', 'Verlauf')], () => {
           expanded.value = false
@@ -553,8 +614,9 @@ export function activate(mango) {
         ])
         return box('inspector', [
           box('head', [
-            back, tag(t),
-            h('span', { class: 'fr-muted' }, [t.time && dateLabel(t.time), t.time && clock(t.time), duration(t.elapsedMs)].filter(Boolean).join(' · ')),
+            back, icon('messages-square'),
+            t.promptCount + (t.promptCount === 1 ? ' Prompt' : ' Prompts'),
+            h('span', { class: 'fr-muted' }, say('Newest first', 'Neueste zuerst')),
             button('btn', [say('Open chat', 'Chat öffnen'), icon('arrow-up-right')], () => mango.chat.show(t.threadId)),
           ]),
           box('detail', [
@@ -567,20 +629,8 @@ export function activate(mango) {
                 icon('network'), say('Parent chat', 'Hauptchat'),
               ], () => mango.chat.show(t.parentId)),
             ]),
-            t.errors.map(error => box('error', error)),
-            t.request && h('h3', say('Request', 'Auftrag')),
-            t.request && box('request', t.request),
-            h('h3', say('Response', 'Antwort')),
-            box('answer', t.answer || say('No response text recorded.', 'Kein Antworttext gespeichert.')),
-            t.files.length ? h('h3', say('Edited files · ', 'Bearbeitete Dateien · ') + t.files.length) : null,
-            t.files.map(path => fileRow(t, path)),
-            t.tools.length ? h('details', [
-              h('summary', say('Tool calls · ', 'Werkzeugaufrufe · ') + t.tools.length),
-              t.tools.map(tool => box('tool', [
-                h('strong', tool.tool), h('code', tool.target), h('span', tool.status),
-              ], { 'data-status': tool.status })),
-            ]) : null,
-          ], { key: t.id }),
+            box('mail', conversation.value.map(envelope)),
+          ], { key: t.threadId, ref: detail }),
         ])
       }
 
@@ -706,7 +756,26 @@ const styles = `
 .fr-status[data-status=running],.fr-status[data-status=waiting] { color:var(--accent-ink); }
 .fr-summary { min-width:0; flex:1; }
 .fr-name,.fr-excerpt,.fr-summary .fr-meta,.fr-meta span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.fr-name { font-weight:580; letter-spacing:-.1px; }
+.fr-name { display:flex; align-items:center; gap:7px; font-weight:580; letter-spacing:-.1px; }
+.fr-name span,.fr-snippet { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fr-name small { flex:none; color:var(--fg-subtle); font:10px var(--font-mono); }
+.fr-entry[aria-current=true] small { color:var(--accent-ink); }
+.fr-mail { margin-top:20px; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.fr-message + .fr-message { border-top:1px solid var(--line); }
+.fr-root .fr-envelope { display:flex; align-items:center; width:100%; gap:9px; background:var(--bg-panel); padding:14px; text-align:left; font-size:12px; }
+.fr-root .fr-envelope:hover { background:var(--bg-hover); }
+.fr-envelope strong { white-space:nowrap; font-weight:600; }
+.fr-envelope[aria-expanded=true] strong,.fr-envelope[aria-expanded=true] > svg { color:var(--accent-ink); }
+.fr-envelope time { margin-left:auto; color:var(--fg-subtle); font-size:11px; white-space:nowrap; }
+.fr-snippet { color:var(--fg-subtle); }
+.fr-letter { padding:14px 16px 18px; }
+.fr-sender { display:flex; align-items:center; gap:6px; margin:16px 0 7px; color:var(--fg-muted); font-weight:600; font-size:12px; }
+.fr-sender svg { color:var(--accent-ink); }
+@container (max-width:480px) {
+  .fr-envelope .fr-status { display:none; }
+  .fr-root .fr-envelope { padding:10px 8px; gap:5px; }
+  .fr-letter { padding:10px; }
+}
 .fr-meta,.fr-excerpt { color:var(--fg-subtle); font-size:12px; margin-top:4px; }
 .fr-meta span { gap:5px!important; }
 .fr-meta svg { height:13px; width:13px; }
@@ -716,7 +785,7 @@ const styles = `
 .fr-detail .fr-meta { margin-top:9px; gap:8px 15px; flex-wrap:wrap; }
 .fr-detail h3,.fr-detail summary { margin:22px 0 8px; font-size:12px; color:var(--fg-muted); font-weight:600; }
 .fr-request,.fr-answer { white-space:pre-wrap; line-height:1.65; }
-.fr-request { border-left:2px solid var(--accent-line); padding:3px 12px; color:var(--fg-muted); }
+.fr-request { background:var(--bg-raised); border-radius:8px; padding:10px 13px; color:var(--fg); }
 .fr-root .fr-file,.fr-tool { width:100%; font:12px/1.5 var(--font-mono); border-bottom:1px solid var(--line-soft); color:var(--fg-muted); text-align:left; padding:9px 5px; }
 .fr-tool code { flex:1; min-width:0; overflow-wrap:anywhere; }
 .fr-root .fr-file { padding:2px 0; gap:0; }
