@@ -108,3 +108,7 @@ The separate new-chat option switches newly created Ask chats to Accept edits wh
 - Click the file count to review reported edits from the last reply. The preview stays fixed while new events arrive. Changes made outside reported edit/write tools may be absent.
 - **Shared file hints** show when active chats report editing the same path. Click the hint for paths and other chat titles. Relative paths use each worktree or project root. This is a path comparison only. Turn hints off in **Display → Cards**.
 - Press **?** or **Ctrl/Cmd+K** while the board has focus. Use arrows to navigate, Enter to open and Escape to return. Space toggles a focused card's selection.
+
+### Mission Control 0.9.1
+
+Active chats in other Mango windows appear in Running, Needs you and Queued. Enable the plugin in both windows. Select a card labeled **Other Mango window** to focus the owning window and open the chat there. Control actions, approvals and usage totals stay local to their window. The windows exchange active card metadata through BroadcastChannel without sending message bodies or approval commands.

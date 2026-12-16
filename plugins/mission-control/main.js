@@ -329,6 +329,7 @@ function byUrgency(a, b) {
 
 // Reconstruct starts for chats already active when the plugin loads.
 function runStart(thread) {
+  if (thread.remoteWindow) return thread.start
   return thread.messages?.findLast(m => m.role === 'agent' && !m.idle)?.createdAt
     ?? thread.messages?.findLast(m => m.role === 'user')?.createdAt ?? thread.createdAt ?? 0
 }
@@ -807,6 +808,77 @@ export function applyEditMode(store, chats, enabled) {
   }
 }
 
+// Mango keeps each chat in one window. Share only active card metadata, never
+// messages, command arguments or approval handles. Actions stay with the owner.
+export function windowActivity(chats, starts) {
+  const rows = []
+  for (const t of chats) {
+    if (t.archived || !['running', 'waiting', 'queued'].includes(t.status)) continue
+    const { id, title, projectPath, agent, model, updatedAt, parentId } = t
+    rows.push({ id, title, projectPath, agent, model, updatedAt,
+      status: boardStatus(t), start: starts.get(id) ?? runStart(t),
+      parentId: hasApproval(t) ? undefined : parentId })
+  }
+  return rows
+}
+
+export function linkWindows(mango, starts) {
+  const windows = mango.stores?.byId?.('windows')
+  const peers = mango.vue.ref(new Map())
+  if (!windows?.self || typeof BroadcastChannel === 'undefined') return { peers }
+  const from = windows.self
+  const channel = new BroadcastChannel('mango.mission-control.activity.v1')
+  const seen = new Map()
+  const local = () => mango.stores.threads?.threads ?? mango.chat.list()
+  const snapshot = () => JSON.stringify(windowActivity(local(), starts))
+  const send = (type, data) => channel.postMessage({ from, type, data })
+  const publish = () => send('activity', snapshot())
+  const forget = owner => {
+    seen.delete(owner)
+    peers.value.delete(owner)
+  }
+  channel.onmessage = ({ data: msg }) => {
+    if (!msg || msg.from === from || typeof msg.from !== 'string') return
+    if (msg.type === 'hello') return publish()
+    if (msg.type === 'bye') return forget(msg.from)
+    if (msg.type === 'show' && msg.data?.owner === from) {
+      const chat = mango.chat.get(msg.data.id)
+      if (chat) mango.chat.show(chat.id)
+      return
+    }
+    if (msg.type !== 'activity' || typeof msg.data !== 'string') return
+    const previous = seen.get(msg.from)
+    seen.set(msg.from, { time: Date.now(), snapshot: msg.data })
+    if (previous?.snapshot === msg.data) return
+    let rows
+    try { rows = JSON.parse(msg.data) } catch { return }
+    if (!Array.isArray(rows)) return
+    peers.value.set(msg.from, rows.map(row => ({ ...row, remoteWindow: msg.from, messages: [] })))
+  }
+  // Request existing runs at startup. Periodic refresh also recovers missed
+  // events after suspension and removes windows that crashed without a goodbye.
+  const unwatch = mango.vue.watch(snapshot, value => send('activity', value), { immediate: true })
+  send('hello')
+  const timer = setInterval(() => {
+    publish()
+    for (const [owner, last] of seen) if (Date.now() - last.time > 30000) forget(owner)
+  }, 5000)
+  const goodbye = () => send('bye')
+  globalThis.addEventListener?.('pagehide', goodbye)
+  mango.onDispose(() => {
+    globalThis.removeEventListener?.('pagehide', goodbye)
+    clearInterval(timer)
+    unwatch()
+    goodbye()
+    channel.close()
+  })
+  const reveal = (owner, id) => {
+    send('show', { owner, id })
+    return windows.focus(owner)
+  }
+  return { peers, reveal }
+}
+
 export function activate(mango) {
   const { defineComponent, h, ref, computed, onMounted, onUnmounted } = mango.vue
   const { Button, IconButton, Icon, ThreadDot, ProjectBadge } = mango.ui.components
@@ -844,16 +916,30 @@ export function activate(mango) {
     if (key === 'groupBy') patch({ groupBy: value })
   })
 
-  const threads = () => mango.chat.list()
+  const localThreads = () => mango.chat.list()
   const modesAvailable = typeof mango.stores?.threads?.setMode === 'function'
   if (modesAvailable) mango.chat.onThreadCreated?.(thread => {
     if (view.value.editsForNew) applyEditMode(mango.stores.threads, [thread], true)
   })
   const starts = new Map()
   let lastStart = 0
-  for (const t of threads()) {
+  for (const t of localThreads()) {
     if (t.status === 'running' || t.status === 'waiting') starts.set(t.id, runStart(t))
   }
+
+  const { peers, reveal } = linkWindows(mango, starts)
+  const merged = computed(() => {
+    const byId = new Map(localThreads().map(t => [t.id, t]))
+    // A project may have closed while its chat is still running in this window.
+    for (const t of mango.stores?.threads?.threads ?? []) {
+      if (!t.archived && ['running', 'waiting', 'queued'].includes(t.status)) byId.set(t.id, t)
+    }
+    for (const rows of peers.value.values()) {
+      for (const row of rows) if (!byId.has(row.id)) byId.set(row.id, row)
+    }
+    return [...byId.values()]
+  })
+  const threads = () => merged.value
 
   /** Pinned chats, by id; kept across restarts. */
   const pinned = ref(mango.storage.get('pinned') ?? [])
@@ -968,7 +1054,7 @@ export function activate(mango) {
       const visible = computed(() => columns.value.filter(c => !c.hidden))
       const dashboard = computed(() => filterCards(visible.value, pinned.value, focus.value))
 
-      const totals = computed(() => usageBreakdown(threads(), view.value.hiddenProjects, currentUsage.value, usageFor))
+      const totals = computed(() => usageBreakdown(localThreads(), view.value.hiddenProjects, currentUsage.value, usageFor))
       const usageOpen = ref(false)
       const breakdown = ref('projects')
       const usagePanel = usage => {
@@ -986,7 +1072,7 @@ export function activate(mango) {
               h('td', {}, formatCost(row.costUsd) || '—'),
             ]))),
           ]) : h('small', {}, 'No usage reported for these projects yet.'),
-          h('small', {}, 'Non-archived chats in selected projects. Tokens without a reported cost are included in totals but never priced.' +
+          h('small', {}, 'Non-archived chats in selected projects in this window. Tokens without a reported cost are included in totals but never priced.' +
             (byProject ? '' : ' All turns are grouped by each chat’s current model.')),
         ])
       }
@@ -1018,6 +1104,8 @@ export function activate(mango) {
         if (opening.has(id)) return
         opening.add(id)
         try {
+          const remote = threads().find(t => t.id === id)?.remoteWindow
+          if (remote) return await reveal(remote, id)
           await openChat(mango, id, view.value.openOnOtherDisplay)
         } finally {
           opening.delete(id)
@@ -1030,7 +1118,7 @@ export function activate(mango) {
         if (title && title.trim()) mango.chat.rename(thread.id, title.trim())
       }
       const newChat = projectPath => {
-        const visiblePaths = projectPaths.value.filter(p => !view.value.hiddenProjects.includes(p))
+        const visiblePaths = mango.workspace.openProjects().filter(p => !view.value.hiddenProjects.includes(p))
         const path = projectPath ?? (visiblePaths.length === 1 ? visiblePaths[0] : mango.workspace.activeProject())
         if (!path) return mango.ui.toast({ title: 'Open a project first', kind: 'warning' })
         mango.chat.create({ projectPath: path })
@@ -1145,7 +1233,7 @@ export function activate(mango) {
       const paletteView = chats => {
         const options = [
           ['New chat', () => newChat()],
-          ['Select visible chats', () => { picked.value = new Set(chats.map(t => t.id)) }],
+          ['Select visible chats', () => { picked.value = new Set(chats.filter(t => !t.remoteWindow).map(t => t.id)) }],
           ['Mark all visible results read', () => chats.forEach(markRead)],
           ['Display settings', () => { patch({ dashboard: false }); displayOpen.value = true }],
           ['Toggle privacy', () => patch({ privacy: !view.value.privacy })],
@@ -1221,7 +1309,7 @@ export function activate(mango) {
         ])
       }
 
-      const overlaps = computed(() => sharedEdits(threads()))
+      const overlaps = computed(() => sharedEdits(localThreads()))
       // Keep a snapshot while reviewing. A new run must not replace the text under the cursor.
       const review = ref(null)
       const inspect = thread => {
@@ -1264,6 +1352,26 @@ export function activate(mango) {
 
       const card = ({ thread, children, status }, col, ids) => {
         const id = thread.id
+        if (thread.remoteWindow) return h('div', {
+          class: 'mc-card', key: id, role: 'button', tabindex: 0, 'data-status': status,
+          title: 'Show chat in its Mango window', onClick: e => {
+            if (!e.ctrlKey && !e.metaKey) open(id)
+          },
+        }, [
+          h('div', { class: 'mc-card-top' }, [
+            h('span', { class: 'mc-pip' }),
+            h('div', { class: 'mc-card-title' }, thread.title || 'Untitled chat'),
+            h(Clock, { start: thread.start, updated: thread.updatedAt, running: status === 'running' }),
+          ]),
+          h('div', { class: 'mc-details' }, [
+            h('span', { class: 'mc-project' }, [
+              h(ProjectBadge, { path: thread.projectPath, size: 'sm' }),
+              h('span', { class: 'mc-heading' }, labels.value.get(thread.projectPath)),
+            ]),
+            h('span', { class: 'mc-meta' }, [agentLabel(thread.agent), thread.model].filter(Boolean).join(' · ')),
+          ]),
+          h('div', { class: 'mc-foot' }, '↗ ' + statusLabel(status) + ' · Other Mango window'),
+        ])
         const drag = view.value.manual && !view.value.privacy
         const progress = view.value.plans && planProgress(thread)
         const live = thread.status === 'running' || thread.status === 'queued'
@@ -1480,7 +1588,7 @@ export function activate(mango) {
             h('span', { class: 'mc-heading', title: col.projectPath || col.title }, labels.value.get(col.projectPath) ?? col.title),
             h('span', { class: 'mc-count' }, String(col.cards.length)),
             finished.length ? action('Mark all read', () => finished.forEach(c => markRead(c.thread))) : null,
-            col.projectPath
+            col.projectPath && mango.workspace.openProjects().includes(col.projectPath)
               ? h(IconButton, { label: 'New chat in this project', size: 'sm', onClick: () => newChat(col.projectPath) }, () => h(Icon, { icon: 'plus' }))
               : null,
             h('span', { class: 'mc-hide' }, h(IconButton, { label: `Hide ${col.title}`, size: 'sm', onClick: () => toggleGroup(col.key) }, () => h(Icon, { icon: 'eye-off' }))),
@@ -1547,7 +1655,7 @@ export function activate(mango) {
 
       const displayOpen = ref(false)
       const displayPanel = () => {
-        const eligible = threads().filter(editableMode)
+        const eligible = localThreads().filter(editableMode)
         const edits = eligible.filter(t => t.mode === 'edits').length
         const muted = !view.value.notifications
         const toggle = (label, key, disabled = false) => {
@@ -1649,7 +1757,7 @@ export function activate(mango) {
           })),
         ])
         const activeCards = shown.flatMap(c => c.cards).map(c => c.thread)
-        const chosen = activeCards.filter(t => picked.value.has(t.id))
+        const chosen = activeCards.filter(t => !t.remoteWindow && picked.value.has(t.id))
         const hiddenPicks = picked.value.size - chosen.length
         const fullScreen = async e => {
           try {
