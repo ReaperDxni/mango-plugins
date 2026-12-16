@@ -30,6 +30,8 @@ The numbers count distinct chats with recorded turns matching your time range, s
 
 Each chat is a folder. Click its name to show all matching turns underneath, newest first. Several folders can stay open together. The number beside a folder counts matching turns.
 
+The timer beside a folder and the total beside the prompt count sum Mango’s recorded prompt durations across the whole chat, including failed and stopped attempts. Filters do not change this total. Gaps between prompts, background updates and separate subagent chats are excluded. An asterisk marks a partial sum. The detail header shows how many prompts have a duration. A dash means none have been recorded yet.
+
 **Show subagents** is off by default. Check it to include child chats as labeled folders. Hidden subagents are excluded from search, totals, shared files and handoffs.
 
 The timeline shows each prompt’s number within its chat. Numbering starts at 1 in the available history and stays the same when you filter. Agent updates without a prompt have their own label.

@@ -1,7 +1,7 @@
 {
   "id": "flight-recorder",
   "name": "Flight Recorder",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Review recent agent turns across open projects, trace edits shared by multiple chats and copy a Markdown handoff.",
   "icon": "history",
   "tags": ["history", "agents", "review", "handoff"],

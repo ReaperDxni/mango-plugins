@@ -101,6 +101,8 @@ function threadTurns(thread, byId) {
   let attachments = []
   let askedAt = null
   let promptCount = 0
+  let timedPrompts = 0
+  let totalMs = 0
   let promptNumber = null
   for (const [index, message] of messages.entries()) {
     const parts = Array.isArray(message?.parts) ? message.parts : []
@@ -135,6 +137,10 @@ function threadTurns(thread, byId) {
     ids.add(key)
     const time = Number.isFinite(message.createdAt) && Math.abs(message.createdAt) <= 8.64e15 ? message.createdAt : 0
     const elapsedMs = Number.isFinite(message.elapsedMs) && message.elapsedMs >= 0 ? message.elapsedMs : null
+    if (!message.idle && promptNumber != null && elapsedMs != null) {
+      totalMs += elapsedMs
+      timedPrompts++
+    }
     // Mango measures elapsedMs from the request, even if the answer starts later.
     const started = !message.idle && Number.isFinite(askedAt) ? askedAt : time
     const errors = parts.filter(p => p?.type === 'notice' && p.level === 'error').map(p => turnString(p.text))
@@ -163,7 +169,12 @@ function threadTurns(thread, byId) {
     askedAt = null
     promptNumber = null
   }
-  for (const turn of result) turn.promptCount = promptCount
+  // Compute once per chat, before search, time and status filters hide individual turns.
+  const timing = { totalMs: timedPrompts ? totalMs : null, timedPrompts }
+  for (const turn of result) {
+    turn.promptCount = promptCount
+    turn.timing = timing
+  }
   return result
 }
 
@@ -285,10 +296,13 @@ const statuses = {
 const agentName = id => ({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', deepseek: 'DeepSeek',
   kimi: 'Kimi', zai: 'GLM', minimax: 'MiniMax', custom: 'Custom' })[id] || id
 const basename = path => path.split(/[\\/]/).filter(Boolean).pop() || path || 'No project'
-const duration = ms => {
+export function duration(ms) {
   if (ms == null) return ''
+  if (ms === 0) return '0s'
+  if (ms < 1000) return '<1s'
   const s = Math.round(ms / 1000)
-  return s < 60 ? (s ? s + 's' : '<1s') : Math.floor(s / 60) + 'm ' + s % 60 + 's'
+  if (s >= 3600) return Math.floor(s / 3600) + 'h ' + Math.floor(s / 60) % 60 + 'm ' + s % 60 + 's'
+  return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + s % 60 + 's'
 }
 
 export function activityBins(turns, start, end, size = 48) {
@@ -727,6 +741,22 @@ export function activate(mango) {
         ], { key: t.id })
       }
 
+      function chatTime(turn, compact = false) {
+        const { totalMs, timedPrompts } = turn.timing
+        if (!turn.promptCount) return null
+        const complete = timedPrompts === turn.promptCount
+        const label = complete ? say('Total', 'Gesamt') : say('Recorded', 'Erfasst')
+        const value = totalMs == null ? '—' : duration(totalMs)
+        const title = say(
+          'Recorded time for ' + timedPrompts + ' of ' + turn.promptCount + ' prompts, excluding gaps between prompts',
+          'Gemessene Laufzeit für ' + timedPrompts + ' von ' + turn.promptCount + ' Prompts, ohne Pausen zwischen den Prompts',
+        )
+        return h('span', { class: 'fr-total', title, 'aria-label': title + ' · ' + value }, [
+          icon('timer'), compact ? value + (complete || totalMs == null ? '' : '*') : label + ' ' + value,
+          !compact && !complete ? ' (' + timedPrompts + '/' + turn.promptCount + ')' : null,
+        ])
+      }
+
       function folder(group) {
         const latest = group[0]
         const id = latest.threadId
@@ -750,7 +780,7 @@ export function activate(mango) {
               box('meta', [
                 latest.parentId && h('span', { class: 'fr-files' }, [icon('network'), 'Subagent']),
                 h('span', { title: latest.projectPath }, projectLabel(latest.projectPath)),
-                '·', h('span', agentName(latest.agent)),
+                '·', h('span', agentName(latest.agent)), chatTime(latest, true),
               ]),
             ]),
             h('span', { class: 'fr-badge', 'data-chat': state, title: chatStates[state][german ? 2 : 1] },
@@ -901,7 +931,7 @@ export function activate(mango) {
           box('head', [
             back, icon('messages-square'),
             t.promptCount + (t.promptCount === 1 ? ' Prompt' : ' Prompts'),
-            h('span', { class: 'fr-muted' }, say('Newest first', 'Neueste zuerst')),
+            chatTime(t),
             button('btn', [say('Open chat', 'Chat öffnen'), icon('arrow-up-right')], () => mango.chat.show(t.threadId)),
           ]),
           box('detail', [
@@ -1052,6 +1082,8 @@ const styles = `
 .fr-root .fr-folder-head:hover { background:var(--bg-hover); }
 .fr-folder-head > svg:first-child { color:var(--fg-subtle); }
 .fr-folder-head > svg:nth-child(2) { width:18px; height:18px; color:var(--accent-ink); }
+.fr-total { display:inline-flex; align-items:center; gap:5px; flex:none; white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--fg-muted); }
+.fr-folder-head .fr-meta { flex-wrap:wrap; row-gap:3px; }
 .fr-count { padding:2px 8px; border-radius:6px; background:var(--bg-raised); color:var(--fg-muted); font:11px var(--font-mono); }
 .fr-children-list { border-left:1px solid var(--line-strong); margin-left:24px; background:var(--bg-canvas); }
 .fr-children-list .fr-row:last-child { border-bottom:none; }

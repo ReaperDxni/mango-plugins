@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chatFolders, chatState, countChats, collectTurns, filterTurns } from './main.js'
+import { chatFolders, chatState, countChats, duration, collectTurns, filterTurns } from './main.js'
 
 const text = text => ({ type: 'text', text })
 const user = prompt => ({ role: 'user', parts: [text(prompt)] })
@@ -123,4 +123,27 @@ test('chat counters count folders once and ignore unrelated chats', () => {
   const states = new Map([['a', 'finished'], ['b', 'done'], ['c', 'running']])
   const turns = ['a', 'b', 'a'].map(threadId => ({ threadId }))
   assert.deepEqual(countChats(turns, states), { all: 2, finished: 1, done: 1 })
+})
+
+test('chat time sums six prompts before filtering, excluding pauses, idle work and other chats', () => {
+  const messages = Array.from({ length: 6 }, (_, i) => [
+    user('Task ' + i), reply(10000000 * (i + 1), [], { elapsedMs: 610500, outcome: i === 1 ? 'error' : 'done' }),
+  ]).flat()
+  messages.push(reply(61000000, [], { idle: true, elapsedMs: 50000 }))
+  const turns = collectTurns([chat('a', messages), chat('b', [user('Child'), reply(2, [], { elapsedMs: 900 })], { parentId: 'a' })])
+  const [last] = filterTurns(turns, { query: 'Task 5', after: 59999999 })
+  assert.equal(last.promptCount, 6)
+  assert.deepEqual(last.timing, { timedPrompts: 6, totalMs: 3663000 })
+  assert.equal(duration(last.timing.totalMs), '1h 1m 3s')
+  assert.equal(duration(turns.at(-1).timing.totalMs), '<1s')
+})
+
+test('incomplete timing distinguishes zero from unavailable and updates after completion', () => {
+  const pending = reply(2, [])
+  const thread = chat('a', [user('First'), reply(1, [], { elapsedMs: 0 }), user('Next'), pending])
+  assert.deepEqual(collectTurns([thread])[0].timing, { timedPrompts: 1, totalMs: 0 })
+  assert.equal(duration(0), '0s')
+  assert.equal(collectTurns([chat('b', [user('New'), pending])])[0].timing.totalMs, null)
+  pending.elapsedMs = 90000
+  assert.deepEqual(collectTurns([thread])[0].timing, { timedPrompts: 2, totalMs: 90000 })
 })
