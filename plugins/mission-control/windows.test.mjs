@@ -8,32 +8,35 @@ const running = id => ({
   messages: [{ role: 'agent', createdAt: 10, parts: [{ type: 'text', text: 'private' }] }],
 })
 
-test('only active card metadata crosses windows, including approval state without commands', () => {
+test('only non-archived card metadata crosses windows, including approval state without commands', () => {
   const request = running('approval')
   request.messages[0].parts.push({ type: 'approval', state: 'pending', command: 'private' })
   const snapshot = windowActivity([request, running('live'), { ...running('old'), status: 'working' },
     { ...running('hidden'), archived: true }], new Map([['live', 5]]))
-  assert.deepEqual(snapshot.map(t => [t.status, t.start]), [['waiting', 10], ['running', 5]])
+  assert.deepEqual(snapshot.map(t => [t.status, t.start]), [['waiting', undefined], ['running', 5], ['working', undefined]])
   assert.ok(!JSON.stringify(snapshot).includes('private'))
 })
 
-test('two windows discover existing runs, route clicks, clear ended runs and remove closed peers', async t => {
+test('two windows discover existing runs, route clicks, retain completed chats and remove closed peers', async t => {
   const makeWindow = self => {
     const thread = running(self)
     const calls = []
+    const tabs = [self]
+    const claimed = []
     let notify, dispose
     const link = linkWindows({
-      stores: { byId: () => ({ self, focus: owner => calls.push(['focus', owner]) }) },
+      stores: { threads: { tabs, threads: [thread] }, byId: () => ({ self, chats: claimed, focus: owner => calls.push(['focus', owner]) }) },
       vue: {
+        computed: get => ({ get value() { return get() } }),
         ref: value => ({ value }),
         watch: (get, fn) => { notify = () => fn(get()); notify(); return () => {} },
       },
-      chat: { list: () => [thread], get: id => id === self && thread, show: id => calls.push(['show', id]) },
+      chat: { list: () => self === 'main' ? [thread] : [], get: id => id === self && thread, show: id => calls.push(['show', id]) },
       onDispose: fn => { dispose = fn },
     }, new Map())
     const close = () => { dispose?.(); dispose = null }
     t.after(close)
-    return { ...link, calls, close, thread, notify }
+    return { ...link, calls, close, thread, notify, tabs, claimed }
   }
   async function until(fn) {
     for (let i = 0; i < 100 && !fn(); i++) await sleep(10)
@@ -49,7 +52,28 @@ test('two windows discover existing runs, route clicks, clear ended runs and rem
   await until(() => b.calls.length)
   assert.deepEqual(a.calls, [['focus', 'other']])
   assert.deepEqual(b.calls, [['show', 'other']])
+  const expectGroup = async group => {
+    b.notify()
+    await until(() => {
+      const columns = buildBoard({ threads: a.peers.value.get('other') ?? [] })
+      return columns.length === 1 && columns[0].status === group && columns[0].cards[0].thread.id === 'other'
+    })
+  }
   b.thread.status = 'working'
+  b.thread.messages[0].outcome = 'done'
+  b.thread.seen = false
+  await expectGroup('finished')
+  b.thread.seen = true
+  await expectGroup('recent')
+  b.tabs.pop()
+  b.claimed.push('other')
+  b.thread.status = 'done'
+  await expectGroup('done')
+  b.thread.status = 'error'
+  await expectGroup('error')
+  b.thread.status = 'running'
+  await expectGroup('running')
+  b.thread.archived = true
   b.notify()
   await until(() => a.peers.value.get('other')?.length === 0)
   b.close()

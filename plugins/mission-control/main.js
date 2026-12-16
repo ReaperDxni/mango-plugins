@@ -808,15 +808,29 @@ export function applyEditMode(store, chats, enabled) {
   }
 }
 
-// Mango keeps each chat in one window. Share only active card metadata, never
+// Include open tabs and still-running chats even when their project has closed.
+// The underlying store may also contain unrelated history from closed projects.
+function localBoardChats(mango) {
+  const local = new Map(mango.chat.list().map(t => [t.id, t]))
+  const store = mango.stores?.threads
+  const tabs = new Set([...(store?.tabs ?? []), ...(mango.stores?.byId?.('windows')?.chats ?? [])])
+  for (const t of store?.threads ?? []) {
+    if (tabs.has(t.id) || ['running', 'waiting', 'queued'].includes(t.status)) local.set(t.id, t)
+  }
+  return [...local.values()]
+}
+
+// Mango keeps each chat in one window. Share only card metadata, never
 // messages, command arguments or approval handles. Actions stay with the owner.
 export function windowActivity(chats, starts) {
   const rows = []
   for (const t of chats) {
-    if (t.archived || !['running', 'waiting', 'queued'].includes(t.status)) continue
+    if (t.archived) continue
     const { id, title, projectPath, agent, model, updatedAt, parentId } = t
-    rows.push({ id, title, projectPath, agent, model, updatedAt,
-      status: boardStatus(t), start: starts.get(id) ?? runStart(t),
+    // Derive Finished in the owner, where the outcome and read state are available.
+    const status = boardStatus(t)
+    rows.push({ id, title, projectPath, agent, model, updatedAt, status,
+      start: status === 'running' ? starts.get(id) ?? runStart(t) : undefined,
       parentId: hasApproval(t) ? undefined : parentId })
   }
   return rows
@@ -829,10 +843,10 @@ export function linkWindows(mango, starts) {
   const from = windows.self
   const channel = new BroadcastChannel('mango.mission-control.activity.v1')
   const seen = new Map()
-  const local = () => mango.stores.threads?.threads ?? mango.chat.list()
-  const snapshot = () => JSON.stringify(windowActivity(local(), starts))
+  const local = mango.vue.computed(() => localBoardChats(mango))
+  const snapshot = mango.vue.computed(() => JSON.stringify(windowActivity(local.value, starts)))
   const send = (type, data) => channel.postMessage({ from, type, data })
-  const publish = () => send('activity', snapshot())
+  const publish = () => send('activity', snapshot.value)
   const forget = owner => {
     seen.delete(owner)
     peers.value.delete(owner)
@@ -857,7 +871,7 @@ export function linkWindows(mango, starts) {
   }
   // Request existing runs at startup. Periodic refresh also recovers missed
   // events after suspension and removes windows that crashed without a goodbye.
-  const unwatch = mango.vue.watch(snapshot, value => send('activity', value), { immediate: true })
+  const unwatch = mango.vue.watch(() => snapshot.value, value => send('activity', value), { immediate: true })
   send('hello')
   const timer = setInterval(() => {
     publish()
@@ -929,11 +943,7 @@ export function activate(mango) {
 
   const { peers, reveal } = linkWindows(mango, starts)
   const merged = computed(() => {
-    const byId = new Map(localThreads().map(t => [t.id, t]))
-    // A project may have closed while its chat is still running in this window.
-    for (const t of mango.stores?.threads?.threads ?? []) {
-      if (!t.archived && ['running', 'waiting', 'queued'].includes(t.status)) byId.set(t.id, t)
-    }
+    const byId = new Map(localBoardChats(mango).map(t => [t.id, t]))
     for (const rows of peers.value.values()) {
       for (const row of rows) if (!byId.has(row.id)) byId.set(row.id, row)
     }
@@ -1092,7 +1102,7 @@ export function activate(mango) {
       }
       const markRead = thread => {
         const store = mango.stores?.threads
-        if (boardStatus(thread) !== 'finished' || !store?.persist) return
+        if (thread.remoteWindow || boardStatus(thread) !== 'finished' || !store?.persist) return
         thread.seen = true
         store.persist(thread.id)
       }
@@ -1234,7 +1244,7 @@ export function activate(mango) {
         const options = [
           ['New chat', () => newChat()],
           ['Select visible chats', () => { picked.value = new Set(chats.filter(t => !t.remoteWindow).map(t => t.id)) }],
-          ['Mark all visible results read', () => chats.forEach(markRead)],
+          ['Mark visible local results read', () => chats.forEach(markRead)],
           ['Display settings', () => { patch({ dashboard: false }); displayOpen.value = true }],
           ['Toggle privacy', () => patch({ privacy: !view.value.privacy })],
           ['Toggle dashboard', () => patch({ dashboard: !view.value.dashboard })],
@@ -1359,7 +1369,7 @@ export function activate(mango) {
           },
         }, [
           h('div', { class: 'mc-card-top' }, [
-            h('span', { class: 'mc-pip' }),
+            status === 'finished' ? h('span', { class: 'mc-finished' }, '✓') : h('span', { class: 'mc-pip' }),
             h('div', { class: 'mc-card-title' }, thread.title || 'Untitled chat'),
             h(Clock, { start: thread.start, updated: thread.updatedAt, running: status === 'running' }),
           ]),
@@ -1573,7 +1583,7 @@ export function activate(mango) {
         const order = new Map((view.value.manual && view.value.order[col.key] || []).map((id, i) => [id, i]))
         const cards = order.size ? [...col.cards].sort((a,b) => (order.get(a.thread.id) ?? Infinity) - (order.get(b.thread.id) ?? Infinity)) : col.cards
         const ids = cards.map(c => c.thread.id)
-        const finished = cards.filter(c => c.status === 'finished')
+        const finished = cards.filter(c => !c.thread.remoteWindow && c.status === 'finished')
         return h('section', { class: ['mc-group', collapsed && 'mc-folded'], 'data-status': col.status ?? '', key: col.key }, [
           h('header', { class: 'mc-group-head' }, [
             h('button', {
@@ -1587,7 +1597,7 @@ export function activate(mango) {
             col.projectPath ? h(ProjectBadge, { path: col.projectPath, size: 'sm' }) : h('span', { class: 'mc-pip' }),
             h('span', { class: 'mc-heading', title: col.projectPath || col.title }, labels.value.get(col.projectPath) ?? col.title),
             h('span', { class: 'mc-count' }, String(col.cards.length)),
-            finished.length ? action('Mark all read', () => finished.forEach(c => markRead(c.thread))) : null,
+            finished.length ? action(cards.some(c => c.thread.remoteWindow && c.status === 'finished') ? 'Mark local read' : 'Mark all read', () => finished.forEach(c => markRead(c.thread))) : null,
             col.projectPath && mango.workspace.openProjects().includes(col.projectPath)
               ? h(IconButton, { label: 'New chat in this project', size: 'sm', onClick: () => newChat(col.projectPath) }, () => h(Icon, { icon: 'plus' }))
               : null,
