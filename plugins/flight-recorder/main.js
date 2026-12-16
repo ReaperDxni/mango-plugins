@@ -259,6 +259,42 @@ export function chatFolders(turns) {
   return [...groups.values()]
 }
 
+// Match Mission Control's boardStatus. A chat's state is independent of each turn's outcome.
+const chatStates = {
+  finished: ['Finished', 'Unread result', 'Ungelesenes Ergebnis'],
+  running: ['Running', 'Agent is working', 'Agent arbeitet'],
+  waiting: ['Needs you', 'Waiting for approval or an answer', 'Wartet auf Freigabe oder Antwort'],
+  queued: ['Queued', 'Waiting to start', 'In der Warteschlange'],
+  working: ['Idle', 'Ready for another prompt', 'Bereit für den nächsten Prompt'],
+  error: ['Failed', 'Last run failed', 'Letzter Lauf fehlgeschlagen'],
+  done: ['Done', 'Marked done', 'Als erledigt markiert'],
+}
+
+export function chatState(thread) {
+  const { status, seen, archived } = thread
+  const messages = Array.isArray(thread.messages) ? thread.messages : []
+  if (status === 'running' && messages.some(m => Array.isArray(m?.parts) &&
+    m.parts.some(p => p?.type === 'approval' && p.state === 'pending'))) return 'waiting'
+  if (!archived && !seen && (status === 'working' || status === 'done')) {
+    const last = messages.findLast(m => m && !m.idle)
+    if (last?.role === 'agent' && (last.outcome === 'done' || (!last.outcome && seen === false))) return 'finished'
+  }
+  return Object.hasOwn(chatStates, status) ? status : 'working'
+}
+
+export function countChats(turns, states) {
+  const counts = { all: 0 }
+  const seen = new Set()
+  for (const { threadId } of turns) {
+    if (seen.has(threadId)) continue
+    seen.add(threadId)
+    const key = states.get(threadId)
+    counts[key] = (counts[key] || 0) + 1
+    counts.all++
+  }
+  return counts
+}
+
 export function activate(mango) {
   const german = /^de(?:-|$)/i.test(globalThis.document?.documentElement?.lang || '')
   const say = (en, de) => german ? de : en
@@ -285,6 +321,13 @@ export function activate(mango) {
     icon(statuses[turn.status][1]), statusName(turn.status),
   ])
   mango.theme.addStyles(styles)
+  const savedStates = mango.storage.get('chatStates')
+  const included = ref(Array.isArray(savedStates) ? savedStates.filter(key => Object.hasOwn(chatStates, key)) : [])
+  const setStates = keys => {
+    included.value = keys.length === Object.keys(chatStates).length ? [] : keys
+    try { mango.storage.set('chatStates', included.value) }
+    catch { mango.ui.toast({ title: say('Could not save chat filters', 'Chatfilter konnten nicht gespeichert werden'), kind: 'warning' }) }
+  }
   const saved = mango.storage.get('mark')
   const mark = ref(Number.isFinite(saved) && saved > 0 && saved <= Date.now() ? saved : 0)
   const setMark = time => {
@@ -354,11 +397,22 @@ export function activate(mango) {
       watch(mark, value => {
         if (!value && period.value === 'Since mark') period.value = '24h'
       })
-      const matches = computed(() => filterTurns(turns.value, {
+      const states = computed(() => {
+        const result = new Map()
+        for (const thread of threads.value.values()) {
+          if (!thread.archived && (!thread.parentId || showChildren.value)) result.set(thread.id, chatState(thread))
+        }
+        return result
+      })
+      const candidates = computed(() => filterTurns(turns.value, {
         sinceMark: period.value === 'Since mark' ? mark.value : 0, file: file.value,
         after: slice.value?.start ?? start.value, query: query.value, projectPath: project.value,
         agent: agent.value, status: status.value, editsOnly: edits.value,
       }))
+      const counts = computed(() => countChats(candidates.value, states.value))
+      const matches = computed(() => included.value.length
+        ? candidates.value.filter(t => included.value.includes(states.value.get(t.threadId)))
+        : candidates.value)
       const shared = computed(() => sharedFiles(matches.value))
       const sharedIndex = computed(() => new Map(shared.value.map(f => [JSON.stringify([f.projectPath, f.path]), f.threadIds.length])))
       const chatCount = (turn, file) => sharedIndex.value.get(JSON.stringify([turn.projectPath, file]))
@@ -389,7 +443,7 @@ export function activate(mango) {
       })
       watch(() => activeTurn.value?.id, () => { diffPath.value = '' })
       const picked = computed(() => shown.value.filter(t => selected.value.has(t.id)))
-      const filtered = computed(() => file.value || query.value || project.value || agent.value || status.value || edits.value || overlap.value || slice.value)
+      const filtered = computed(() => included.value.length || file.value || query.value || project.value || agent.value || status.value || edits.value || overlap.value || slice.value)
       watch(showChildren, visible => {
         preview.value = null
         selected.value.clear()
@@ -402,9 +456,9 @@ export function activate(mango) {
           if (!projects.value.includes(project.value)) project.value = ''
         }
       })
-      watch([period, file, query, project, agent, status, edits], () => { overlap.value = false })
-      watch([period, file, query, project, agent, status, edits, overlap], () => { slice.value = null })
-      watch([period, file, query, project, agent, status, edits, overlap, slice], () => {
+      watch([included, period, file, query, project, agent, status, edits], () => { overlap.value = false })
+      watch([included, period, file, query, project, agent, status, edits, overlap], () => { slice.value = null })
+      watch([included, period, file, query, project, agent, status, edits, overlap, slice], () => {
         selected.value.clear()
         focus.value = ''
         expanded.value = false
@@ -418,6 +472,7 @@ export function activate(mango) {
         if (first && !previous) openFolders.value.add(first)
       }, { immediate: true })
       const reset = () => {
+        if (included.value.length) setStates([])
         file.value = query.value = project.value = agent.value = status.value = ''
         edits.value = overlap.value = false
         slice.value = null
@@ -481,6 +536,21 @@ export function activate(mango) {
         }, [h('option', { value: '' }, label), ...options.map(v => h('option', { value: v }, name(v)))])
       }
 
+      function stateBar() {
+        const selected = included.value
+        const all = say('All chats', 'Alle Chats')
+        return box('states', [
+          button('meter', [all, h('b', counts.value.all)], () => setStates([]),
+            { 'aria-pressed': !selected.length }),
+          ...Object.entries(chatStates).map(([key, [label, en, de]]) => {
+            const active = selected.includes(key)
+            return button('meter', [h('i'), label, h('b', counts.value[key] || 0)],
+              () => setStates(active ? selected.filter(value => value !== key) : [...selected, key]),
+              { 'aria-pressed': active, 'data-chat': key, title: say(en, de) })
+          }),
+        ], { role: 'group', 'aria-label': say('Chat status · select one or more', 'Chatstatus · Mehrfachauswahl möglich') })
+      }
+
       function toolbar() {
         return box('toolbar', [
           box('search', [icon('search'), h('input', {
@@ -489,7 +559,7 @@ export function activate(mango) {
           })]),
           dropdown(say('All projects', 'Alle Projekte'), project, projects.value, projectLabel),
           dropdown(say('All agents', 'Alle Agenten'), agent, agents.value, agentName),
-          dropdown(say('All statuses', 'Jeder Status'), status, Object.keys(statuses), statusName),
+          dropdown(say('All turn outcomes', 'Alle Rundenergebnisse'), status, Object.keys(statuses), statusName),
           button('btn', [icon('file-pen'), say('Edits', 'Änderungen')], () => { edits.value = !edits.value }, { 'aria-pressed': edits.value }),
           button('btn', [icon('files'), say('Shared files', 'Gemeinsame Dateien'), h('span', String(shared.value.length))],
             () => { overlap.value = !overlap.value }, {
@@ -553,6 +623,7 @@ export function activate(mango) {
       function folder(group) {
         const latest = group[0]
         const id = latest.threadId
+        const state = states.value.get(id)
         const open = openFolders.value.has(id)
         const toggleFolder = () => {
           if (open) openFolders.value.delete(id)
@@ -575,6 +646,8 @@ export function activate(mango) {
                 '·', h('span', agentName(latest.agent)),
               ]),
             ]),
+            h('span', { class: 'fr-badge', 'data-chat': state, title: chatStates[state][german ? 2 : 1] },
+              [h('i'), chatStates[state][0]]),
             h('span', { class: 'fr-count' }, String(group.length)),
           ], toggleFolder, { 'aria-expanded': open, title: latest.title }),
           open && box('children-list', group.map(row)),
@@ -720,6 +793,7 @@ export function activate(mango) {
               ]),
               chart(),
             ]),
+            stateBar(),
             toolbar(),
             current.value ? box('split', [timeline(), inspector(current.value)]) : box('empty', [
               icon('history'),
@@ -802,6 +876,22 @@ const styles = `
 .fr-head :is(.fr-btn,.fr-primary) { margin-left:auto; }
 .fr-root .fr-head .fr-back { display:none; }
 .fr-scroll,.fr-detail { overflow:auto; min-height:0; scrollbar-width:thin; }
+.fr-states { display:flex; flex-wrap:wrap; gap:5px; padding:0 20px 12px; }
+.fr-root .fr-meter,.fr-badge { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; font-size:12px; color:var(--fg-muted); }
+.fr-root .fr-meter { border-radius:6px; background:var(--bg-panel); padding:6px 10px; }
+.fr-root .fr-meter:hover { background:var(--bg-hover); }
+.fr-root .fr-meter[aria-pressed=true] { background:var(--bg-active); color:var(--fg); box-shadow:inset 0 -2px var(--fr-tone,var(--accent)); }
+.fr-root [data-chat=finished] { --fr-tone:var(--ripe-done-fg); }
+.fr-root [data-chat=running] { --fr-tone:var(--ripe-running-fg); }
+.fr-root [data-chat=waiting] { --fr-tone:var(--ripe-waiting-fg); }
+.fr-root [data-chat=queued] { --fr-tone:var(--ripe-queued-fg); }
+.fr-root [data-chat=error] { --fr-tone:var(--ripe-error-fg); }
+.fr-root [data-chat=working] { --fr-tone:var(--fg-subtle); }
+.fr-root [data-chat=done] { --fr-tone:var(--fg-muted); }
+.fr-meter b { font-weight:650; font-variant-numeric:tabular-nums; color:var(--fr-tone,var(--fg)); }
+.fr-root [data-chat] i { width:7px; height:7px; border-radius:50%; background:var(--fr-tone); }
+.fr-root [data-chat=done] i { background:transparent; border:1px solid currentColor; }
+.fr-badge { color:var(--fr-tone); font-size:11px; }
 .fr-children { display:flex; align-items:center; gap:7px; cursor:pointer; font-size:12px; color:var(--fg-muted); white-space:nowrap; }
 .fr-folder { border-bottom:1px solid var(--line); }
 .fr-root .fr-folder-head { display:flex; align-items:center; gap:9px; padding:13px 17px; width:100%; text-align:left; }
@@ -878,6 +968,8 @@ const styles = `
 .fr-target span { overflow:hidden; text-overflow:ellipsis; }
 .fr-summary .fr-meta { gap:7px; }
 @container (max-width:760px) {
+  .fr-states { padding:4px 12px 9px; gap:4px; }
+  .fr-root .fr-meter { font-size:11px; padding:5px 7px; }
   .fr-split { display:flex; }
   .fr-timeline,.fr-inspector { width:100%; }
   .fr-expanded .fr-timeline,.fr-frame:not(.fr-expanded) .fr-inspector { display:none; }

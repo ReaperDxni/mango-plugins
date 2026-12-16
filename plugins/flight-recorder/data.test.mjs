@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chatFolders, collectTurns, filterTurns } from './main.js'
+import { chatFolders, chatState, countChats, collectTurns, filterTurns } from './main.js'
 
 const text = text => ({ type: 'text', text })
 const user = prompt => ({ role: 'user', parts: [text(prompt)] })
@@ -99,4 +99,28 @@ test('folders separate same-titled chats and retain prompt order and numbering a
   assert.deepEqual(folders.map(group => group.map(t => t.time)), [[4, 1], [3]])
   assert.equal(chatFolders(filterTurns(turns, { after: 2 }))[0][0].promptNumber, 2)
   assert.deepEqual(chatFolders([]), [])
+})
+
+test('chat states distinguish unread results, idle chats and manual completion', () => {
+  const messages = [reply(1, [], { outcome: 'done' }), reply(2, [], { idle: true })]
+  for (const status of ['working', 'done']) {
+    assert.equal(chatState({ messages, status, seen: false }), 'finished')
+    assert.equal(chatState({ messages, status, seen: true }), status)
+    assert.equal(chatState({ status, messages: [reply(1, [])], seen: false }), 'finished')
+    assert.equal(chatState({ status, messages: [user('follow up')] }), status)
+  }
+  for (const status of ['waiting', 'queued', 'running', 'error']) {
+    assert.equal(chatState({ messages, status }), status)
+  }
+  const approval = { type: 'approval', state: 'pending' }
+  const running = { status: 'running', messages: [reply(3, [approval])] }
+  assert.equal(chatState(running), 'waiting')
+  approval.state = 'allowed'
+  assert.equal(chatState(running), 'running')
+})
+
+test('chat counters count folders once and ignore unrelated chats', () => {
+  const states = new Map([['a', 'finished'], ['b', 'done'], ['c', 'running']])
+  const turns = ['a', 'b', 'a'].map(threadId => ({ threadId }))
+  assert.deepEqual(countChats(turns, states), { all: 2, finished: 1, done: 1 })
 })

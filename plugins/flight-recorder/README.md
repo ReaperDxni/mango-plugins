@@ -14,9 +14,17 @@ The plugin reads Mango's interface language at activation. German uses **Flight 
 
 1. Before leaving, click **Mark now** or run **Flight Recorder: Mark now** from the command palette. The command replaces any previous mark.
 2. On return, open Flight Recorder. A new tab starts at your saved mark. If the tab is already open, click **Since** beside the flag. This includes work started since the mark, work still running or waiting, and older turns whose recorded duration puts their finish after the mark.
-3. Pick **Failed** in the status filter to find problems, or **Shared files** to see edits to paths touched by several chats. Choose a row to read it. **Open chat** takes you to the original conversation.
+3. Pick **Failed** in the chat status bar to find chats whose last run failed, or **Shared files** to see edits to paths touched by several chats. Choose a row to read it. **Open chat** takes you to the original conversation.
 
 Without a mark, Flight Recorder starts with the last 24 hours. **15m**, **1h**, **24h**, **7d** and **All** use the agent message's start time. The chart counts starts, with failures in red. Click a bar to narrow the timeline. Click the selected interval to clear it. Totals above the list describe the full chart.
+
+## Filter by chat status
+
+Click one or more status buttons to show matching chat folders. Click a selected button again to remove it, or use **All chats** to clear the selection. Flight Recorder remembers your selection across restarts.
+
+The labels follow Mission Control. **Finished** means an unread result, **Done** means marked done and **Idle** means ready for a new prompt. **Running**, **Needs you**, **Queued** and **Failed** reflect the current state of the chat. Each folder shows its current status, even when you inspect an older turn.
+
+The numbers count distinct chats with recorded turns matching your time range, search, project, agent, turn outcome and edits filter. A queued chat without any recorded agent turns has no folder yet. Use **All turn outcomes** to filter individual turns independently. For example, combine **Done** with the **Failed** turn outcome to find earlier failures in completed chats.
 
 ## Read a conversation
 
@@ -45,7 +53,7 @@ The preview uses UTC timestamps and chronological order. Each entry includes up 
 
 Flight Recorder uses the existing chat history of open projects in this window. Archived chats are excluded. Closing a project removes its chats from the view. A chat's branch, model and agent reflect its current settings. Missing outcomes appear as unknown. Agents can change files through shell commands or omit diffs, so use Git for a complete working tree review.
 
-Only the optional time mark is stored by the plugin. It sends no messages, makes no network requests and reads no files. The handoff excludes tool logs, diffs, thinking and attachments. Requests and answers themselves can contain private information.
+The plugin stores only your chat status selection and optional time mark. It sends no messages, makes no network requests and reads no files. The handoff excludes tool logs, diffs, thinking and attachments. Requests and answers themselves can contain private information.
 
 ## Test
 
