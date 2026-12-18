@@ -1,3 +1,4 @@
+import type { Link } from './workspace'
 import { computed, onMounted, ref, shallowRef, triggerRef } from 'vue'
 import { create, session, starter, type Project, type Storage } from './projects'
 import { InputError, validate, type Config } from './model.ts'
@@ -54,6 +55,10 @@ export function useEditor(store: Storage) {
       return false
     }
   }
+  function bind(link?: Link, incoming?: Config) {
+    active.value!.bind(link, incoming)
+    persist()
+  }
   function history(method: 'undo' | 'redo') {
     error.value = ''
     active.value![method]()
@@ -73,5 +78,5 @@ export function useEditor(store: Storage) {
       error.value = 'Cannot open local project storage. Check access and reopen the designer.'
     }
   })
-  return { active, current, projects, config, error, invalid, saving, persist, select, add, update, history }
+  return { active, current, projects, config, error, invalid, saving, persist, select, add, update, history, bind }
 }

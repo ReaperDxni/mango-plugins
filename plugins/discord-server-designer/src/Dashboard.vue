@@ -35,7 +35,9 @@ import {
   PanelLeft,
   FileJson,
 } from '@lucide/vue'
-import { create, starter, type Storage, type Workspace } from './projects'
+import WorkspacePanel from './WorkspacePanel.vue'
+import type { Workspace } from './workspace'
+import { create, starter, type Storage } from './projects'
 import {
   audio,
   format,
@@ -56,7 +58,7 @@ import Banner from './Banner.vue'
 import './design.css'
 
 const props = defineProps<{ store: Storage; workspace?: Workspace }>()
-const { active, current, config, projects, saving, error, invalid, persist, select, add, update, history } = useEditor(
+const { active, current, config, projects, saving, error, invalid, persist, select, add, update, history, bind } = useEditor(
   props.store,
 )
 const id = ref('')
@@ -371,6 +373,9 @@ watch(root, (el, _, onCleanup) => {
         <button title="Undo (Ctrl/⌘ Z)" :disabled="!active?.canUndo" @click="history('undo')"><Undo2 /></button>
         <button title="Redo (Ctrl/⌘ Shift Z)" :disabled="!active?.canRedo" @click="history('redo')"><Redo2 /></button>
         <span class="vline" />
+        <WorkspacePanel v-if="workspace" :key="current.id" :workspace="workspace" :current="current"
+          :projects="projects" :saved="saving==='Saved locally'" :paused="!!modal"
+          @bind="bind" @select="select" @add="add"/>
         <button class="outline" title="Import configuration" @click="show('Import configuration')">
           <Upload /><span>Import</span>
         </button>

@@ -205,4 +205,27 @@
 @media (prefers-reduced-motion:reduce) {
   .dsd button,.dsd .switch::after {transition:none}
 }
+.dsd .toolbar .workspace-trigger.linked {color:var(--good)}
+.dsd .toolbar .workspace-trigger.warn {color:#efb966}
+.dsd .workspace-dialog {width:min(510px,95vw);font-size:14px}
+.dsd .workspace-dialog.wide {width:min(930px,95vw)}
+.dsd .workspace-body {display:flex;flex-direction:column;gap:14px;padding:22px}
+.dsd .workspace-path {padding:10px 12px;border-radius:7px;background:var(--base);font-family:monospace;user-select:text}
+.dsd .workspace-list {max-height:34vh;min-height:60px;padding:6px;border:1px solid var(--edge);border-radius:8px;background:var(--base)}
+.dsd .workspace-list button {justify-content:start;padding:9px;width:100%;color:var(--text)}
+.dsd .workspace-list svg {color:var(--lav)}
+.dsd .workspace-compare {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:12px}
+.dsd .workspace-compare label {min-width:0}
+.dsd .workspace-tools {flex-wrap:wrap}
+.dsd .workspace-body .alert {border-radius:8px;font-size:13px;color:#ffced0}
+@container designer (max-width:1090px) {
+  .dsd .toolbar button.workspace-trigger span {display:none}
+}
+@container designer (max-width:900px) {
+  .dsd .toolbar .brand b {display:none}
+}
+.dsd .workspace-summary {background:var(--base);border:1px solid var(--edge);border-radius:8px;font-size:13px;padding:10px 12px}
+.dsd .workspace-summary summary {cursor:pointer;font-weight:550}
+.dsd .workspace-summary ul {max-height:105px;margin:6px 0 0;padding-left:20px;overflow-wrap:anywhere;user-select:text;color:var(--muted)}
+.dsd .workspace-summary li+li {margin-top:4px}
 /*$vite$:1*/

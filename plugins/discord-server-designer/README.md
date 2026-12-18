@@ -10,6 +10,16 @@ Plan a Discord server in an offline Mango tab. Create projects, arrange channels
 
 The checked-in module and stylesheet are ready to use. No package installation or server is needed in Mango.
 
+## Link a workspace file (0.2.0)
+
+1. Open a local Mango project and launch the designer. Select **Workspace** (the chain icon in narrow tabs). Browse to your server JSON, including files in subfolders. Opening a file creates a linked designer project or selects the existing link. **Open another file** keeps the first project intact. For a new draft use **Create linked file** and review the new version 1 file before confirming.
+2. Edit the structure normally. **Saved locally** refers to your draft. Select **Review changes** for a resource summary and both JSON documents. **Save reviewed changes** replaces the linked file in its original format and refreshes Mango's Git status. No Git commit or push runs. Review Git Changes and keep backups.
+3. To work with an agent, select **Linked → Copy agent prompt**. Paste it into a Mango chat in the same project and add your request, for example “Create a private Beta category for Testers.” The prompt contains the relative path and editing instructions. You choose whether to send it. Use **Open in Mango** for manual file edits.
+4. The active linked project checks its file on opening, Mango file and project events, and window focus. Agent edits and branch changes can trigger these events. A clean, idle draft reloads automatically. Unsaved editor buffers are invisible to the plugin. Save in the editor first. Use **Refresh** in the link dialog if an external editor generated no Mango event.
+5. If both sides changed, **Conflict** blocks writing. Review both versions. Export a copy or **Unlink file** to keep your draft independently. **Use file version** asks before replacing the local draft and is undoable during this session. Missing, invalid or incompatible files leave the draft intact. **Unlink file** keeps both the draft and the file.
+
+The active Mango project root must match the link. Links stay local to the designer project and do not transfer to duplicates or exports. The standalone development preview has no workspace access. **Import** and **Export** remain one-time transfers.
+
 ## Editing offline
 
 - **Import** opens a UTF-8 JSON file or accepts pasted JSON. It creates a separate project. The file picker can open files in your workspace. See [configuration and compatibility](CONFIGURATION.md).
@@ -24,7 +34,7 @@ The checked-in module and stylesheet are ready to use. No package installation o
 
 Local projects belong to the plugin's installation and can be reopened from different Mango projects. Each has an independent document and history. The browser preview uses its own IndexedDB database per origin. Moving data between these stores requires export and import. A stale revision cannot overwrite a newer draft. If a save fails, export the in-memory copy before reloading. The editor loads the project list when mounted. Concurrent windows do not merge changes.
 
-This release edits server names and descriptions, categories, five channel types, basic roles and access presets. It has no Discord client, live state, permission matrix, member simulation, content designer, deployment plans or automatic workspace synchronization. The banner is sample artwork. Custom icons and banners are planned.
+This release edits server names and descriptions, categories, five channel types, basic roles and access presets. It has no Discord client, live state, permission matrix, member simulation, content designer, deployment plans or automatic file writes. The banner is sample artwork. Custom icons and banners are planned.
 
 ## Development
 

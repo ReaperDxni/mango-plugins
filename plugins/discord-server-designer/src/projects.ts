@@ -1,9 +1,11 @@
+import type { Link } from './workspace.ts'
 import { legacy, resource, validate, type Config } from './model.ts'
 
 export interface Project {
   id: string
   name: string
   config: Config
+  link?: Link
 }
 export interface Entry {
   project: Project
@@ -15,11 +17,6 @@ export interface Storage {
   recent(): string | undefined
   remember(id: string): void
 }
-export interface Workspace {
-  root: string
-  save(filename: string, value: string): Promise<void>
-}
-
 export function starter(name: string, template: string): Config {
   if (template === 'Empty')
     return validate({ version: 1, server: { name, description: '' }, roles: [], categories: [] })
@@ -87,18 +84,23 @@ export function session(store: Storage, entry: Entry) {
     change(mutator: (draft: Config) => void, name = project.name) {
       const draft = structuredClone(project.config)
       mutator(draft)
-      edit({ id: project.id, name, config: validate(draft) })
+      edit({ ...project, name, config: validate(draft) })
+    },
+    bind(link?: Link, config?: Config) {
+      if (config) edit({ ...project, config: validate(config) })
+      // A file checkpoint stays current when users undo or redo edits.
+      project = { ...project, link }
     },
     undo() {
       if (undo.length) {
         redo.push(project)
-        project = undo.pop()!
+        project = { ...undo.pop()!, link: project.link }
       }
     },
     redo() {
       if (redo.length) {
         undo.push(project)
-        project = redo.pop()!
+        project = { ...redo.pop()!, link: project.link }
       }
     },
     save() {

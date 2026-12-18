@@ -1,6 +1,7 @@
 import { defineComponent, h } from 'vue'
 import type { MangoPluginApi, TabContext } from '../mango-plugin'
-import type { Project, Storage, Workspace } from './projects'
+import { replaceChecked, resolvePath, safeName, type Workspace } from './workspace'
+import type { Project, Storage } from './projects'
 import Dashboard from './Dashboard.vue'
 
 export function activate(mango: MangoPluginApi) {
@@ -28,15 +29,46 @@ export function activate(mango: MangoPluginApi) {
   })
   function workspace(root: string): Workspace | undefined {
     if (!root || root.startsWith('env://')) return
+    function absolute(path: string, folder = false) {
+      if (mango.workspace.activeProject() !== root) throw new Error('Inactive workspace.')
+      return resolvePath(root, path, folder)
+    }
+    const read = (path: string) => mango.files.read(absolute(path))
+    async function write(path: string, value: string) {
+      await mango.files.write(absolute(path), value)
+      await mango.git.refresh(root).catch(() => {})
+    }
     return {
       root,
+      read,
+      async list(folder) {
+        const entries = await mango.files.list(absolute(folder, true))
+        return entries.filter((e) => safeName(e.name) && (e.isDir || /\.json$/i.test(e.name)))
+      },
+      open(path) {
+        mango.workspace.openFile(absolute(path))
+      },
+      subscribe(handler) {
+        const changed = (path: string | null) => {
+          if (path === root && mango.workspace.activeProject() === root) handler()
+        }
+        const events = [mango.files.onChange?.(changed), mango.workspace.onProjectChange?.(changed)]
+        const focus = () => changed(mango.workspace.activeProject())
+        window.addEventListener('focus', focus)
+        return () => {
+          for (const event of events) event?.dispose()
+          window.removeEventListener('focus', focus)
+        }
+      },
+      async replace(path, value, expected) {
+        await replaceChecked(path, value, expected, read, write)
+      },
       async save(filename, value) {
         if (mango.workspace.activeProject() !== root || !/^server-[a-f0-9-]{36}\.json$/.test(filename))
           throw new Error('Invalid destination.')
         if ((await mango.files.list(root)).some((f) => f.name.toLowerCase() === filename))
           throw new Error('File exists.')
-        await mango.files.write(root.replace(/[\\/]$/, '') + '/' + filename, value)
-        await mango.git.refresh(root).catch(() => {})
+        await write(filename, value)
       },
     }
   }

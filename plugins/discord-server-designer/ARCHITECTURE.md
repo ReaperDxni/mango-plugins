@@ -13,13 +13,21 @@ Mango loads one module from a blob URL. Vite compiles the Vue single-file compon
 | src/projects.ts | Templates, independent sessions, validated edits, undo stacks and ordered revision-aware writes |
 | src/editor.ts | Reactive project selection, storage status and recovery feedback |
 | src/Dashboard.vue, src/Inspector.vue | Shared visual editor, JSON dialog and offline preview |
-| src/main.ts | Native Mango registration, local document storage, workspace export and Git refresh |
+| src/workspace.ts | Path rules, file and draft fingerprints, reviews and checked writes |
+| src/WorkspacePanel.vue | File selection, refresh lifecycle, comparison, conflict handling and clipboard prompt |
+| src/main.ts | Native Mango registration, local document storage, project file events, file access and Git refresh |
 | src/preview.ts | Browser-only development entry with IndexedDB persistence |
+
+## File synchronization
+
+Each linked local project stores its root, relative JSON path, format and two SHA-256 fingerprints. One tracks the last linked text, the other the normalized representation in its original format. Compare the normalized file and draft against the last shared representation. Identical versions converge, local edits require review, file-only changes can reload and divergent edits block writes. Recheck the exact reviewed text before saving and verify the result after writing. The adapter refreshes Git status and disposes event listeners on unmount. It never polls.
+
+File baselines stay outside undo history. Undoing an incoming reload creates a local edit against the new file version. Agent assistance uses an optional clipboard prompt. No plugin-originated message is sent. The built-in browser preview and Playwright's emulated host do not exercise native filesystem permissions.
 
 ## Incremental delivery
 
 1. **Foundation, delivered.** Offline document model, local projects, built plugin, validation, legacy import/export, preview and automated tests.
-2. **Visual designer, partially delivered.** Basic structure and role editing, drag ordering, inspector, undo and autosave work. Next add multiselect, bulk edits, role metadata, richer templates and custom artwork. Add explicit file binding and conflict detection before offering automatic refresh through Mango file events.
+2. **Visual designer, partially delivered.** Basic structure and role editing, drag ordering, inspector, undo and autosave work. Next add multiselect, bulk edits, role metadata, richer templates and custom artwork. Version 0.2 adds persistent file links, conflict detection and automatic refresh through Mango file events.
 3. **Permissions and simulation.** Model overwrites and members separately from access presets. Test owner, administrator, role combinations and category synchronization against [Discord permissions](https://docs.discord.com/developers/topics/permissions). Add explanations, a matrix and View As.
 4. **Content.** Add validated messages, embeds, onboarding and local previews.
 5. **Review and recovery.** Compare stable IDs across snapshots, classify risks, export plans and support restore points. Explore agent-reviewed patches via explicit chat drafts and Git diffs. The current slash command opens the tab. There is no automatic agent conversation, skill installation, Git commit or GitHub operation.
