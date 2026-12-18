@@ -2255,7 +2255,7 @@ export function activate(mango) {
         const history = [
           direct && { label:'Run history', icon:'history', onSelect:()=>showRuns(t) },
           !t.archived && mango.commands?.list?.().some(c => c.id === 'flight-recorder.open') && {
-            label:'Open in Flight Recorder', icon:'history', onSelect:() => mango.commands.execute('flight-recorder.open', t.id),
+            label:'Open in Flight Recorder', icon:'plane', onSelect:() => mango.commands.execute('flight-recorder.open', t.id),
           },
         ].filter(Boolean)
         const show = items => mango.ui.contextMenu(anchor, items.filter(Boolean))

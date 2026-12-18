@@ -6,7 +6,7 @@ Catch up on work across your open Mango windows. Each entry pairs a request with
 
 ## Install
 
-In **Settings → Plugins → Add local folder**, choose `plugins/flight-recorder/`. Open a project, then use the history icon on the right or run **Open Flight Recorder**. Requires Mango 0.4.2 or later. No build or dependencies.
+In **Settings → Plugins → Add local folder**, choose `plugins/flight-recorder/`. Open a project, then use the airplane icon on the right or run **Open Flight Recorder**. Requires Mango 0.4.2 or later. No build or dependencies.
 
 The plugin reads Mango's interface language at activation. German uses **Flight Recorder öffnen**, **Zeit markieren** and **Übergabe**. Other languages use the English interface. Reload the plugin after changing the language.
 

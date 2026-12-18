@@ -699,6 +699,7 @@ export function activate(mango) {
     return format(from) + ' – ' + format(until)
   }
   const { h, defineComponent, ref, computed, watch, onMounted, onUnmounted } = mango.vue
+  const recorderIcon = 'plane'
   const icon = icon => h(mango.ui.components.Icon, { icon })
   const box = (cls, children, props) => h('div', { class: 'fr-' + cls, ...props }, children)
   const button = (cls, label, onClick, attrs) => h('button', { type: 'button', class: 'fr-' + cls, onClick, ...attrs }, label)
@@ -1741,7 +1742,7 @@ export function activate(mango) {
         const handoffLabel = say('Handoff', 'Übergabe')
         return box('controls', [
           box('top', [
-            h('h1', [icon('history'), 'Flight Recorder']),
+            h('h1', [icon(recorderIcon), 'Flight Recorder']),
             box('search', [icon('search'), h('input', {
               type: 'search', placeholder: say('Search chats, text or files', 'Chats, Text oder Dateien suchen'),
               'aria-label': say('Search turns', 'Runden durchsuchen'),
@@ -1770,7 +1771,7 @@ export function activate(mango) {
           box('frame' + (expanded.value ? ' fr-expanded' : '') + (selecting.value ? ' fr-selecting' : ''), [
             controls(),
             current.value ? box('split', [timeline(), inspector(current.value)]) : box('empty', [
-              icon('history'),
+              icon(recorderIcon),
               h('h2', turns.value.length ? say('No matching turns', 'Keine passenden Runden') : say('No agent turns yet', 'Noch keine Agentenrunden')),
               turns.value.length ? button('btn', say('Show all turns', 'Alle Runden anzeigen'), () => { reset(); period.value = 'All' })
                 : children.value.length && !showChildren.value
@@ -1797,13 +1798,13 @@ export function activate(mango) {
     }
     mango.ui.tabs.open('timeline', { title: 'Flight Recorder', key: 'main' })
   }
-  mango.ui.tabs.register({ id: 'timeline', icon: 'history', header: 'none', restore: true, view: { component: Recorder } })
+  mango.ui.tabs.register({ id: 'timeline', icon: recorderIcon, header: 'none', restore: true, view: { component: Recorder } })
   mango.ui.navItems.register({
-    id: 'timeline', title: 'Flight Recorder', icon: 'history',
+    id: 'timeline', title: 'Flight Recorder', icon: recorderIcon,
     active: () => mango.ui.tabs.active()?.viewId === 'timeline', run: open,
   })
   mango.commands.register({ id: 'mark', title: say('Flight Recorder: Mark now', 'Flight Recorder: Zeit markieren'), icon: 'flag', run: () => setMark(Date.now()) })
-  mango.commands.register({ id: 'open', title: say('Open Flight Recorder', 'Flight Recorder öffnen'), icon: 'history', keywords: 'timeline history handoff activity', run: open })
+  mango.commands.register({ id: 'open', title: say('Open Flight Recorder', 'Flight Recorder öffnen'), icon: recorderIcon, keywords: 'timeline history handoff activity', run: open })
 }
 
 const styles = `

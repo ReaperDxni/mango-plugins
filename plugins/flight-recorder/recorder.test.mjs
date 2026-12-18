@@ -84,6 +84,9 @@ test('manifest and activation expose one restorable tab, two commands and a tool
   project = '/shop'
   nav[0].run()
   assert.equal(commands.length, 2)
+  for (const entry of [views[0], nav[0], commands.find(c => c.id === 'open')]) {
+    assert.equal(entry.icon, manifest.icon)
+  }
   commands.find(c => c.id === 'open').run()
   assert.deepEqual(open[0], [views[0].id, { key: 'main', title: 'Flight Recorder' }])
   assert.deepEqual(open[0], open[1])

@@ -1,9 +1,9 @@
 {
   "id": "flight-recorder",
   "name": "Flight Recorder",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Replay prompts, review file changes, compare screenshots and track agent activity across Mango windows.",
-  "icon": "history",
+  "icon": "plane",
   "tags": ["history", "agents", "review", "handoff"],
   "main": "main.js",
   "minAppVersion": "0.4.2"
