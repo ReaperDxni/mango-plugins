@@ -1,0 +1,8 @@
+# Offline security boundaries
+
+- There is no Discord API, token input, telemetry, runtime dependency download or agent messaging. The browser development server binds to loopback. Keep the editor offline until a separate integration has been explicitly approved.
+- Treat files, pasted text and local drafts as untrusted. File import checks byte limits and UTF-8. Both import paths reject unsupported structures and properties. Vue renders user strings as text. User data never selects a URL, executable code, stylesheet or filesystem path.
+- The file picker reads a user-selected file. Workspace export requires a separate click, uses the active local Mango project, generates a fresh UUID filename and checks the directory for collisions. Mango's file API does not provide atomic create-only writes. Use only trusted workspace roots. Remote project paths are excluded. Export never writes back to the source file by design.
+- Drafts live in Mango plugin documents or in browser IndexedDB. They are local and unencrypted by this plugin. Plugin removal can retain Mango documents. Browser data can be cleared or lost. Keep version 1 backups. Stale writes report failure. Anyone with access to the same Mango profile can open these projects.
+- Never put secrets into names, topics, descriptions, JSON, screenshots or chat. Free text is exported verbatim and cannot reliably be screened for credentials. Inspect exports before committing or sharing. Mango plugins run with the app's privileges. Install only reviewed code.
+- Structural validation cannot certify privacy. Access badges reflect category presets. No live permissions or server changes are evaluated or applied.

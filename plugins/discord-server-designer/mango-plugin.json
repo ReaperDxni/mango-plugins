@@ -1,0 +1,11 @@
+{
+  "id": "discord-server-designer",
+  "name": "Discord Server Designer",
+  "version": "0.1.0",
+  "description": "Design, validate and export Discord server structures offline.",
+  "icon": "layers",
+  "tags": ["discord", "design", "offline"],
+  "main": "main.js",
+  "styles": "styles.css",
+  "minAppVersion": "0.4.2"
+}

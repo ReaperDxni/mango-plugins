@@ -1,0 +1,714 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import {
+  Layers,
+  ChevronDown,
+  Plus,
+  FolderOpen,
+  Download,
+  Upload,
+  Undo2,
+  Redo2,
+  Orbit,
+  Settings,
+  Search,
+  ChevronRight,
+  LayoutList,
+  Shield,
+  Braces,
+  CircleCheck,
+  TriangleAlert,
+  Folder,
+  GripVertical,
+  Ellipsis,
+  LockKeyhole,
+  X,
+  PanelRight,
+  Check,
+  Copy,
+  Trash2,
+  Pencil,
+  HardDrive,
+  WifiOff,
+  Hash,
+  Files,
+  PanelLeft,
+  FileJson,
+} from '@lucide/vue'
+import { create, starter, type Storage, type Workspace } from './projects'
+import {
+  audio,
+  format,
+  InputError,
+  legacyIssues,
+  parse,
+  resource,
+  toLegacy,
+  types,
+  type Kind,
+  type Category,
+} from './model.ts'
+import { accessNames, kinds, labels, scopes } from './icons'
+import { duplicate, find, move, remove, warnings } from './structure.ts'
+import { useEditor } from './editor'
+import Inspector from './Inspector.vue'
+import Banner from './Banner.vue'
+import './design.css'
+
+const props = defineProps<{ store: Storage; workspace?: Workspace }>()
+const { active, current, config, projects, saving, error, invalid, persist, select, add, update, history } = useEditor(
+  props.store,
+)
+const id = ref('')
+const tab = ref('Structure')
+const sidebar = ref(false)
+const inspecting = ref(true)
+const folded = ref(new Set<string>())
+const search = ref('')
+const center = ref<HTMLElement>()
+const dialog = ref<HTMLDialogElement>()
+const writing = ref(false)
+const modal = ref('')
+const title = ref('')
+const name = ref('')
+const serverName = ref('')
+const template = ref('Minimal')
+const json = ref('')
+const channelType = ref<Kind>('text')
+const parent = ref('')
+const legacy = ref(false)
+const filename = ref('')
+const notice = ref('')
+const dragging = ref('')
+const target = ref('')
+const mobile = ref(false)
+const selection = computed(() => find(config.value, id.value))
+const categories = computed(() => config.value.categories)
+const count = computed(() => categories.value.reduce((sum, c) => sum + c.channels.length, 0))
+const issues = computed(() => warnings(config.value))
+const blockers = computed(() => legacyIssues(config.value))
+const output = computed(() => (legacy.value ? toLegacy(config.value) : format(config.value)))
+const filtered = computed(() =>
+  categories.value
+    .map((c) => ({
+      ...c,
+      channels: c.channels.filter((ch) => (c.name + ' ' + ch.name).toLowerCase().includes(search.value.toLowerCase())),
+    }))
+    .filter((c) => !search.value || c.channels.length),
+)
+const file = ref<HTMLInputElement>()
+let fileRequest = 0
+const root = ref<HTMLElement>()
+
+function quantity(n: number, word: string, plural = word + 's') {
+  return n + ' ' + (n === 1 ? word : plural)
+}
+function switchTab(label: string) {
+  tab.value = label
+  inspecting.value = false
+  id.value = ''
+}
+function openJSON() {
+  show('Configuration')
+  json.value = format(config.value)
+}
+function dismissPanels() {
+  sidebar.value = false
+  inspecting.value = false
+}
+function duplicateProject() {
+  add(create(current.value!.name.slice(0, 95) + ' copy', config.value))
+  close()
+}
+function reset() {
+  const cat = categories.value.find((c) => c.channels.some((ch) => ch.name === 'general'))
+  id.value =
+    cat?.channels.find((ch) => ch.name === 'general')?.id ??
+    categories.value[0]?.channels[0]?.id ??
+    categories.value[0]?.id ??
+    ''
+  search.value = ''
+  folded.value.clear()
+  tab.value = 'Structure'
+  sidebar.value = false
+  inspecting.value = !mobile.value
+  center.value?.scrollTo(0, 0)
+}
+watch(() => current.value?.id, reset)
+watch(
+  () => current.value?.config,
+  () => {
+    if (id.value && !selection.value.item) id.value = ''
+  },
+)
+function choose(key: string, reveal = false) {
+  id.value = key
+  tab.value = selection.value.role ? 'Roles' : 'Structure'
+  inspecting.value = true
+  sidebar.value = false
+  if (reveal) nextTick(() => center.value?.querySelector('.selected')?.scrollIntoView({ block: 'nearest' }))
+}
+function show(mode: string, heading = mode) {
+  error.value = ''
+  notice.value = ''
+  modal.value = mode
+  title.value = heading
+  name.value = ''
+  serverName.value = ''
+  channelType.value = 'text'
+  json.value = ''
+  template.value = 'Minimal'
+  legacy.value = false
+  filename.value = 'server-' + crypto.randomUUID() + '.json'
+  dialog.value?.showModal()
+  nextTick(() => dialog.value?.querySelector<HTMLElement>('[autofocus]')?.focus())
+}
+function close() {
+  fileRequest++
+  dialog.value?.close()
+  modal.value = ''
+  error.value = ''
+}
+function openProject(key: string) {
+  close()
+  select(key)
+}
+function newChannel(c: Category) {
+  parent.value = c.id
+  show('channel', 'Add channel')
+}
+function actions(key: string) {
+  choose(key)
+  show('actions', selection.value.item!.name)
+}
+function clone() {
+  let key = ''
+  if (update((d) => (key = duplicate(d, id.value)))) {
+    close()
+    choose(key, true)
+  }
+}
+function changeType(kind: Kind) {
+  const ch = selection.value.channel!
+  if ((audio(kind) && ch.topic) || (!audio(kind) && ch.userLimit)) {
+    show('type', 'Change channel type?')
+    channelType.value = kind
+  } else applyType(kind)
+}
+function applyType(kind: Kind) {
+  return update((d) => {
+    const ch = find(d, id.value).channel!
+    ch.type = kind
+    if (audio(kind)) delete ch.topic
+    else delete ch.userLimit
+  })
+}
+function submit() {
+  try {
+    const value = name.value.trim()
+    const mode = modal.value
+    if (mode === 'New project') {
+      add(create(value, starter(serverName.value.trim() || value, template.value)))
+    } else if (mode === 'Import configuration') {
+      const parsed = parse(json.value, serverName.value.trim() || 'Imported server')
+      add(create(value || parsed.server.name, parsed))
+    } else if (mode === 'Configuration') {
+      const parsed = parse(json.value, '', true)
+      if (!update((d) => Object.assign(d, parsed))) return
+    } else if (mode === 'delete') {
+      if (!update((d) => remove(d, id.value))) return
+      inspecting.value = false
+    } else if (mode === 'type') {
+      if (!applyType(channelType.value)) return
+    } else if (['channel', 'role', 'category'].includes(mode)) {
+      const item = resource(value)
+      if (
+        !update((d) => {
+          if (mode === 'channel')
+            d.categories.find((c) => c.id === parent.value)!.channels.push({ ...item, type: channelType.value })
+          if (mode === 'category') d.categories.push({ ...item, access: 'standard', roles: [], channels: [] })
+          if (mode === 'role') d.roles.push(item)
+        })
+      )
+        return
+      if (mode === 'channel') folded.value.delete(parent.value)
+      choose(item.id, true)
+    }
+    close()
+  } catch (e) {
+    error.value = e instanceof InputError ? e.message : 'Enter a valid project name.'
+  }
+}
+async function readFile() {
+  const input = file.value!
+  const request = ++fileRequest
+  const selected = input.files?.[0]
+  if (!selected) return
+  input.value = ''
+  error.value = ''
+  json.value = ''
+  if (selected.size > 1500000) {
+    error.value = 'File exceeds the 1.5 MB import limit.'
+    return
+  }
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(await selected.arrayBuffer())
+    if (fileRequest === request) json.value = text
+  } catch {
+    if (fileRequest === request) error.value = 'Cannot read this file. Select a UTF-8 JSON file.'
+  }
+}
+function download() {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([output.value], { type: 'application/json' }))
+  a.download = legacy.value ? 'discord-legacy.json' : 'discord-server.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+async function copy() {
+  try {
+    await navigator.clipboard.writeText(output.value)
+    notice.value = 'JSON copied.'
+  } catch {
+    error.value = 'Clipboard unavailable. Select and copy the JSON below.'
+  }
+}
+async function saveWorkspace() {
+  if (writing.value) return
+  const destination = filename.value
+  writing.value = true
+  error.value = notice.value = ''
+  try {
+    await props.workspace!.save(destination, output.value)
+    if (filename.value === destination) {
+      notice.value = 'Saved ' + destination
+      filename.value = ''
+    }
+  } catch {
+    if (filename.value === destination)
+      error.value = 'Could not create the file. Check the active project and write access.'
+  } finally {
+    writing.value = false
+  }
+}
+function keydown(e: KeyboardEvent) {
+  if (modal.value || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+  if (e.key === 'Escape') {
+    inspecting.value = false
+    sidebar.value = false
+  }
+  if (!(e.metaKey || e.ctrlKey)) return
+  if (e.key.toLowerCase() === 'z') {
+    e.preventDefault()
+    e.stopPropagation()
+    history(e.shiftKey ? 'redo' : 'undo')
+  }
+}
+function drop(key: string) {
+  const origin = dragging.value
+  dragging.value = target.value = ''
+  if (!origin || origin === key) return
+  const to = find(config.value, key)
+  const from = find(config.value, origin)
+  if (Boolean(from.role) !== Boolean(to.role)) return
+  if (!from.item || !to.item) return
+  const list = from.role ? config.value.roles : from.channel ? to.category!.channels : categories.value
+  const index = list.findIndex((i) => i.id === (from.channel || from.role ? key : to.category!.id))
+  if (update((d) => move(d, origin, to.category?.id ?? '', index < 0 ? list.length : index))) {
+    if (to.category) folded.value.delete(to.category.id)
+    choose(origin)
+  }
+}
+function drag(key: string) {
+  return {
+    draggable: true,
+    'data-drop': target.value === key && key !== dragging.value,
+    onDragstart(e: DragEvent) {
+      dragging.value = key
+      e.dataTransfer?.setData('text/plain', key)
+    },
+    onDragover(e: DragEvent) {
+      if (dragging.value) {
+        e.preventDefault()
+        target.value = key
+      }
+    },
+    onDrop(e: DragEvent) {
+      e.preventDefault()
+      drop(key)
+    },
+    onDragend() {
+      dragging.value = target.value = ''
+    },
+  }
+}
+watch(root, (el, _, onCleanup) => {
+  if (!el) return
+  const observer = new ResizeObserver(([entry]) => {
+    const narrow = entry!.contentRect.width < 760
+    if (narrow && !mobile.value) inspecting.value = false
+    mobile.value = narrow
+  })
+  observer.observe(el)
+  onCleanup(() => observer.disconnect())
+})
+</script>
+
+<template>
+  <div ref="root" class="dsd" tabindex="-1" @keydown="keydown">
+    <template v-if="current">
+      <header class="line toolbar">
+        <div class="brand line">
+          <span class="logo"><Layers /></span><b>Discord Server Designer</b>
+        </div>
+        <span class="vline" />
+        <button class="project" title="Switch project" @click="show('Projects')">
+          <FolderOpen /><span>{{ current.name }}</span
+          ><ChevronDown />
+        </button>
+        <button title="New project" @click="show('New project')"><Plus /></button>
+        <span class="space" />
+        <button title="Undo (Ctrl/⌘ Z)" :disabled="!active?.canUndo" @click="history('undo')"><Undo2 /></button>
+        <button title="Redo (Ctrl/⌘ Shift Z)" :disabled="!active?.canRedo" @click="history('redo')"><Redo2 /></button>
+        <span class="vline" />
+        <button class="outline" title="Import configuration" @click="show('Import configuration')">
+          <Upload /><span>Import</span>
+        </button>
+        <button class="primary" title="Export configuration" @click="show('Export configuration')">
+          <Download /><span>Export</span>
+        </button>
+      </header>
+      <div v-if="error && !modal" class="line alert" role="alert">
+        {{ error }}<button @click="error = ''"><X /></button>
+      </div>
+      <div v-if="saving === 'Not saved'" class="line alert" role="alert">
+        Save failed. Another window may have changed this project. Export a copy before reloading.<button
+          @click="persist"
+        >
+          Retry
+        </button>
+      </div>
+      <main>
+        <nav :class="{ reveal: sidebar }">
+          <div class="cover">
+            <Banner />
+            <button title="Server settings" @click="choose('')">
+              <i><Orbit /></i><b>{{ config.server.name }}</b
+              ><Settings />
+            </button>
+          </div>
+          <div class="filter">
+            <Search /><input
+              v-model="search"
+              aria-label="Search channels"
+              placeholder="Search channels"
+              type="search"
+            />
+          </div>
+          <div class="scroll tree">
+            <section v-for="c in filtered" :key="c.id">
+              <div class="line">
+                <button
+                  :title="(folded.has(c.id) ? 'Expand ' : 'Collapse ') + c.name"
+                  :aria-expanded="!folded.has(c.id)"
+                  @click="folded.has(c.id) ? folded.delete(c.id) : folded.add(c.id)"
+                >
+                  <component :is="folded.has(c.id) ? ChevronRight : ChevronDown" />
+                </button>
+                <button
+                  v-bind="drag(c.id)"
+                  class="tree-title"
+                  @click="choose(c.id, true)"
+                  @contextmenu.prevent="actions(c.id)"
+                >
+                  <span>{{ c.name }}</span
+                  ><LockKeyhole v-if="c.access === 'private'" />
+                </button>
+                <button :title="'Add channel to ' + c.name" @click="newChannel(c)"><Plus /></button>
+              </div>
+              <template v-if="!folded.has(c.id) || search">
+                <button
+                  v-for="ch in c.channels"
+                  :key="ch.id"
+                  v-bind="drag(ch.id)"
+                  class="leaf"
+                  :class="{ selected: id === ch.id }"
+                  @click="choose(ch.id, true)"
+                  @contextmenu.prevent="actions(ch.id)"
+                >
+                  <component :is="kinds[ch.type]" /><span>{{ ch.name }}</span> <span class="space" /><LockKeyhole
+                    v-if="c.access === 'private'"
+                  /><Settings v-else-if="id === ch.id" />
+                </button>
+              </template>
+            </section>
+            <p v-if="!filtered.length">{{ search ? 'No matching channels.' : 'Add a category to start.' }}</p>
+          </div>
+          <button class="bottom" @click="choose('')"><Settings />Server settings</button>
+        </nav>
+        <div class="board">
+          <div class="line tabs">
+            <button class="left-toggle" title="Show server preview" @click="sidebar = true"><PanelLeft /></button>
+            <button
+              v-for="(icon, label) in { Structure: LayoutList, Roles: Shield }"
+              :key="label"
+              :class="{ active: tab === label }"
+              @click="switchTab(label)"
+            >
+              <component :is="icon" />{{ label }}
+            </button>
+            <button
+              title="Edit configuration JSON"
+              @click="openJSON"
+            >
+              <Braces /><span>JSON</span>
+            </button>
+            <span class="space" />
+            <button
+              class="valid"
+              :class="{ warn: issues.length }"
+              title="Validate configuration"
+              @click="show('Validation results')"
+            >
+              <component :is="issues.length ? TriangleAlert : CircleCheck" />{{
+                issues.length ? quantity(issues.length, 'warning') : 'Valid'
+              }}
+            </button>
+            <button v-if="!inspecting" title="Show inspector" @click="inspecting = true"><PanelRight /></button>
+          </div>
+          <div ref="center" class="scroll canvas">
+            <div class="line heading">
+              <h1>{{ tab === 'Structure' ? 'Server structure' : 'Server roles' }}</h1>
+              <span class="space" />
+              <button class="outline" v-if="tab === 'Structure'" @click="show('category', 'Add category')">
+                <Plus />Add category
+              </button>
+              <button v-else class="outline" @click="show('role', 'Add role')"><Plus />Add role</button>
+            </div>
+            <div v-if="tab === 'Structure'" class="line stats">
+              <Folder />{{ quantity(categories.length, 'category', 'categories') }} <i /> <Hash />{{
+                quantity(count, 'channel')
+              }}
+              <i /> <Shield />{{ quantity(config.roles.length, 'role') }}
+            </div>
+            <template v-if="tab === 'Structure'">
+              <section
+                v-for="(c, i) in categories"
+                :key="c.id"
+                class="group"
+                :style="{ '--folder': ['#ad96ff', '#6fafff', '#54d7bb', '#efa572'][i % 4] }"
+              >
+                <div
+                  class="line group-title"
+                  v-bind="drag(c.id)"
+                  :class="{ selected: id === c.id }"
+                  @contextmenu.prevent="actions(c.id)"
+                >
+                  <GripVertical class="grip" />
+                  <button class="rowname" @click="choose(c.id)">
+                    <Folder /><span>{{ c.name }}</span
+                    ><small>{{ c.channels.length }}</small>
+                  </button>
+                  <button :title="'Create channel in ' + c.name" @click="newChannel(c)"><Plus /></button>
+                  <button :title="'Category actions for ' + c.name" @click="actions(c.id)"><Ellipsis /></button>
+                </div>
+                <div
+                  class="line row"
+                  v-for="ch in c.channels"
+                  :key="ch.id"
+                  :class="{ selected: id === ch.id }"
+                  v-bind="drag(ch.id)"
+                  @contextmenu.prevent="actions(ch.id)"
+                >
+                  <GripVertical class="grip" />
+                  <button class="rowname" @click="choose(ch.id)">
+                    <component :is="kinds[ch.type]" /><span>{{ ch.name }}</span>
+                  </button>
+                  <button class="access" :class="c.access" title="Edit category access" @click="choose(c.id)">
+                    <component :is="scopes[c.access]" />{{ accessNames[c.access] }}
+                  </button>
+                  <button :title="'Channel actions for ' + ch.name" @click="actions(ch.id)"><Ellipsis /></button>
+                </div>
+              </section>
+              <p v-if="!categories.length">Create your first category to organize text and voice channels.</p>
+            </template>
+            <template v-else>
+              <p>Drag to reorder custom roles. Select a role to rename it. Edit access presets in category settings.</p>
+              <section class="group">
+                <div
+                  class="line row"
+                  v-for="r in config.roles"
+                  :key="r.id"
+                  v-bind="drag(r.id)"
+                  :class="{ selected: r.id === id }"
+                  @contextmenu.prevent="actions(r.id)"
+                >
+                  <GripVertical class="grip" /><button class="rowname" @click="choose(r.id)">
+                    <Shield />{{ r.name }}</button
+                  ><button title="Role actions" @click="actions(r.id)"><Ellipsis /></button>
+                </div>
+                <div class="line row"><Shield />@everyone<span class="space" />Built-in role</div>
+              </section>
+            </template>
+          </div>
+        </div>
+        <button
+          class="scrim"
+          v-if="sidebar || (mobile && inspecting)"
+          title="Dismiss panel"
+          @click="dismissPanels"
+        />
+        <Inspector
+          v-if="inspecting"
+          :key="current.id + ':' + id + ':' + invalid"
+          :id="id"
+          :config="config"
+          :project="current.name"
+          :update="update"
+          @select="choose"
+          @close="inspecting = false"
+          @duplicate="clone"
+          @delete="show('delete', 'Delete resource?')"
+          @type="changeType"
+        />
+      </main>
+      <footer class="line">
+        <WifiOff />Offline mode<span class="vline" /><HardDrive /><span role="status">{{ saving }}</span>
+        <span class="space" /><FileJson />Schema v1
+      </footer>
+    </template>
+    <p v-else>{{ error || 'Opening local projects…' }}</p>
+    <dialog ref="dialog" @cancel.prevent="close" :aria-label="title">
+      <form v-if="modal" @submit.prevent="submit">
+        <div class="line">
+          <h2>{{ title }}</h2>
+          <span class="space" /><button type="button" title="Close" @click="close"><X /></button>
+        </div>
+        <template v-if="modal === 'Projects'">
+          <button type="button" class="outline" v-for="p in projects" :key="p.id" @click="openProject(p.id)">
+            <FolderOpen /><span>{{ p.name }}</span
+            ><span class="space" /><small>{{ p.id.slice(0, 8) }}</small
+            ><Check v-if="current?.id === p.id" />
+          </button>
+          <button
+            type="button"
+            @click="duplicateProject"
+          >
+            <Copy />Duplicate current project
+          </button>
+          <button type="button" class="primary" @click="show('New project')"><Plus />New project</button>
+        </template>
+        <template v-else-if="modal === 'New project'">
+          <label
+            >Project name<input autofocus required v-model="name" maxlength="100" placeholder="My community"
+          /></label>
+          <label
+            >Server name<input v-model="serverName" maxlength="100" :placeholder="name || 'Defaults to project name'"
+          /></label>
+          <label
+            >Starter template<select v-model="template">
+              <option>Minimal</option>
+              <option>Community</option>
+              <option>Empty</option>
+            </select></label
+          >
+          <button class="primary" :disabled="!name.trim()">Create project</button>
+        </template>
+        <template v-else-if="modal === 'Import configuration' || modal === 'Configuration'">
+          <template v-if="modal === 'Import configuration'">
+            <p>Import version 1 or legacy JSON as a separate project. Legacy imports receive new IDs.</p>
+            <input ref="file" aria-label="JSON file" type="file" accept=".json,application/json" @change="readFile" />
+            <label>Project name (optional)<input v-model="name" maxlength="100" placeholder="Use server name" /></label>
+            <label
+              >Server name for legacy JSON<input v-model="serverName" maxlength="100" placeholder="Imported server"
+            /></label>
+          </template>
+          <label
+            >Configuration JSON<textarea
+              class="code"
+              spellcheck="false"
+              :rows="modal === 'Configuration' ? 20 : 7"
+              v-model="json"
+              @input="fileRequest++"
+              placeholder="Paste JSON here"
+            />
+          </label>
+          <button class="primary" :disabled="!json.trim()">
+            {{ modal === 'Configuration' ? 'Validate and apply' : 'Import project' }}
+          </button>
+        </template>
+        <template v-else-if="modal === 'Export configuration'">
+          <label
+            >Format<select v-model="legacy" @change="notice = ''">
+              <option :value="false">Version 1 JSON (complete)</option>
+              <option :value="true">Legacy JSON</option>
+            </select></label
+          >
+          <p v-if="legacy">
+            Legacy JSON omits the server name and internal IDs. Reimport generates new IDs. Empty lists and default
+            settings are implicit.
+          </p>
+          <div v-if="legacy && blockers.length" class="alert">
+            Legacy export blocked. Use version 1 to keep these features.
+            <ul>
+              <li v-for="item in blockers" :key="item">{{ item }}</li>
+            </ul>
+          </div>
+          <template v-else>
+            <textarea class="code" aria-label="Export preview" readonly rows="9" :value="output" />
+            <div class="line">
+              <button type="button" class="outline" @click="copy"><Copy />Copy JSON</button>
+              <button type="button" class="primary" @click="download"><Download />Download JSON</button>
+            </div>
+            <template v-if="workspace && filename">
+              <p>Create {{ filename }} in {{ workspace.root }}</p>
+              <button type="button" class="outline" :disabled="writing" @click="saveWorkspace">
+                <Files />Save to workspace
+              </button>
+            </template>
+            <p role="status" v-if="notice">{{ notice }}</p>
+          </template>
+        </template>
+        <template v-else-if="modal === 'Validation results'">
+          <div class="line valid"><CircleCheck />Version 1 structure and references are valid.</div>
+          <p>{{ issues.length ? 'Review these warnings before exporting.' : 'No structural warnings.' }}</p>
+          <p v-for="warning in issues" :key="warning">{{ warning }}</p>
+          <p>
+            Access presets describe intent. Effective permissions and live Discord requirements are outside this check.
+          </p>
+        </template>
+        <template v-else-if="modal === 'actions'">
+          <button type="button" @click="close"><Pencil />Edit settings</button>
+          <button type="button" @click="clone"><Copy />Duplicate</button>
+          <button type="button" class="danger" @click="show('delete', 'Delete resource?')"><Trash2 />Delete</button>
+        </template>
+        <template v-else-if="modal === 'delete'">
+          <p>
+            Remove {{ selection.item?.name
+            }}{{
+              selection.role ? ' and its category references' : selection.channel ? '' : ' and all its channels'
+            }}
+            from this local project?
+          </p>
+          <button class="danger outline">Delete from project</button>
+        </template>
+        <template v-else-if="modal === 'type'">
+          <p>
+            Changing to {{ labels[channelType] }} will remove the {{ audio(channelType) ? 'topic' : 'user limit' }}.
+          </p>
+          <button class="primary">Change type</button>
+        </template>
+        <template v-else>
+          <label>Name<input autofocus required v-model="name" maxlength="100" /></label>
+          <label v-if="modal === 'channel'"
+            >Channel type<select v-model="channelType">
+              <option v-for="t in types" :key="t" :value="t">{{ labels[t] }}</option>
+            </select></label
+          >
+          <button class="primary" :disabled="!name.trim()">Create {{ modal }}</button>
+        </template>
+        <div role="alert" v-if="error" class="alert">{{ error }}</div>
+      </form>
+    </dialog>
+  </div>
+</template>

@@ -8,8 +8,8 @@
 Add tool windows, boards, slash commands and checks to the app you run your agents in.
 
 [![Mango](https://img.shields.io/badge/for-Mango%200.4.2%2B-informational)](https://github.com/ReaperMaga/mango)
-![Plugins](https://img.shields.io/badge/plugins-2-blue)
-![Build](https://img.shields.io/badge/build-none-lightgrey)
+![Plugins](https://img.shields.io/badge/plugins-3-blue)
+![Install](https://img.shields.io/badge/install-no_build-lightgrey)
 
 [**Mango**](https://github.com/ReaperMaga/mango) ·
 [**Mango docs**](https://reapermaga.github.io/mango/) ·
@@ -29,6 +29,7 @@ plugins made for Mango, one folder each under [`plugins/`](plugins/).
 | --- | --- | --- |
 | [Mission Control](plugins/mission-control/) | A board of every agent chat across your projects: which agent, which project and branch, what it is doing now, what it has cost, and which ones need you. Approve commands and answer questions from the card. | Mango 0.4.2+ |
 | [Flight Recorder](plugins/flight-recorder/) | Replay prompts across Mango windows, compare screenshots, review file changes and copy selected turns as a Markdown handoff. | Mango 0.4.2+ |
+| [Discord Server Designer](plugins/discord-server-designer/) | Design, validate and export server structures offline. Includes local projects, a channel inspector and legacy JSON import. | Mango 0.4.2+ |
 
 ![Mission Control](plugins/mission-control/screenshot.png)
 
@@ -83,6 +84,10 @@ Keep logic that does not need the app in named exports, so it can be tested with
 ```bash
 node --test plugins/*/*.test.mjs
 ```
+
+Discord Server Designer ships built files and keeps its Vue and TypeScript toolchain in its own folder.
+See its [development instructions](plugins/discord-server-designer/README.md#development) for type checking, browser tests and builds.
+Use Node.js 24+ for the full test suite.
 
 ## Contributing
 

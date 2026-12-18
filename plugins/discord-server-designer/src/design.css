@@ -1,0 +1,206 @@
+.dsd {
+  --base:var(--bg-canvas,#101115); --surface:var(--bg-panel,#17181e);
+  --text:var(--fg,#f1f1f6); --muted:var(--fg-muted,#a0a2b1);
+  --edge:var(--line,#2a2b34); --lav:#af9aff; --accent:#7957e9;
+  --hover:color-mix(in srgb,var(--text) 6%,transparent);
+  --tint:color-mix(in srgb,var(--accent) 18%,var(--surface));
+  --raised:color-mix(in srgb,var(--surface) 96%,var(--text));
+  --danger:#ff8a93; --good:#61dbac;
+  container:designer / inline-size;
+  background:var(--base); color:var(--text); font:14px/1.45 var(--font-ui,Inter,system-ui,sans-serif);
+  height:100%; min-height:0; flex:1; min-width:0; display:flex; flex-direction:column; position:relative;
+  color-scheme:dark; isolation:isolate; text-align:left; overflow:hidden;
+}
+[data-theme="light"] .dsd {color-scheme:light; --lav:#6743c3; --good:#13714b; --danger:#ac3036}
+.dsd, .dsd * { box-sizing:border-box }
+.dsd :is(h1,h2,h3,p,section,form) {margin:0}
+.dsd h1 {font-size:23px;letter-spacing:-.7px;font-weight:650}
+.dsd h2 {font-size:18px;overflow-wrap:anywhere}
+.dsd h3 {display:flex;align-items:center;gap:8px;font-size:15px;font-weight:620;letter-spacing:-.25px}
+.dsd p {font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.dsd svg:not(.sky) {width:17px;height:17px;flex-shrink:0;stroke-width:1.85}
+.dsd .line,.dsd button {display:flex;align-items:center;gap:8px;min-width:0}
+.dsd .space {flex:1}
+.dsd .scroll {overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;min-height:0}
+.dsd button {
+  font:inherit;font-weight:500;line-height:1.3;background:none;cursor:pointer;border:none;
+  color:var(--muted);padding:7px;min-height:30px;border-radius:7px;justify-content:center;transition:background .13s,color .13s;
+}
+.dsd button span,.dsd button b {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dsd button:disabled {opacity:.38;cursor:default}
+.dsd button:hover:not(:disabled) {background:var(--hover);color:var(--text)}
+.dsd button.outline,.dsd button.primary {padding:8px 13px;font-size:13px;letter-spacing:.05px;font-weight:550;min-height:35px}
+.dsd button.outline {background:var(--raised);border:1px solid var(--edge);color:var(--text)}
+.dsd button.primary {background:var(--accent);color:white;box-shadow:inset 0 1px #ffffff38}
+.dsd button.primary:hover:not(:disabled) {background:#8866f3;color:white}
+.dsd button.danger {color:var(--danger)}
+.dsd :is(input,textarea,select) {
+  font:inherit;font-weight:400;font-size:14px;color:var(--text);width:100%;padding:9px 11px;
+  background:color-mix(in srgb,var(--base) 78%,var(--surface));border:1px solid var(--edge);
+  border-radius:7px;min-width:0;outline:none;
+}
+.dsd :focus-visible {outline:2px solid var(--lav);outline-offset:1px}
+.dsd input[type=checkbox] {width:16px;height:16px;accent-color:var(--accent);margin:0;cursor:pointer}
+.dsd textarea {resize:vertical;min-height:65px;line-height:1.55}
+.dsd label {display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.dsd label.line {flex-direction:row}
+.dsd small {font-size:12px;color:var(--muted);font-weight:400}
+.dsd .vline {height:21px;width:1px;background:var(--edge);margin:0 7px;flex-shrink:0}
+.dsd .toolbar {flex-shrink:0;height:65px;border-bottom:1px solid var(--edge);background:var(--surface);padding:0 20px;gap:9px}
+.dsd .brand {font-size:16px;letter-spacing:-.5px;gap:11px;flex-shrink:0;margin-right:6px}
+.dsd .brand b {font-weight:650}
+.dsd .logo,.dsd .cover i {display:grid;place-items:center;background:var(--accent);border-radius:9px;color:white;width:33px;height:33px;box-shadow:inset 0 1px 2px #ffffff36;flex-shrink:0}
+.dsd .logo svg,.dsd .cover i svg {width:22px;height:22px}
+.dsd .project {gap:10px;color:var(--text);max-width:28%;padding:8px 9px}
+.dsd .project svg {color:var(--muted)}
+.dsd .project svg:last-child {width:15px}
+.dsd main {display:flex;flex:1;min-height:0;position:relative}
+.dsd nav,.dsd aside,.dsd .board {display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--surface)}
+.dsd nav {width:clamp(230px,20%,310px);border-right:1px solid var(--edge)}
+.dsd .cover {position:relative;height:clamp(124px,10.6cqw,160px);flex-shrink:0;background:#211e47;overflow:hidden}
+.dsd .cover .sky {width:100%;height:100%;display:block}
+.dsd .cover button {position:absolute;inset:auto 0 0;width:100%;padding:28px 17px 15px;justify-content:start;gap:11px;border-radius:0;color:white;background:linear-gradient(transparent,#10111ad9)}
+.dsd .cover button:hover {background:linear-gradient(transparent,#10111a);color:white}
+.dsd .cover i {border-radius:11px;width:37px;height:37px;background:#825af1;border:1px solid #c7b1ff87}
+.dsd .cover b {letter-spacing:-.45px;font-size:16px;font-weight:650;text-shadow:0 1px 4px #181527}
+.dsd .cover button>svg {margin-left:auto}
+.dsd .filter {position:relative;margin:16px 15px 8px;color:var(--muted)}
+.dsd .filter input {font-size:13px;padding:8px 12px 8px 34px}
+.dsd .filter svg {position:absolute;top:10px;left:11px;width:15px;height:15px}
+.dsd input::placeholder,.dsd textarea::placeholder {color:var(--muted);opacity:.85}
+.dsd .tree {flex:1;padding:0 10px 12px}
+.dsd .tree section {margin:10px 0 15px}
+.dsd .tree .line {gap:0;margin-bottom:3px}
+.dsd .tree .line button {min-height:25px;padding:4px}
+.dsd .tree .line svg {width:15px;height:15px;stroke-width:2.2}
+.dsd .tree .tree-title {justify-content:start;text-transform:uppercase;letter-spacing:1.05px;font-size:11px;font-weight:700;flex:1}
+.dsd button.leaf {justify-content:start;padding:7px 12px 7px 18px;font-size:14px;min-height:34px;font-weight:450;gap:10px;width:100%;margin:1px 0}
+.dsd .leaf svg:first-child {width:18px;height:18px;opacity:.88}
+.dsd .leaf svg:last-child {width:14px;height:14px}
+.dsd button.leaf.selected {background:var(--tint);color:var(--lav);font-weight:550}
+.dsd .bottom {justify-content:start;gap:11px;padding:16px 22px;border-top:1px solid var(--edge);border-radius:0;font-size:13px}
+.dsd .board {background:var(--base);flex:1}
+.dsd .tabs,.dsd .panel-title {height:54px;flex-shrink:0;padding:0 22px;border-bottom:1px solid var(--edge);background:var(--surface)}
+.dsd .tabs {gap:20px}
+.dsd .tabs button {font-size:13px;gap:8px;padding:0 2px;border-radius:0;height:100%;position:relative;font-weight:550}
+.dsd .tabs button:hover {background:none}
+.dsd .tabs button.active {color:var(--lav)}
+.dsd .tabs button.active::after {content:"";position:absolute;inset:auto 0 -1px;height:2px;background:#9976ff}
+.dsd .valid {color:var(--good)}
+.dsd .tabs .valid {background:color-mix(in srgb,var(--good) 9%,transparent);gap:6px;height:26px;min-height:0;padding:0 10px;border-radius:14px;font-size:12px}
+.dsd .tabs .valid svg {width:14px;height:14px}
+.dsd .warn {color:#efb966}
+.dsd .canvas {padding:25px clamp(18px,2.2cqw,40px) 36px;flex:1;container:canvas / inline-size}
+.dsd .heading {margin-bottom:5px}
+.dsd .stats {gap:6px;font-size:13px;color:var(--muted);margin:2px 0 23px}
+.dsd .stats svg {width:14px;height:14px}
+.dsd .stats i {border-radius:50%;width:3px;height:3px;margin:0 5px;background:var(--muted);opacity:.65}
+.dsd .group {border:1px solid var(--edge);border-radius:11px;overflow:hidden;background:var(--surface);margin:16px 0}
+.dsd .group>div {padding:0 12px;gap:8px;height:43px;background:var(--surface)}
+.dsd .group>div+div {border-top:1px solid color-mix(in srgb,var(--edge) 72%,transparent)}
+.dsd .group>div:hover {background:color-mix(in srgb,var(--surface) 97%,var(--text))}
+.dsd .group .group-title {background:var(--raised);height:48px}
+.dsd .group .rowname {justify-content:start;flex:1;gap:11px;color:var(--text);height:100%;font-weight:450;padding-left:4px}
+.dsd .group .rowname:hover {background:none}
+.dsd .group .rowname svg {color:var(--muted);width:18px;height:18px}
+.dsd .group-title .rowname {font-weight:620;font-size:15px;letter-spacing:-.2px}
+.dsd .group-title .rowname svg {color:var(--folder);fill:color-mix(in srgb,var(--folder) 14%,transparent);width:19px;height:19px}
+.dsd .group-title small {font-size:11px;background:var(--hover);border-radius:5px;padding:2px 6px;font-weight:550}
+.dsd .group svg.grip {width:15px;height:17px;cursor:grab;color:var(--muted);opacity:.56}
+.dsd .group .access {font-size:12px;gap:6px;font-weight:450;margin-right:6px}
+.dsd .access svg {height:14px;width:14px}
+.dsd .group .private {color:#eeaf78}
+.dsd .group .announcements {color:#91b9ec}
+.dsd .group .selected {background:var(--tint)!important;box-shadow:inset 3px 0 #9776ff}
+.dsd .selected .rowname,.dsd .selected .rowname svg {color:var(--lav);font-weight:550}
+.dsd [data-drop=true] {outline:2px solid var(--lav);outline-offset:-2px}
+.dsd aside {width:clamp(273px,24.5%,370px);border-left:1px solid var(--edge)}
+.dsd .panel-title {font-weight:600;gap:10px;padding-right:13px}
+.dsd .panel-title>svg,.dsd h3 svg {color:var(--muted)}
+.dsd .fields {display:flex;flex-direction:column;gap:18px;padding:22px}
+.dsd .fields>* {flex-shrink:0}
+.dsd .fields h3 {margin-bottom:1px}
+.dsd .fields h3 svg {color:var(--lav);width:18px;height:18px}
+.dsd .select {position:relative;display:flex;align-items:center}
+.dsd .select svg {position:absolute;left:12px;color:var(--muted);pointer-events:none;width:16px}
+.dsd .select svg:last-child {left:auto;right:11px;width:15px}
+.dsd .select select {appearance:none;padding:9px 31px 9px 37px;text-overflow:ellipsis}
+.dsd input.switch {appearance:none;border:0;background:#454855;width:34px;height:19px;border-radius:12px;padding:3px}
+.dsd .switch:checked {background:var(--accent)}
+.dsd .switch::after {display:block;content:"";height:13px;width:13px;background:white;border-radius:50%;transition:transform .15s}
+.dsd .switch:checked::after {transform:translateX(15px)}
+.dsd .divider {height:1px;margin:4px 0;background:var(--edge)}
+.dsd .inherit {padding:11px;background:var(--hover);font-size:13px;justify-content:start}
+.dsd footer {height:32px;flex-shrink:0;border-top:1px solid var(--edge);color:var(--muted);padding:0 18px;font-size:12px;background:var(--surface)}
+.dsd footer svg {width:14px!important;height:14px!important}
+.dsd footer .vline {height:13px}
+.dsd dialog {color:inherit;background:var(--surface);width:min(480px,95vw);padding:0;max-height:88vh;box-shadow:0 14px 80px #0006;outline:none;border:1px solid var(--edge);border-radius:14px;margin:auto}
+.dsd dialog::backdrop,.dsd .scrim {background:#07080db5}
+.dsd dialog form {display:flex;flex-direction:column;gap:15px;padding:22px}
+.dsd dialog .code {font:12px/1.5 monospace;white-space:pre}
+.dsd .alert {padding:12px 18px;background:#491e29;color:#ffced0;overflow-wrap:anywhere}
+.dsd .left-toggle {display:none}
+@container designer (max-width:759px) {
+  .dsd nav {display:none}
+  .dsd nav.reveal {position:absolute;display:flex;inset:0 auto 0 0;z-index:4;width:min(290px,95%)}
+  .dsd .left-toggle {display:flex}
+  .dsd .scrim {position:absolute;inset:0;z-index:2}
+  .dsd .brand b {display:none}
+  .dsd .project {max-width:40%}
+  .dsd .tabs {gap:14px}
+}
+@container designer (max-width:759px) {
+  .dsd aside {position:absolute;inset:0 0 0 auto;z-index:3;width:min(340px,95%)}
+  .dsd .toolbar {gap:4px;padding:0 10px;height:54px}
+  .dsd .toolbar button:is(.primary,.outline) span,.dsd .toolbar .vline {display:none}
+  .dsd .toolbar button,.dsd .toolbar button:is(.primary,.outline) {padding:6px}
+  .dsd .tabs {padding:0 13px;gap:12px;overflow:auto}
+  .dsd .canvas {padding:17px 12px}
+}
+@container canvas (max-width:440px) {
+  .dsd h1 {font-size:18px}
+  .dsd .stats,.dsd .group .access {font-size:11px;gap:4px}
+  .dsd .group>div {padding:0 6px;gap:3px}
+  .dsd .heading button {font-size:12px;padding:6px}
+}
+@container designer (max-width:460px) {
+  .dsd .tabs button {font-size:12px;gap:4px}
+  .dsd .tabs button span,.dsd .project svg:first-child,.dsd footer .space~* {display:none}
+  .dsd .brand {margin-right:0}
+  .dsd .tabs {gap:8px}
+}
+@container designer (min-width:760px) and (max-width:1050px) {
+  .dsd .toolbar {gap:4px;padding:0 12px;height:54px}
+  .dsd .brand {font-size:14px;gap:7px;margin:0}
+  .dsd .project {max-width:30%;font-size:13px;gap:7px}
+  .dsd nav {width:23%}
+  .dsd .cover {height:112px}
+  .dsd .cover button {padding:24px 9px 10px;gap:6px}
+  .dsd .cover i {width:27px;height:27px}
+  .dsd .cover b {font-size:13px}
+  .dsd .cover button>svg {display:none}
+  .dsd .tree {padding:0 6px}
+  .dsd .tree .tree-title {font-size:10px;letter-spacing:.65px}
+  .dsd button.leaf {padding:5px 9px;font-size:13px;gap:7px;min-height:29px}
+  .dsd .filter {margin:10px 9px 0}
+  .dsd .filter input {font-size:12px}
+  .dsd .tabs,.dsd .panel-title {gap:9px;padding:0 12px;height:46px}
+  .dsd .tabs button {font-size:12px;gap:5px}
+  .dsd .canvas {padding:14px}
+  .dsd .group>div {height:36px}
+  .dsd .group .group-title {height:41px}
+  .dsd .group .rowname {font-size:13px;gap:7px}
+  .dsd aside {width:27.5%}
+  .dsd .fields {padding:14px;gap:14px}
+  .dsd .fields label,.dsd .fields button {font-size:12px}
+  .dsd .fields .line {gap:3px}
+  .dsd .fields button {padding:7px}
+  .dsd .fields :is(input:not([type=checkbox]),textarea,select) {font-size:13px;padding-block:7px}
+}
+[data-theme="light"] .dsd .group .private {color:#925016}
+[data-theme="light"] .dsd .group .announcements {color:#225b92}
+[data-theme="light"] .dsd .group-title .rowname svg {filter:brightness(.7)}
+[data-theme="light"] .dsd .warn {color:#89520c}
+@media (prefers-reduced-motion:reduce) {
+  .dsd button,.dsd .switch::after {transition:none}
+}
