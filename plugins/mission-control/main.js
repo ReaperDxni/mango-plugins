@@ -420,6 +420,10 @@ function costText(usd) {
   return '$' + usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 5 })
 }
 
+function estimateText(usd, format = formatCost) {
+  return '≈ ' + format(usd)
+}
+
 function measuredUsage(thread, live) {
   const row = blankStats()
   for (const message of thread?.messages ?? []) countUsage(row, message?.usage)
@@ -1677,7 +1681,7 @@ export function activate(mango) {
         const name = key => breakdown.value === 'projects' ? labels.value.get(key) :
           breakdown.value === 'chats' ? mangoTitle(key) : key
         const metrics = row => [
-          row.tokens.toLocaleString(), costText(row.costUsd), row.pricedByRate ? '≈' + costText(row.estimated) : '—',
+          row.tokens.toLocaleString(), costText(row.costUsd), row.pricedByRate ? estimateText(row.estimated, costText) : '—',
           (row.unpriced - row.pricedByRate).toLocaleString(), row.turns, row.turns ? Math.round(row.ok * 100 / row.turns) + '%' : '—',
           row.timed ? duration(row.ms / row.timed) : '—', row.files,
         ]
@@ -2207,7 +2211,7 @@ export function activate(mango) {
             return h('div',{class:'mc-message'},[
               h('b',{},[m.createdAt ? new Date(m.createdAt).toLocaleString() : '',m.outcome].filter(Boolean).join(' · ')),
               [cost.tokens.toLocaleString()+' tokens',cost.costUsd!=null ? costText(cost.costUsd)+' reported' : '',
-                cost.pricedByRate ? '≈'+costText(cost.estimated)+' API est.' : '',m.files+' files',
+                cost.pricedByRate ? estimateText(cost.estimated, costText) + ' API est.' : '',m.files+' files',
                 m.elapsedMs!=null ? duration(m.elapsedMs) : ''].filter(Boolean).join(' · '),
             ])
           }),
@@ -2393,7 +2397,7 @@ export function activate(mango) {
         const cardRate = thread.agent === 'codex' && rates.value[thread.model]
         const localUsage = usageFor(thread)
         const estimate = cardRate && localUsage.unpriced ? (localUsage.input * cardRate.input + localUsage.output * cardRate.output) / 1e6 : null
-        const used = mango.settings.get('showUsage') ? [estimate != null ? '≈' + formatCost(estimate) : '',usageLine(usage)].filter(Boolean).join(' · ') : ''
+        const used = mango.settings.get('showUsage') ? [estimate != null ? estimateText(estimate) : '',usageLine(usage)].filter(Boolean).join(' · ') : ''
         const pct = mango.settings.get('showUsage') ? contextPct(thread) : null
         return h('div', {
           key: id, class: ['mc-card', picked.value.has(id) && 'mc-selected'],
@@ -2902,7 +2906,7 @@ export function activate(mango) {
                   title: [
                     countedProjects + (countedProjects === 1 ? ' project' : ' projects'),
                     usage.costUsd != null && costText(usage.costUsd) + ' reported',
-                    usage.pricedByRate && '≈' + costText(usage.estimated) + ' API estimate',
+                    usage.pricedByRate && estimateText(usage.estimated, costText) + ' API estimate',
                     usage.unpriced > usage.pricedByRate && (usage.unpriced - usage.pricedByRate).toLocaleString() + ' unpriced',
                     usage.tokens.toLocaleString() + ' tokens',
                   ].filter(Boolean).join(' · '),
@@ -2917,7 +2921,7 @@ export function activate(mango) {
                   !usage || (!usage.tokens && usage.costUsd == null) ? countedProjects + (countedProjects === 1 ? ' project' : ' projects') : '',
                   period.value !== 'all' && usage ? periods[period.value] : '',
                   formatCost(usage?.costUsd),
-                  usage?.pricedByRate ? '≈' + formatCost(usage.estimated) : '',
+                  usage?.pricedByRate ? estimateText(usage.estimated) : '',
                   usage?.tokens ? formatTokens(usage.tokens) + ' tokens' : '',
                 ].filter(Boolean).join(' · '))
               : null,

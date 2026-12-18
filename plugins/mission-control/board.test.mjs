@@ -177,9 +177,11 @@ test('live Codex API estimate changes with tokens, and a final reported cost sup
   const b = board({ threads: [thread] })
   const summary = () => b.find(n => n.props?.class === 'mc-sum').children
   b.agentEvent('one', { type:'usage',usage:{ input: 1000000 } })
-  assert.match(summary(), /≈\$8.00 · 1M tokens/)
+  assert.equal(summary(), '≈ $8.00 · 1M tokens')
+  assert.ok(b.find(n => n.props?.class === 'mc-meta' && n.children === summary()))
   b.agentEvent('one', { type:'usage',usage:{ input: 1000000, output: 10000 } })
-  assert.match(summary(), /≈\$8.40 · 1M tokens/)
+  assert.equal(summary(), '≈ $8.40 · 1M tokens')
+  assert.match(b.find(n => n.props?.class === 'mc-sum').props.title, /≈ \$8\.40 API estimate/)
   b.agentEvent('one', { type:'turn-end' })
   thread.messages.push({role:'agent',parts:[],usage:{input:1000000,output:10000,costUsd:1.75}})
   assert.doesNotMatch(summary(), /≈/)
