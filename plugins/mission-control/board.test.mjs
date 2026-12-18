@@ -291,3 +291,42 @@ test('compact header keeps exact costs, token and project counts available on ho
   assert.ok(b.find(n=>n.props?.class==='mc-breakdown'))
   assert.ok(b.find(n=>n.props?.class==='mc-chevron'))
 })
+
+test('top bar omits Tools, Commands and Fullscreen in board, dashboard and privacy views', () => {
+  const b = board({})
+  const compact = view => {
+    assert.ok(view.find(n => n.props?.class === 'mc-top'))
+    assert.equal(view.find(n => n.type === 'button' && ['Tools ▾','Commands','Fullscreen'].includes(n.children)), undefined)
+  }
+  compact(b)
+  b.click('Dashboard')
+  assert.ok(b.find(n => n.children === 'Exit dashboard'))
+  compact(b)
+  b.click('Exit dashboard')
+  compact(board({view:{privacy:true}}))
+})
+
+test('Ctrl+K retains board actions after removing the toolbar buttons', () => {
+  const b = board({threads:[{id:'one',title:'Work',projectPath:'/a',status:'error',
+    messages:[{role:'user',parts:[{type:'text',text:'Continue'}]}]}]})
+  b.find(n => n.props?.tabindex === -1 && n.props.onKeydown).props.onKeydown({
+    ctrlKey:true,key:'k', target:{matches:()=>false,focus(){}},preventDefault(){},stopPropagation(){},
+  })
+  for (const name of ['Templates','Automations','Health & windows','Save workspace profile…','Retry all failed…']) {
+    assert.ok(b.find(n=>n.props?.role==='option' && n.children===name),name)
+  }
+  b.click('Automations')
+  assert.ok(b.find(n=>n.type==='dialog' && n.props['aria-label']==='Automation rules'))
+})
+
+test('chats already running on first render get a topic from earlier requests without a status event', () => {
+  const t = { id:'one',projectPath:'/a',status:'running',title:'Next steps',agent:'codex',
+    messages:['Improve the player movement','ja','weiter','mach das','okay'].map(text =>
+      ({role:'user',parts:[{type:'text',text}]})) }
+  const auto = state => board({threads:[t], ...state}).find(n=>n.props?.class==='mc-tag')?.children
+  assert.equal(auto({}), 'Gameplay')
+  assert.equal(auto({view:{autoTags:false}}),undefined)
+  assert.equal(auto({organizer:{one:{autoTags:false}}}),undefined)
+  assert.equal(auto({organizer:{one:{tags:['My topic']}}}),'My topic')
+  assert.equal(auto({view:{privacy:true}}),undefined)
+})

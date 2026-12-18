@@ -251,7 +251,7 @@ const topics = [
   ['Level Design', /\b(?:level[ -]?(?:design|editor|layout)|map design)\b/],
   ['Game AI', /\b(?:game ai|gegner[ -]?ki|enemy ai|navmesh|pathfinding)\b/],
   ['UI/HUD', /\b(?:hud|health ?bar|lebensleiste|in[ -]?game ui)\b/],
-  ['Gameplay', /\b(?:gameplay|spielmechanik\w*|player ?controller|player movement)\b/],
+  ['Gameplay', /\b(?:gameplay|spielmechanik\w*|player ?controller|player movement|spielerbewegung|charaktersteuerung|jump mechanic|bewegungssteuerung)\b/],
   ['Game Design', /\b(?:game[ -]?design|spieldesign)\b/],
   ['Playtest', /\bplay[ -]?tests?\b/],
   ['Balancing', /\b(?:balancing|game balance)\b/],
@@ -262,32 +262,45 @@ const topics = [
   ['Animation', /\b(?:animations?|animationen|animator|keyframes?)\b/],
   ['Audio', /\b(?:audio|sfx|sound(?:s|effekte?)?|musik|music)\b/],
   ['Optimization', /\b(?:performance|optimi[sz]ation|optimierung|framerate|fps)\b/],
-  ['Unity', /\b(?:unity(?:3d)?|monobehaviour|gameobjects?|prefabs?)\b/],
+  ['Unity', /\b(?:unity(?:3d)?|monobehaviour|gameobjects?|prefabs?|scriptableobjects?|unityeditor|unityengine|unitypackage)\b/],
   ['Game Dev', /\b(?:game[ -]?dev(?:elopment)?|spiele?entwicklung)\b/],
-  ['Frontend', /\b(?:frontend|css|html|vue|react|ui|layout|dashboard|buttons?|dropdown|oberfl[aä]che|menü|tooltips?)\b/],
+  ['Frontend', /\b(?:frontend|css|html|vue|react|ui|layout|dashboard|buttons?|dropdown|oberfl[aä]che|menüs?|tooltips?|sidebar|seitenleiste|kopfzeile|fullscreen|vollbild|kartenlayout|card layout)\b/],
   ['Backend', /\b(?:backend|datenbank|database|sql|rest api|api[ -]?endpoint|postgres\w*)\b/],
   ['Bugfix', /\b(?:bugs?|bugfix|fehler|crashes|crash|absturz|exception)\b/],
   ['Testing', /\b(?:tests?|testen|unit[ -]?tests?|pytest|playwright)\b/],
+  ['Plugins', /\b(?:plugins?|plug-ins?|mission control|flight recorder)\b/],
+  ['Git', /\b(?:github|gitlab|git|pull requests?|merge requests?|rebase)\b/],
+  ['Build', /\b(?:builds?|kompilieren|kompilierung|compiler|deployment|deployen)\b/],
+  ['Refactoring', /\b(?:refactor(?:ing|en)?|umstrukturieren)\b/],
   ['Docs', /\b(?:readme|documentation|doku(?:mentation)?)\b/],
 ]
 const tagPresets = topics.map(([tag]) => tag).sort()
 export function detectTopic(thread) {
   const match = text => {
-    const sample = text.slice(0, 1500).toLowerCase()
+    const sample = (text.length > 3000 ? text.slice(0, 1500) + '\n' + text.slice(-1500) : text).toLowerCase()
     return topics.find(([,pattern]) => pattern.test(sample))?.[0]
   }
-  let remaining = 3
   const messages = thread.messages ?? []
-  for (let i = messages.length - 1; i >= 0 && remaining; i--) {
-    const m = messages[i]
-    if (m.role !== 'user' || m.fromAgent) continue
-    const text = m.parts?.find(p => p.type === 'text' && p.text)?.text
-    if (!text) continue
-    const tag = match(text)
-    if (tag) return tag
-    remaining--
+  let index = messages.length
+  const scan = count => {
+    while (index && count) {
+      const m = messages[--index]
+      if (m.role !== 'user' || m.fromAgent) continue
+      let hasText = false
+      for (const part of m.parts ?? []) {
+        if (part.type !== 'text' || !part.text?.trim()) continue
+        hasText = true
+        const tag = match(part.text)
+        if (tag) return tag
+      }
+      if (hasText) count--
+    }
   }
-  return match(thread.title || '')
+  // Existing runs may have many short follow-ups. Only look further back
+  // when neither the recent requests nor the title identifies the topic.
+  const recent = 3
+  const activeLimit = 30
+  return scan(recent) ?? match(thread.title || '') ?? (inPlay(thread) ? scan(activeLimit - recent) : undefined)
 }
 
 export function chatTags(manual, topic) {
@@ -1388,10 +1401,14 @@ export function activate(mango) {
   }
   // Cache per chat so usage updates don't reclassify the whole board.
   const detected = new WeakMap()
+  const topicCheck = ref(0)
   const topicOf = t => {
     if (!view.value.autoTags || view.value.privacy) return undefined
     if (t.remoteWindow) return t.topic
-    if (!detected.has(t)) detected.set(t, computed(() => detectTopic(t)))
+    if (!detected.has(t)) detected.set(t, computed(() => {
+      if (inPlay(t)) void topicCheck.value
+      return detectTopic(t)
+    }))
     return detected.get(t).value
   }
   const { peers, reveal, sendSettlement, request, stale } = linkWindows(mango, starts, {
@@ -1550,6 +1567,8 @@ export function activate(mango) {
       const now = ref(Date.now())
       let timer
       onMounted(() => {
+        // Refresh active chats already cached by the window bridge before this board opened.
+        topicCheck.value++
         back()
         window.addEventListener('blur', leaving)
         window.addEventListener('focus', back)
@@ -1878,6 +1897,7 @@ export function activate(mango) {
           ['Display settings', () => { patch({ dashboard: false }); displayOpen.value = true }],
           ['Toggle privacy', () => patch({ privacy: !view.value.privacy })],
           ['Toggle dashboard', () => patch({ dashboard: !view.value.dashboard })],
+          ...boardActions(chats),
           ...savedViews.value.map(entry => ['View · ' + entry.name, () => loadView(entry)]),
           ...chats.map(t => [labels.value.get(t.projectPath) + ' · ' + t.title, () => open(t.id)]),
         ].filter(([name]) => name.toLowerCase().includes(palette.value.trim().toLowerCase())).slice(0, 20)
@@ -2683,8 +2703,9 @@ export function activate(mango) {
         const settings = Object.fromEntries(keys.filter(k=>Object.hasOwn(view.value,k)).map(k=>[k,view.value[k]]))
         patch({profiles:[...profiles.filter(x=>x.name!==name),{name,settings}]})
       }
+      const canRetry = t => t.status === 'error' && !t.remoteWindow && !t.parentId && !t.archived && lastRequest(t)
       const retryAll = async chats => {
-        const items = chats.filter(t => !t.remoteWindow && !t.parentId && !t.archived && t.status === 'error' && lastRequest(t))
+        const items = chats.filter(canRetry)
           .map(t => ({id:t.id,title:t.title,updated:t.updatedAt,text:lastRequest(t)}))
         if (!items.length) return failed('No local failures with a text request in this view')
         if (!await mango.ui.confirm({title:'Resend last text requests · '+items.length,
@@ -2700,16 +2721,18 @@ export function activate(mango) {
         const ids = list.filter(t=>boardStatus(t)==='finished' && (!t.remoteWindow || t.direct)).map(t=>t.id)
         if (ids.length) openPreview(editing(ids[0]),ids)
       }
-      const toolsMenu = (e,list) => mango.ui.contextMenu(e.currentTarget, [
-        {label:'Review finished',icon:'list-checks',disabled:!list.some(t=>boardStatus(t)==='finished'),onSelect:()=>startReview(list)},
-        {label:'Retry all failed…',icon:'rotate-cw',disabled:!list.some(t=>t.status==='error' && !t.remoteWindow),onSelect:()=>retryAll(list)},
-        {label:'Templates',icon:'notebook',onSelect:()=>showPane('templates','Agent templates',{project:mango.workspace.activeProject()})},
-        {label:'Automations',icon:'workflow',onSelect:()=>showPane('rules','Automation rules',
-          { trigger:'finished', project:'', contains:'', operation:'tag', tag:'Review', delay:'5', days:'7' })},
-        {label:'Health & windows',icon:'activity',onSelect:()=>showPane('health','Health & windows')},
-        {label:'Save workspace profile…',icon:'panels-top-left',divider:true,onSelect:saveProfile},
-        ...(view.value.profiles || []).map(x=>({label:x.name,icon:'layout-grid',onSelect:()=>patch(x.settings)})),
-      ])
+      const boardActions = list => [
+        ...(list.some(t=>boardStatus(t)==='finished' && (!t.remoteWindow || t.direct))
+          ? [['Review finished', () => startReview(list)]] : []),
+        ...(list.some(canRetry)
+          ? [['Retry all failed…', () => retryAll(list)]] : []),
+        ['Templates', () => showPane('templates','Agent templates',{project:mango.workspace.activeProject()})],
+        ['Automations', () => showPane('rules','Automation rules',
+          { trigger:'finished', project:'', contains:'', operation:'tag', tag:'Review', delay:'5', days:'7' })],
+        ['Health & windows', () => showPane('health','Health & windows')],
+        ['Save workspace profile…', saveProfile],
+        ...(view.value.profiles || []).map(x=>['Profile · ' + x.name, () => patch(x.settings)]),
+      ]
       const healthPanel = () => [
         ...windowOptions().map(id=>line(windowLabel(id), threads().filter(t=>(t.remoteWindow || selfId)===id).length+' chats',
           action('Rename',()=>{ closePane(); void nameWindow(id) }))),
@@ -2851,17 +2874,10 @@ export function activate(mango) {
         const activeCards = shown.flatMap(c => c.cards).map(c => c.thread)
         const chosen = activeCards.filter(t => !t.remoteWindow && picked.value.has(t.id))
         const hiddenPicks = picked.value.size - chosen.length
-        const fullScreen = async e => {
-          try {
-            if (document.fullscreenElement) await document.exitFullscreen()
-            else await e.currentTarget.closest('.mc').requestFullscreen()
-          } catch { patch({ dashboard: true }) }
-        }
         if (view.value.privacy) return h('div', { class: 'mc' }, [
           h('div', { class: 'mc-top' }, [
             h('div', { class: 'mc-title' }, 'Mission Control · Privacy'),
             action('Show chats', () => patch({ privacy: false })),
-            action('Fullscreen', fullScreen),
           ]),
           h('div', { class: 'mc-chips' }, counts.map(([,label,n]) => h('span', { class: 'mc-meter' }, label + ' · ' + n))),
           h('div', { class: 'mc-board' }, STATUS_GROUPS.map(({ key, title }) => {
@@ -2906,9 +2922,6 @@ export function activate(mango) {
                 ].filter(Boolean).join(' · '))
               : null,
             h('div', { class: 'mc-spacer' }),
-            !view.value.dashboard ? action('Tools ▾',e=>toolsMenu(e,activeCards)) : null,
-            action('Fullscreen', fullScreen),
-            !view.value.dashboard ? action('Commands', e => togglePalette(e.currentTarget)) : null,
             action(view.value.dashboard ? 'Exit dashboard' : 'Dashboard', () => patch({ dashboard: !view.value.dashboard })),
             h('button', { type: 'button', class: 'mc-text-btn mc-display',
               'aria-expanded': String(displayOpen.value),

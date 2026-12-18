@@ -108,3 +108,18 @@ test('manual tags come first, are never mutated and cannot be duplicated by auto
   assert.deepEqual(chatTags(tags,'Physics'),['Review','unity','Physics'])
   assert.deepEqual(chatTags(tags),['Review','unity'])
 })
+
+test('active topic checks prefer recent user text, then the title, then older requests', () => {
+  const request = text => ({ role:'user', parts:[{type:'text',text}] })
+  const t = {title:'Next steps',messages:[request('UnityEngine'), request('ja'), request('ok'), request('weiter'),
+    {...request('Physics'),fromAgent:true},{...request('Gameplay'),role:'agent'}]}
+  for (const status of ['running','waiting','queued']) assert.equal(detectTopic({...t,status}),'Unity')
+  t.status='running'
+  t.title='GitHub'
+  assert.equal(detectTopic(t),'Git')
+  t.messages.push({role:'user',parts:[{type:'text',text:'Bitte'},{type:'text',text:'x'.repeat(4000)+' Kopfzeile'}]})
+  assert.equal(detectTopic(t),'Frontend')
+  t.title='Next steps'
+  t.messages.push(...Array(30).fill(request('weiter')))
+  assert.equal(detectTopic(t),undefined)
+})

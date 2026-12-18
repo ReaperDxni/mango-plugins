@@ -67,22 +67,22 @@ Click the header to inspect **Today**, **Yesterday**, the last **7** or **30** c
 
 ### Windows and reviewing
 
-Use the window selector to switch between all connected windows and a single window. **Tools → Health & windows** lists connections, window names, quiet jobs, pending sequences and snoozed chats. Install the same plugin version in every window.
+Use the window selector to switch between all connected windows and a single window. **Ctrl/Cmd+K → Health & windows** lists connections, window names, quiet jobs, pending sequences and snoozed chats. Install the same plugin version in every window.
 
-**Quick preview** displays up to six recent text messages, each limited to 12,000 characters, and reported changes. Review unread results in sequence with **Tools → Review finished**. You can reply, mark read, skip, or settle from the preview. Undo briefly restores working status after settling. The original tab layout stays closed.
+**Quick preview** displays up to six recent text messages, each limited to 12,000 characters, and reported changes. Review unread results in sequence with **Ctrl/Cmd+K → Review finished**. You can reply, mark read, skip, or settle from the preview. Undo briefly restores working status after settling. The original tab layout stays closed.
 
 Window updates carry metadata and aggregate statistics. Preview, run history, approval details and remote actions use targeted requests between windows of the same Mango installation. The owner checks that an approval is still pending and unchanged before applying the decision. Labels such as File or Terminal are hints based on the request title. Read the actual command before allowing it. Privacy mode suppresses previews and new direct requests in that window. **Display → Board** can enable message and filename search across windows. Each window searches its own text and returns matching chat IDs. Pins and organizer settings are shared locally.
 
 ### Organizing and workflows
 
 - Use **⋯ → Organize** to organize a chat. Running order remains stable. Urgent requests and active runs stay visible. A new run clears snooze.
-- **Auto-detect** assigns up to one topic using local English and German keywords. It checks your last three text requests, newest first, then the title. The topic follows the conversation. Other windows receive the topic label with the usual card metadata. Message text stays in the source window during detection. Disable detection per chat in **Organize** or globally in **Display → Cards**.
-- The first manual tag takes precedence on the card. Click it to filter, or click **+N** to manage the other tags. In **Organize**, search for presets such as Unity, Gameplay or Level Design, or type your own tag and press Enter. Save to keep your changes. Removing the automatic tag turns detection off for that chat. Manual tags and rule assignments stay in place when the topic changes. **Tools → Automations → Add tag** offers the same searchable presets.
-- **Display → Appearance** controls project and tag colors, rounding, spacing, timers, metadata and OLED mode. Save layout and filters under **Tools → Save workspace profile**. Delete profiles in **Health & windows**.
+- **Auto-detect** assigns up to one topic using local English and German keywords. It checks your last three text requests, newest first, then the title. When you open the board, it rechecks chats already running, queued or waiting. If the recent requests and title give no match, it looks back through up to 30 user requests in total for these chats. Unrecognized topics stay untagged. Other windows receive the topic label with the usual card metadata. Message text stays in the source window during detection. Disable detection per chat in **Organize** or globally in **Display → Cards**.
+- The first manual tag takes precedence on the card. Click it to filter, or click **+N** to manage the other tags. In **Organize**, search for presets such as Unity, Gameplay or Level Design, or type your own tag and press Enter. Save to keep your changes. Removing the automatic tag turns detection off for that chat. Manual tags and rule assignments stay in place when the topic changes. **Ctrl/Cmd+K → Automations → Add tag** offers the same searchable presets.
+- **Display → Appearance** controls project and tag colors, rounding, spacing, timers, metadata and OLED mode. Save layout and filters under **Ctrl/Cmd+K → Save workspace profile**. Delete profiles in **Health & windows**.
 - **While you were away** summarizes recently updated chats after an absence of at least one minute. **Display → Notifications** can play one reminder after five observed minutes of waiting.
-- **⋯ → Tasks & templates → Task queue** starts a sequence in an idle local chat. Separate prompts with a line containing three hyphens. Only a successful reply advances the queue. Cancel remaining work on the card or in Health. Unsent tasks live in memory only. **Tools → Retry all failed** asks for confirmation before resending text without attachments to eligible local chats in the current view.
-- **⋯ → Tasks & templates → Save as template** stores a prompt, agent, model and permission mode locally. **Tools → Templates** creates a draft for review. Avoid secrets in saved prompts.
-- **Tools → Automations** offers title and project filters. On success, failure or a waiting request, add a tag, pin a chat or notify. A separate delayed archive rule for settled chats starts disabled and requires explicit activation. Delays count from observation in the owner window. The plugin needs to be running for rules to execute. Rules cannot approve requests.
+- **⋯ → Tasks & templates → Task queue** starts a sequence in an idle local chat. Separate prompts with a line containing three hyphens. Only a successful reply advances the queue. Cancel remaining work on the card or in Health. Unsent tasks live in memory only. **Ctrl/Cmd+K → Retry all failed** asks for confirmation before resending text without attachments to eligible local chats in the current view.
+- **⋯ → Tasks & templates → Save as template** stores a prompt, agent, model and permission mode locally. **Ctrl/Cmd+K → Templates** creates a draft for review. Avoid secrets in saved prompts.
+- **Ctrl/Cmd+K → Automations** offers title and project filters. On success, failure or a waiting request, add a tag, pin a chat or notify. A separate delayed archive rule for settled chats starts disabled and requires explicit activation. Delays count from observation in the owner window. The plugin needs to be running for rules to execute. Rules cannot approve requests.
 
 ## Remote environments
 
@@ -120,14 +120,14 @@ The separate new-chat option switches newly created Ask chats to Accept edits wh
 
 - Open **⋯** on a card. **Agent settings** contains model and permissions, **Tasks & templates** includes branch and repeat, and **More actions** includes history, rename, archive and Mango Files. Retry opens a text prompt without attachments. Project defaults save the agent, model and permission mode for new chats.
 - Ctrl/Cmd-click cards to select them. The toolbar acts on selected chats in the current filter. Check the recipients before sending a shared message. **Mark all read** applies to the results in that group.
-- **Commands** or Ctrl/Cmd+K with the board focused searches chats and actions. New chat uses the focused project when only one is visible.
+- Press **Ctrl/Cmd+K** or **?** with the board focused to search chats and actions. New chat uses the focused project when only one is visible.
 - **Display → Cards** controls size, live activity, file changes, plan counts, hover previews and the five-minute inactivity hint. Counts come from reported plan updates. High context is flagged at 80% with usage enabled.
 - **Display → Board** offers project filters with counters, manual drag ordering within groups and a status-only privacy view. Privacy hides details in Mission Control and silences its alerts. Other Mango windows and app notifications are unaffected.
-- **Smart alerts** suppress completion notifications and completion sounds. **Fullscreen** uses the host fullscreen API and falls back to Dashboard if unavailable.
+- **Smart alerts** suppress completion notifications and completion sounds.
 
 ### Mission Control 0.9
 
-- **Views → Save current view** remembers the current search text, project and status filters, grouping, hidden groups, archive visibility and sorting. Recall views from the same menu or by name in **Commands**, or delete them in **Display → Board**. Saved views never change permissions.
+- **Views → Save current view** remembers the current search text, project and status filters, grouping, hidden groups, archive visibility and sorting. Recall views from the same menu or by name with **Ctrl/Cmd+K**, or delete them in **Display → Board**. Saved views never change permissions.
 - Click the usage total to compare projects or current models. The unpriced column counts tokens without a reported amount or applicable estimate. Model grouping uses the current model of each chat, including earlier replies.
 - **⋯ → More actions → Add board note** stores a searchable reminder in local plugin storage. Click the note to edit it or clear its text to remove it. Notes are not sent to agents. Avoid storing secrets in notes or saved searches.
 - Click the file count to review reported edits from the last reply. The preview stays fixed while new events arrive. Changes made outside reported edit/write tools may be absent.
