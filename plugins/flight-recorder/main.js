@@ -1,6 +1,6 @@
 /**
- * Flight Recorder reconstructs turns from Mango's open chat histories. Only filter preferences
- * and the optional time mark are stored. The exported helpers work without Vue or a running Mango instance.
+ * Flight Recorder reconstructs turns from Mango's open chat histories. Only preferences, the time
+ * mark and user-created review data are stored. The exported helpers work without Vue or a running Mango instance.
  */
 
 /** Only text parts belong in a request or answer. Leave thinking, notices and tool output in the chat. */
@@ -33,7 +33,7 @@ export function chatPictures(...groups) {
 }
 
 /** Markdown images are handled by Mango. Also recognize standalone local image names and file links. */
-export function linkedPictures(text, attachments = []) {
+export function linkedPictures(text, attachments = [], markdownOnly = false) {
   const paths = new Set()
   let fence = ''
   for (const line of text.split('\n')) {
@@ -44,6 +44,13 @@ export function linkedPictures(text, attachments = []) {
       continue
     }
     if (fence || /^(?:    |\t)/.test(line)) continue
+    if (markdownOnly) {
+      for (const match of line.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) {
+        const [picture] = linkedPictures('[image](' + match[1] + ')', attachments)
+        if (picture) paths.add(picture.path)
+      }
+      continue
+    }
     const raw = line.trim()
     const link = raw.match(/^\[[^\]]*\]\((.+)\)$/)
     const path = (link?.[1] || raw.replace(/^`([^`]+)`$/, '$1')).replace(/^<(.+)>$/, '$1')
@@ -91,7 +98,7 @@ function threadTurns(thread, byId) {
   // Sub-agents run in the worktree of their top-level chat.
   let root = thread
   const seen = new Set()
-  while (root.parentId && byId.has(root.parentId) && !seen.has(root.id)) {
+  while (root.parentId && byId?.has(root.parentId) && !seen.has(root.id)) {
     seen.add(root.id)
     root = byId.get(root.parentId)
   }
@@ -114,11 +121,19 @@ function threadTurns(thread, byId) {
       continue
     }
     if (message?.role !== 'agent') continue
+    const events = []
+    const childIds = []
     const tools = []
     const files = new Set()
     const patches = new Map()
     for (const part of parts) {
+      if (part?.type === 'text' && turnString(part.text).trim()) events.push({ kind: 'text', text: part.text })
+      if (part?.type === 'notice') events.push({ kind: 'notice', text: turnString(part.text), level: part.level })
+      if (part?.type === 'approval') events.push({ kind: 'approval', state: part.state })
       if (part?.type !== 'tool') continue
+      if (turnString(part.childId)) childIds.push(part.childId)
+      const event = { kind: 'tool', index: tools.length }
+      events.push(event)
       const tool = turnString(part.tool) || 'other'
       const target = turnString(part.target)
       const status = turnString(part.status) || 'unknown'
@@ -129,6 +144,8 @@ function threadTurns(thread, byId) {
         files.add(path)
         if (Array.isArray(part.diff) && part.diff.length) {
           if (!patches.has(path)) patches.set(path, [])
+          event.path = path
+          event.patch = patches.get(path).length
           patches.get(path).push(part.diff)
         }
       }
@@ -155,14 +172,14 @@ function threadTurns(thread, byId) {
       branch: turnString(thread.branch || root.branch),
       agent: turnString(thread.agent) || 'unknown',
       model: turnString(thread.model),
-      time, elapsedMs, finishedAt: elapsedMs == null ? null : started + elapsedMs,
+      time, started, usage: message.usage, elapsedMs, finishedAt: elapsedMs == null ? null : started + elapsedMs,
       status: turnStatus(message, index === messages.length - 1 ? thread.status : null),
       promptNumber: message.idle ? null : promptNumber,
       request: message.idle ? '' : request,
       answer,
       requestPictures: message.idle ? [] : [...attachments, ...linkedPictures(request, attachments)],
       answerPictures: [...images, ...linkedPictures(answer, [...attachments, ...images])],
-      files: [...files], tools, patches, errors,
+      files: [...files], tools, patches, errors, events, childIds,
     })
     request = ''
     attachments = []
@@ -171,7 +188,9 @@ function threadTurns(thread, byId) {
   }
   // Compute once per chat, before search, time and status filters hide individual turns.
   const timing = { totalMs: timedPrompts ? totalMs : null, timedPrompts }
+  const activeStart = result.at(-1)?.promptNumber ? liveStart(result.at(-1)) : null
   for (const turn of result) {
+    turn.activeStart = activeStart
     turn.promptCount = promptCount
     turn.timing = timing
   }
@@ -305,6 +324,68 @@ export function duration(ms) {
   return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + s % 60 + 's'
 }
 
+/** A live message has no final duration yet. Use the same start as Mango's elapsedMs. */
+export function liveStart(turn) {
+  return turn.elapsedMs == null && (turn.status === 'running' || turn.status === 'waiting')
+    && turn.started > 0 ? turn.started : null
+}
+
+function countLines(patches) {
+  let added = 0
+  let removed = 0
+  for (const patch of patches || []) {
+    for (const line of patch) {
+      if (line?.kind === 'add') added++
+      if (line?.kind === 'del') removed++
+    }
+  }
+  return { added, removed }
+}
+
+const measured = n => Number.isFinite(n) && n >= 0 ? n : null
+
+/** Count each reply once, never adding a cumulative live snapshot to its final usage. */
+export function chatAnalytics(turns, live) {
+  const paths = new Set()
+  let input = 0, output = 0, cost = 0, tokenReports = 0, costReports = 0
+  let added = 0, removed = 0, failed = 0, toolErrors = 0, edits = 0, patches = 0
+  const rows = []
+  for (const turn of turns) {
+    const usage = turn.usage ?? (live?.id === turn.id && liveStart(turn) ? live.usage : null)
+    const received = measured(usage?.input)
+    const sent = measured(usage?.output)
+    const price = measured(usage?.costUsd)
+    const tokens = received == null && sent == null ? null : (received ?? 0) + (sent ?? 0)
+    if (tokens != null) {
+      input += received ?? 0
+      output += sent ?? 0
+      tokenReports++
+    }
+    if (price != null) {
+      cost += price
+      costReports++
+    }
+    if (turn.status === 'error') failed++
+    for (const tool of turn.tools) {
+      if (tool.status === 'error') toolErrors++
+      if (tool.status === 'ok' && ['write', 'edit'].includes(tool.tool)) edits++
+    }
+    for (const path of turn.files) paths.add(path)
+    for (const group of turn.patches.values()) {
+      const lines = countLines(group)
+      added += lines.added
+      removed += lines.removed
+      patches += group.length
+    }
+    rows.push({ turn, tokens, costUsd: price })
+  }
+  return {
+    rows, input, output, tokenReports, costReports,
+    tokens: tokenReports ? input + output : null, costUsd: costReports ? cost : null,
+    files: paths.size, added, removed, edits, patches, failed, toolErrors,
+  }
+}
+
 export function activityBins(turns, start, end, size = 48) {
   const width = Math.max(1, (end - start + 1) / size)
   const bins = Array.from({ length: size }, (_, i) => ({
@@ -365,6 +446,240 @@ export function countChats(turns, states) {
   return counts
 }
 
+// Only the fields used for display may cross windows. In particular, never spread
+// a message or tool part here. They can contain thought blocks, output or answers.
+export function windowThread(thread, reading) {
+  const { id, title, projectPath, parentId, agent, model, branch, worktree, seen, status } = thread
+  const pictures = group => chatPictures(group).map(({ path, mime, name }) => ({ path, mime, name }))
+  const messages = []
+  for (const m of thread.messages ?? []) {
+    if (!m || !['user', 'agent'].includes(m.role)) continue
+    const parts = []
+    for (const p of m.parts ?? []) {
+      if (p?.type === 'text' || p?.type === 'notice') parts.push({ type: p.type, text: p.text, level: p.level })
+      if (p?.type === 'approval') parts.push({ type: p.type, state: p.state })
+      if (p?.type !== 'tool') continue
+      const { tool, target, status, summary, childId } = p
+      const diff = Array.isArray(p.diff) ? p.diff.filter(Boolean).map(({ kind, text }) => ({ kind, text })) : undefined
+      parts.push({ type: 'tool', tool, target, status, summary, childId, diff, images: pictures(p.images) })
+    }
+    const { role, createdAt, elapsedMs, idle, outcome } = m
+    const u = m.usage ?? (reading?.id === JSON.stringify([id, m.id]) ? reading.usage : null)
+    const usage = u && { input: u.input, output: u.output, costUsd: u.costUsd }
+    messages.push({ id: m.id, role, createdAt, elapsedMs, idle, outcome, parts, usage, attachments: pictures(m.attachments) })
+  }
+  return { id, title, projectPath, parentId, agent, model, branch, worktree, seen, status, messages }
+}
+
+function localChats(mango) {
+  const chats = new Map(mango.chat.list().map(t => [t.id, t]))
+  const store = mango.stores?.threads
+  const tabs = new Set([...(store?.tabs ?? []), ...(mango.stores?.byId?.('windows')?.chats ?? [])])
+  for (const t of store?.threads ?? []) {
+    if (tabs.has(t.id) || ['running', 'waiting', 'queued'].includes(t.status)) chats.set(t.id, t)
+  }
+  return chats
+}
+
+// Only mounted recorders subscribe. Send changed chats directly to each subscriber,
+// with a full refresh on reconnect. A remote chat is never sent on to another peer.
+export function windowLink(mango, readings) {
+  const windows = mango.stores?.byId?.('windows')
+  const peers = mango.vue.ref(new Map())
+  const local = () => localChats(mango)
+  const self = windows?.self
+  const show = id => mango.chat.show(id)
+  if (!self || !globalThis.BroadcastChannel) return { threads: local, show }
+  const name = 'mango.flight-recorder.v2'
+  const bus = new BroadcastChannel(name)
+  const inbox = new BroadcastChannel(name + '.' + self)
+  const sent = new Map()
+  const last = new Map()
+  let cache = new WeakMap()
+  function release(owner) {
+    clearTimeout(sent.get(owner)?.expiry)
+    sent.delete(owner)
+    if (!sent.size) cache = new WeakMap()
+  }
+  const announce = type => bus.postMessage({ type, from: self })
+  const direct = (to, packet) => {
+    const out = new BroadcastChannel(name + '.' + to)
+    try { out.postMessage({ ...packet, from: self }) } finally { out.close() }
+  }
+  function publish(to, refresh) {
+    const previous = refresh ? null : sent.get(to)?.values
+    const values = new Map()
+    const changed = []
+    for (const thread of local().values()) {
+      if (thread.archived) continue
+      if (!cache.has(thread)) cache.set(thread, mango.vue.computed(() =>
+        JSON.stringify(windowThread(thread, readings.value.get(thread.id)))))
+      const json = cache.get(thread).value
+      values.set(thread.id, json)
+      if (previous?.get(thread.id) !== json) changed.push(json)
+    }
+    const removed = previous ? [...previous.keys()].filter(id => !values.has(id)) : []
+    direct(to, { type: 'update', changed, removed, reset: !previous })
+    clearTimeout(sent.get(to)?.expiry)
+    sent.set(to, { values, expiry: setTimeout(() => release(to), 30000) })
+  }
+  let timer, subscribers = 0
+  function forget(owner) {
+    last.delete(owner)
+    peers.value.delete(owner)
+    release(owner)
+  }
+  bus.onmessage = ({ data }) => {
+    if (typeof data?.from !== 'string' || data.from === self) return
+    if (data.type === 'bye') forget(data.from)
+    if (data.type === 'stop') release(data.from)
+    if (data.type === 'start' || data.type === 'poll') publish(data.from, data.type === 'start')
+  }
+  inbox.onmessage = ({ data }) => {
+    if (typeof data?.from !== 'string' || data.from === self) return
+    if (data.type === 'refresh') return publish(data.from, true)
+    if (data.type === 'show' && local().has(data.id)) return show(data.id)
+    if (data.type !== 'update' || !subscribers) return
+    const owner = data.from
+    if (!data.reset && !last.has(owner)) return direct(owner, { type: 'refresh' })
+    last.set(owner, Date.now())
+    if (data.reset) peers.value.set(owner, new Map())
+    const chats = peers.value.get(owner)
+    for (const id of data.removed) chats.delete(id)
+    for (const json of data.changed) {
+      const t = JSON.parse(json)
+      chats.set(t.id, { ...t, owner })
+    }
+  }
+  function poll() {
+    announce('poll')
+    for (const [owner, time] of last) if (Date.now() - time > 30000) forget(owner)
+  }
+  function subscribe() {
+    if (++subscribers === 1) {
+      announce('start')
+      timer = setInterval(poll, 1800)
+    }
+  }
+  function unsubscribe() {
+    if (subscribers && --subscribers === 0) {
+      clearInterval(timer)
+      announce('stop')
+      last.clear()
+      peers.value.clear()
+    }
+  }
+  const bye = () => announce('bye')
+  globalThis.addEventListener?.('pagehide', bye)
+  mango.onDispose(() => {
+    subscribers = 0
+    clearInterval(timer)
+    globalThis.removeEventListener?.('pagehide', bye)
+    bye()
+    inbox.close()
+    bus.close()
+    for (const owner of sent.keys()) release(owner)
+  })
+  return {
+    subscribe, unsubscribe,
+    threads() {
+      const chats = local()
+      for (const remote of peers.value.values()) {
+        for (const [id, thread] of remote) if (!chats.has(id)) chats.set(id, thread)
+      }
+      return chats
+    },
+    show(id, owner) {
+      if (!owner) return show(id)
+      direct(owner, { type: 'show', id })
+      return windows.focus(owner)
+    },
+  }
+}
+
+// Resolve the originating prompt only when Mango recorded an explicit delegation.
+export function agentTree(turns, threadId) {
+  const chats = new Map(chatFolders(turns).map(group => [group[0].threadId, group]))
+  const children = new Map()
+  const parents = new Map()
+  const origins = new Map()
+  for (const [id, group] of chats) {
+    if (group[0].parentId) parents.set(id, group[0].parentId)
+    for (const turn of group) {
+      for (const child of turn.childIds) {
+        if (!origins.has(child)) origins.set(child, turn)
+      }
+    }
+  }
+  for (const [id, parent] of parents) {
+    if (!children.has(parent)) children.set(parent, [])
+    children.get(parent).push(id)
+  }
+  const ancestors = new Set()
+  let root = threadId
+  while (chats.has(parents.get(root)) && !ancestors.has(root)) {
+    ancestors.add(root)
+    root = parents.get(root)
+  }
+  const rows = []
+  const seen = new Set()
+  const visit = (id, depth) => {
+    if (seen.has(id) || !chats.has(id)) return
+    seen.add(id)
+    const origin = origins.get(id)
+    rows.push({ turn: chats.get(id)[0], depth, origin: origin?.threadId === parents.get(id) ? origin : null })
+    for (const child of children.get(id) || []) visit(child, depth + 1)
+  }
+  visit(root, 0)
+  return rows
+}
+
+export function replaySteps(turn) {
+  const steps = []
+  if (turn.promptNumber != null) steps.push({ kind: 'request', text: turn.request })
+  for (const step of turn.events) {
+    if (step.kind === 'tool') steps.push({ ...step, tool: turn.tools[step.index] })
+    else steps.push(step)
+  }
+  steps.push({ kind: 'outcome', status: turn.status })
+  return steps
+}
+
+export function comparisonPictures(turns) {
+  const pictures = []
+  for (const t of [...turns].reverse()) {
+    const existing = [...t.requestPictures, ...t.answerPictures]
+    const before = linkedPictures(t.request, existing, true)
+    const after = linkedPictures(t.answer, [...existing, ...before], true)
+    for (const pic of [...t.requestPictures, ...before, ...t.answerPictures, ...after]) {
+      pictures.push({ ...pic, base: t.worktree || t.projectPath || null, prompt: t.promptNumber })
+    }
+  }
+  return pictures
+}
+
+export function dashboardRows(turns, group, readings = new Map()) {
+  const groups = new Map()
+  for (const t of turns) {
+    const key = t[group]
+    if (!groups.has(key)) groups.set(key, [])
+    const live = readings.get(t.threadId)
+    groups.get(key).push(!t.usage && liveStart(t) && live?.id === t.id ? { ...t, usage: live.usage } : t)
+  }
+  return [...groups].map(([key, entries]) => {
+    const stats = chatAnalytics(entries)
+    const timed = entries.filter(t => t.promptNumber != null && t.elapsedMs != null)
+    return {
+      key, count: entries.length, chats: new Set(entries.map(t => t.threadId)).size,
+      duration: timed.length ? timed.reduce((n, t) => n + t.elapsedMs, 0) : null,
+      partial: timed.length < entries.filter(t => t.promptNumber != null).length,
+      tokens: stats.tokens, tokenReports: stats.tokenReports, costUsd: stats.costUsd, costReports: stats.costReports,
+      failed: stats.failed, toolErrors: stats.toolErrors, added: stats.added, removed: stats.removed,
+      edits: stats.edits, patches: stats.patches,
+    }
+  }).sort((a, b) => b.count - a.count)
+}
+
 export function activate(mango) {
   const german = /^de(?:-|$)/i.test(globalThis.document?.documentElement?.lang || '')
   const say = (en, de) => german ? de : en
@@ -409,6 +724,20 @@ export function activate(mango) {
       mango.ui.toast({ title: say('Could not save the time mark', 'Zeitmarke konnte nicht gespeichert werden'), kind: 'error' })
     }
   }
+  // Usage events replace the last reading. Mango saves the final reading on turn-end.
+  const readings = ref(new Map())
+  mango.chat?.onAgentEvent?.((id, event) => {
+    if (event.type === 'turn-end') readings.value.delete(id)
+    if (event.type !== 'usage' || !event.usage) return
+    const reply = mango.chat.get(id)?.messages?.at(-1)
+    if (reply?.role === 'agent' && reply.id) {
+      readings.value.set(id, { id: JSON.stringify([id, reply.id]), usage: { ...event.usage } })
+    }
+  })
+  const link = windowLink(mango, readings)
+  const target = ref('')
+  let targetTimeout
+  mango.onDispose(() => clearTimeout(targetTimeout))
   const timers = new Set()
   mango.onDispose(() => {
     for (const timer of timers) clearInterval(timer)
@@ -416,7 +745,7 @@ export function activate(mango) {
   })
   // Only mounted for the open prompt. Native dialogs keep focus and handle Escape.
   const Picture = defineComponent({
-    props: ['picture', 'base'],
+    props: ['picture', 'base', 'flat'],
     setup(props) {
       const dialog = ref(null)
       const src = ref('')
@@ -446,6 +775,7 @@ export function activate(mango) {
         const pic = props.picture
         const caption = [icon('image'), h('span', pic.name)]
         if (!src.value) return box('missing', [...caption, loading.value ? '…' : say('Unavailable', 'Nicht verfügbar')])
+        if (props.flat) return h('img', { src: src.value, alt: pic.name, onError: () => { src.value = '' } })
         return box('picture', [
           button('thumbnail', [
             h('img', { src: src.value, alt: pic.name, onError: () => {
@@ -464,16 +794,250 @@ export function activate(mango) {
     },
   })
 
+  // Review data is local to the plugin. Read the latest copy before each change
+  // so an edit in one window does not replace unrelated work in another.
+  const readNotes = () => {
+    const data = mango.storage.get('reviews')
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : {}
+  }
+  const notes = ref(readNotes())
+  function saveNote(key, update) {
+    try {
+      const next = readNotes()
+      const value = update(next[key])
+      if (value) next[key] = value
+      else delete next[key]
+      mango.storage.set('reviews', next)
+      notes.value = next
+      return true
+    } catch {
+      mango.ui.toast({ title: say('Could not save your review', 'Review konnte nicht gespeichert werden'), kind: 'error' })
+      return false
+    }
+  }
+  const reload = e => {
+    if (!e.key || e.key.endsWith('.reviews') || e.key === 'reviews') notes.value = readNotes()
+  }
+  globalThis.addEventListener?.('storage', reload)
+  mango.onDispose(() => globalThis.removeEventListener?.('storage', reload))
+  const tagKey = id => JSON.stringify(['labels', id])
+  const fileKey = (turn, path) => JSON.stringify(['file', turn.id, path])
+  const labelsFor = id => notes.value[tagKey(id)] ?? []
+  const reviewFor = (turn, path) => notes.value[fileKey(turn, path)] ?? { state: 'open', comments: [] }
+  const reviewStates = { open: say('Unreviewed', 'Offen'), reviewed: say('Reviewed', 'Geprüft'), followup: say('Needs changes', 'Nachbessern') }
+  const palette = ['#4083dc', '#2b9967', '#c88725', '#d75769', '#9767d5']
+  const LabelEditor = defineComponent({
+    props: ['id'],
+    setup(props) {
+      const name = ref('')
+      const color = ref(palette[0])
+      function change(update) {
+        return saveNote(tagKey(props.id), data => {
+          const next = update(data ?? [])
+          return next.length ? next : null
+        })
+      }
+      function add(e) {
+        e.preventDefault()
+        const text = name.value.trim()
+        if (!text) return
+        if (change(list => [...list.filter(l => l.text !== text), { text, color: color.value }])) name.value = ''
+      }
+      return () => box('editor', [
+        h('strong', say('Chat labels', 'Chat-Labels')),
+        box('actions', labelsFor(props.id).map(l => button('chip', [dot(l.color), l.text, icon('x')],
+          () => change(list => list.filter(item => item.text !== l.text)),
+          { 'aria-label': say('Remove ', 'Entfernen · ') + l.text }))),
+        h('form', { class: 'fr-actions', onSubmit: add }, [
+          h('input', { class: 'fr-input', value: name.value, maxlength: 30, placeholder: say('Label name', 'Labelname'),
+            'aria-label': say('Label name', 'Labelname'), onInput: e => { name.value = e.target.value } }),
+          h('input', { type: 'color', value: color.value, 'aria-label': say('Color', 'Farbe'),
+            onInput: e => { color.value = e.target.value } }),
+          h('button', { type: 'submit', class: 'fr-primary', disabled: !name.value.trim() }, say('Save', 'Speichern')),
+        ]),
+        box('actions', palette.map((c, i) => button('color', dot(c), () => { color.value = c }, {
+          'aria-pressed': color.value === c, 'aria-label': say('Color ', 'Farbe ') + (i + 1),
+        }))),
+      ])
+    },
+  })
+  const dot = color => h('i', { class: 'fr-dot', style: { backgroundColor: color } })
+  const Review = defineComponent({
+    props: ['turn', 'path'],
+    setup(props) {
+      const draft = ref('')
+      function change(update) {
+        return saveNote(fileKey(props.turn, props.path), data => {
+          const next = update(data ?? { state: 'open', comments: [] })
+          return next.state === 'open' && !next.comments.length ? null : next
+        })
+      }
+      function submit(e) {
+        e.preventDefault()
+        const text = draft.value.trim()
+        if (text && change(r => ({ ...r, comments: [...r.comments, { id: crypto.randomUUID(), text, time: Date.now() }] }))) draft.value = ''
+      }
+      return () => {
+        const { state, comments } = reviewFor(props.turn, props.path)
+        const label = say('Comment', 'Kommentar')
+        return box('review', [
+          h('select', { value: state, 'data-review': state, 'aria-label': 'Review · ' + props.path,
+            onChange: e => change(r => ({ ...r, state: e.target.value })) },
+          Object.entries(reviewStates).map(([v, text]) => h('option', { value: v }, text))),
+          h('details', [
+            h('summary', label + (comments.length ? ' · ' + comments.length : ' +')),
+            comments.map(c => box('annotation', [
+              box('actions', [h('time', dateTime(c.time)),
+                button('link', icon('trash-2'), () => change(r => ({ ...r, comments: r.comments.filter(x => x.id !== c.id) })),
+                  { 'aria-label': say('Delete comment', 'Kommentar löschen') })]),
+              box('plain', c.text),
+            ], { key: c.id })),
+            h('form', { onSubmit: submit }, [
+              h('textarea', { class: 'fr-input', rows: 2, value: draft.value, maxlength: 4000,
+                placeholder: say('Local review comment', 'Lokaler Review-Kommentar'), 'aria-label': label,
+                onInput: e => { draft.value = e.target.value } }),
+              h('button', { type: 'submit', class: 'fr-btn', disabled: !draft.value.trim() }, say('Save', 'Speichern')),
+            ]),
+          ]),
+        ])
+      }
+    },
+  })
+
+  const Replay = defineComponent({
+    props: ['turn'],
+    setup(props) {
+      const steps = computed(() => replaySteps(props.turn))
+      const position = ref(0)
+      const playing = ref(false)
+      let timer
+      function pause() {
+        playing.value = false
+        clearInterval(timer)
+        timers.delete(timer)
+      }
+      function seek(index) {
+        pause()
+        position.value = Math.max(0, Math.min(index, steps.value.length - 1))
+      }
+      function play() {
+        if (playing.value) return pause()
+        if (position.value >= steps.value.length - 1) position.value = 0
+        playing.value = true
+        timer = setInterval(() => {
+          if (position.value < steps.value.length - 1) position.value++
+          if (position.value >= steps.value.length - 1) pause()
+        }, 2000)
+        timers.add(timer)
+      }
+      onUnmounted(pause)
+      watch(() => steps.value.length, n => { if (position.value >= n) seek(n - 1) })
+      const titles = { request: 'Prompt', text: say('Response', 'Antwort'), notice: say('Notice', 'Hinweis'),
+        approval: say('Approval', 'Freigabe'), outcome: say('Outcome', 'Ergebnis') }
+      const title = step => step.tool?.tool ?? titles[step.kind]
+      const control = (glyph, name, fn, disabled = false) => button('btn', icon(glyph), fn, { 'aria-label': name, title: name, disabled })
+      return () => {
+        const t = props.turn
+        const n = steps.value.length
+        const i = position.value
+        const step = steps.value[i]
+        const tool = step.tool
+        const patch = t.patches.get(step.path)?.[step.patch]
+        return box('replay', [
+          box('actions', [
+            control('chevron-left', say('Previous step', 'Voriger Schritt'), () => seek(i - 1), !i),
+            control(playing.value ? 'pause' : 'play', playing.value ? 'Pause' : say('Play', 'Abspielen'), play, n < 2),
+            control('chevron-right', say('Next step', 'Nächster Schritt'), () => seek(i + 1), i === n - 1),
+            h('input', { type: 'range', min: 0, max: n - 1, value: i, 'aria-label': say('Step', 'Schritt'),
+              onInput: e => seek(Number(e.target.value)) }),
+            h('span', (i + 1) + ' / ' + n),
+          ]),
+          box('stage', [
+            box('actions', [h('strong', title(step)), tool?.status || step.state || step.level,
+              step.kind === 'outcome' && tag(t), step.kind === 'outcome' && duration(t.elapsedMs)]),
+            tool && h('code', tool.target),
+            box('plain', tool?.summary || step.text),
+            patch && diffLines([patch]),
+          ], { 'aria-live': 'polite' }),
+          box('steps', steps.value.map((s, j) => button('step', [
+            h('small', String(j + 1)), h('strong', title(s)),
+            h('span', (s.tool?.target || s.text || s.state || statusName(t.status)).slice(0, 180)),
+          ], () => seek(j), { 'aria-current': i === j }))),
+        ])
+      }
+    },
+  })
+  function diffLines(patches) {
+    const lines = recordedDiff(patches, 200, locale)
+    return box('diff', lines.length ? lines.map(line =>
+      box('line', [(line.kind === 'add' ? '+ ' : line.kind === 'del' ? '− ' : '  ') + line.text], { 'data-kind': line.kind }))
+      : say('No recorded diff lines.', 'Kein Diff gespeichert.'))
+  }
+  const Compare = defineComponent({
+    props: ['pictures'],
+    setup(props) {
+      const left = ref(0)
+      const right = ref(Math.max(0, props.pictures.length - 1))
+      const split = ref(50)
+      const before = say('Before', 'Vorher')
+      const after = say('After', 'Nachher')
+      const picker = (name, selection) => h('label', [name,
+        h('select', { value: selection.value, 'aria-label': name, onChange: e => { selection.value = Number(e.target.value) } },
+          props.pictures.map((p, i) => h('option', { value: i }, (p.prompt ? '#' + p.prompt + ' · ' : '') + p.name))),
+      ])
+      watch(() => props.pictures.length, n => {
+        if (left.value >= n) left.value = 0
+        if (right.value >= n || right.value === left.value) right.value = Math.max(0, n - 1)
+      })
+      const picture = p => h(Picture, { picture: p, base: p.base, flat: true })
+      return () => {
+        const pics = props.pictures
+        if (!pics.length) return box('muted', say('No pictures in this chat.', 'Keine Bilder in diesem Chat.'))
+        if (pics.length === 1) return box('editor', [
+          box('muted', say('A comparison needs two pictures.', 'Für den Vergleich brauchst du zwei Bilder.')),
+          h(Picture, { picture: pics[0], base: pics[0].base }),
+        ])
+        return box('editor', [
+          box('pickers', [picker(before, left), picker(after, right)]),
+          box('compare', [
+            box('layer', [picture(pics[right.value])], { style: { clipPath: 'inset(0 0 0 ' + split.value + '%)' } }),
+            box('layer', [picture(pics[left.value])], { style: { clipPath: 'inset(0 ' + (100 - split.value) + '% 0 0)' } }),
+            h('i', { style: { left: split.value + '%' } }, [icon('arrow-left-right')]),
+            h('input', { type: 'range', min: 0, max: 100, value: split.value, 'aria-label': before + ' / ' + after,
+              onInput: e => { split.value = Number(e.target.value) } }),
+          ]),
+        ])
+      }
+    },
+  })
+
   const Recorder = defineComponent({
     name: 'FlightRecorder',
     setup() {
       const now = ref(Date.now())
+      // The clock is read only by mounted timer components. A tick does not rebuild the timeline.
+      const tick = ref(now.value)
+      const Stopwatch = defineComponent({
+        props: ['start', 'base'],
+        setup(props) {
+          return () => h('span', { class: 'fr-live', title: say('Live elapsed time', 'Laufende Zeit') },
+            duration((props.base ?? 0) + Math.max(0, tick.value - props.start)))
+        },
+      })
+      const turnTime = turn => liveStart(turn)
+        ? h(Stopwatch, { start: turn.started }) : duration(turn.elapsedMs) || '—'
+
       let timer
       onMounted(() => {
-        timer = setInterval(() => { now.value = Date.now() }, 30000)
+        link.subscribe?.()
+        timer = setInterval(() => {
+          tick.value = Date.now()
+          if (Math.abs(tick.value - now.value) >= 30000) now.value = tick.value
+        }, 1000)
         timers.add(timer)
       })
       onUnmounted(() => {
+        link.unsubscribe?.()
         clearInterval(timer)
         timers.delete(timer)
       })
@@ -491,22 +1055,30 @@ export function activate(mango) {
       const slice = ref(null)
       const focus = ref('')
       const diffPath = ref('')
-      const filesView = ref(false)
+      const view = ref('')
+      const labelFilter = ref('')
+      const reviewFilter = ref('')
+      const labelOptions = computed(() => [...new Set([...threads.value.values()]
+        .filter(t => !t.archived && (!t.parentId || showChildren.value))
+        .flatMap(t => labelsFor(t.id).map(l => l.text)))].sort())
       const selected = ref(new Set())
+      const selecting = ref(false)
+      const panel = ref('')
       const preview = ref(null)
       const expanded = ref(false)
       const limit = ref(80)
       const list = ref(null)
 
       // A token streamed into one chat should not reparse all the other histories.
-      const threads = computed(() => new Map(mango.chat.list().map(thread => [thread.id, thread])))
+      const threads = computed(link.threads)
+      const showChat = id => link.show(id, threads.value.get(id)?.owner)
       const cache = new WeakMap()
       const children = computed(() => [...threads.value.values()].filter(t => t.parentId && !t.archived && t.messages?.some(m => m.role === 'agent')))
       const turns = computed(() => {
         const all = []
         for (const thread of threads.value.values()) {
           if (thread.parentId && !showChildren.value) continue
-          if (!cache.has(thread)) cache.set(thread, computed(() => threadTurns(thread, threads.value)))
+          if (!cache.has(thread)) cache.set(thread, computed(() => threadTurns(thread, thread.parentId ? threads.value : null)))
           for (const turn of cache.get(thread).value) all.push(turn)
         }
         return all.sort((a, b) => b.time - a.time)
@@ -529,7 +1101,8 @@ export function activate(mango) {
         sinceMark: period.value === 'Since mark' ? mark.value : 0, file: file.value,
         after: slice.value?.start ?? start.value, query: query.value, projectPath: project.value,
         agent: agent.value, status: status.value, editsOnly: edits.value,
-      }))
+      }).filter(t => (!labelFilter.value || labelsFor(t.threadId).some(l => l.text === labelFilter.value)) &&
+        (!reviewFilter.value || t.files.some(path => reviewFor(t, path).state === reviewFilter.value))))
       const counts = computed(() => countChats(candidates.value, states.value))
       const matches = computed(() => included.value.length
         ? candidates.value.filter(t => included.value.includes(states.value.get(t.threadId)))
@@ -562,9 +1135,9 @@ export function activate(mango) {
         openId.value = null
         revealTurn()
       })
-      watch(() => activeTurn.value?.id, () => { diffPath.value = ''; filesView.value = false })
+      watch(() => activeTurn.value?.id, () => { diffPath.value = ''; view.value = '' })
       const picked = computed(() => shown.value.filter(t => selected.value.has(t.id)))
-      const filtered = computed(() => included.value.length || file.value || query.value || project.value || agent.value || status.value || edits.value || overlap.value || slice.value)
+      const filtered = computed(() => labelFilter.value || reviewFilter.value || showChildren.value || included.value.length || file.value || query.value || project.value || agent.value || status.value || edits.value || overlap.value || slice.value)
       watch(showChildren, visible => {
         preview.value = null
         selected.value.clear()
@@ -573,13 +1146,14 @@ export function activate(mango) {
           expanded.value = false
         }
         if (!visible) {
+          if (view.value === 'tree') view.value = ''
           if (!agents.value.includes(agent.value)) agent.value = ''
           if (!projects.value.includes(project.value)) project.value = ''
         }
       })
-      watch([included, period, file, query, project, agent, status, edits], () => { overlap.value = false })
-      watch([included, period, file, query, project, agent, status, edits, overlap], () => { slice.value = null })
-      watch([included, period, file, query, project, agent, status, edits, overlap, slice], () => {
+      watch([reviewFilter, labelFilter, included, period, file, query, project, agent, status, edits], () => { overlap.value = false })
+      watch([reviewFilter, labelFilter, included, period, file, query, project, agent, status, edits, overlap], () => { slice.value = null })
+      watch([reviewFilter, labelFilter, included, period, file, query, project, agent, status, edits, overlap, slice], () => {
         selected.value.clear()
         focus.value = ''
         expanded.value = false
@@ -592,25 +1166,59 @@ export function activate(mango) {
       watch(() => folders.value[0]?.[0].threadId, (first, previous) => {
         if (first && !previous) openFolders.value.add(first)
       }, { immediate: true })
-      const reset = () => {
-        if (included.value.length) setStates([])
+      const reset = (keepPreference = false) => {
+        showChildren.value = false
+        if (keepPreference === true) included.value = []
+        else if (included.value.length) setStates([])
+        labelFilter.value = reviewFilter.value = ''
         file.value = query.value = project.value = agent.value = status.value = ''
         edits.value = overlap.value = false
         slice.value = null
       }
       const choose = turn => {
+        panel.value = ''
         preview.value = null
         focus.value = turn.id
         openId.value = null
         expanded.value = true
         revealTurn()
       }
+      function jump(threadId, turnId) {
+        view.value = ''
+        const thread = threads.value.get(threadId)
+        if (!thread) return
+        if (thread.parentId) showChildren.value = true
+        const turn = turns.value.find(t => turnId ? t.id === turnId : t.threadId === threadId)
+        if (!turn) return
+        if (!shown.value.includes(turn)) {
+          const childrenVisible = showChildren.value
+          reset(true)
+          showChildren.value = childrenVisible
+          period.value = 'All'
+        }
+        mango.vue.nextTick(() => {
+          limit.value = Math.max(limit.value, folders.value.findIndex(g => g[0].threadId === threadId) + 1)
+          openFolders.value.add(threadId)
+          choose(turn)
+          mango.vue.nextTick(() => list.value?.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' }))
+        })
+      }
+      watch([target, threads], () => {
+        if (!target.value) return
+        const thread = threads.value.get(target.value)
+        if (thread?.archived || !thread?.messages?.some(m => m?.role === 'agent')) return
+        clearTimeout(targetTimeout)
+        target.value = ''
+        jump(thread.id)
+      }, { immediate: true })
       const toggle = id => {
+        selecting.value = true
         preview.value = null
         if (selected.value.has(id)) selected.value.delete(id)
         else selected.value.add(id)
       }
       const handoff = () => {
+        panel.value = ''
         preview.value = buildHandoff(picked.value.length ? picked.value : [activeTurn.value], locale)
         expanded.value = true
       }
@@ -674,13 +1282,11 @@ export function activate(mango) {
 
       function toolbar() {
         return box('toolbar', [
-          box('search', [icon('search'), h('input', {
-            type: 'search', placeholder: say('Search chats, text or files', 'Chats, Text oder Dateien suchen'), 'aria-label': say('Search turns', 'Runden durchsuchen'),
-            value: query.value, onInput: e => { query.value = e.target.value },
-          })]),
           dropdown(say('All projects', 'Alle Projekte'), project, projects.value, projectLabel),
           dropdown(say('All agents', 'Alle Agenten'), agent, agents.value, agentName),
           dropdown(say('All turn outcomes', 'Alle Rundenergebnisse'), status, Object.keys(statuses), statusName),
+          dropdown(say('All reviews', 'Alle Reviews'), reviewFilter, Object.keys(reviewStates), v => reviewStates[v]),
+          (labelOptions.value.length || labelFilter.value) ? dropdown('Labels', labelFilter, labelOptions.value, v => v) : null,
           button('btn', [icon('file-pen'), say('Edits', 'Änderungen')], () => { edits.value = !edits.value }, { 'aria-pressed': edits.value }),
           button('btn', [icon('files'), say('Shared files', 'Gemeinsame Dateien'), h('span', String(shared.value.length))],
             () => { overlap.value = !overlap.value }, {
@@ -724,7 +1330,7 @@ export function activate(mango) {
       function row(t) {
         const label = promptLabel(t)
         return box('row', [
-          h('input', { type: 'checkbox',
+          selecting.value && h('input', { type: 'checkbox',
             'aria-label': say('Include in handoff · ', 'Zur Übergabe hinzufügen · ') + t.title + ' · ' + label,
             checked: selected.value.has(t.id), onChange: () => toggle(t.id) }),
           button('entry', [
@@ -732,7 +1338,7 @@ export function activate(mango) {
               box('name', [h('span', label), h('time', { title: t.time ? timestamps.format(t.time) : '' }, t.time ? dateTime(t.time) : '—')]),
               box('excerpt', (t.request || t.requestPictures[0]?.name || t.answer || t.answerPictures[0]?.name || say('No text', 'Kein Text')).slice(0, 250)),
             ]),
-            box('state', [tag(t), duration(t.elapsedMs)]),
+            box('state', [t.status !== 'done' && tag(t), turnTime(t)]),
           ], () => choose(t), {
             'data-turn-id': t.id, 'aria-current': t.id === current.value?.id ? 'true' : null,
             onKeydown: event => onRowKey(event, t),
@@ -744,16 +1350,16 @@ export function activate(mango) {
       function chatTime(turn, compact = false) {
         const { totalMs, timedPrompts } = turn.timing
         if (!turn.promptCount) return null
-        const complete = timedPrompts === turn.promptCount
+        const active = turn.activeStart != null
+        const measuredCount = timedPrompts + Number(active)
+        const complete = measuredCount === turn.promptCount
         const label = complete ? say('Total', 'Gesamt') : say('Recorded', 'Erfasst')
-        const value = totalMs == null ? '—' : duration(totalMs)
-        const title = say(
-          'Recorded time for ' + timedPrompts + ' of ' + turn.promptCount + ' prompts, excluding gaps between prompts',
-          'Gemessene Laufzeit für ' + timedPrompts + ' von ' + turn.promptCount + ' Prompts, ohne Pausen zwischen den Prompts',
-        )
-        return h('span', { class: 'fr-total', title, 'aria-label': title + ' · ' + value }, [
-          icon('timer'), compact ? value + (complete || totalMs == null ? '' : '*') : label + ' ' + value,
-          !compact && !complete ? ' (' + timedPrompts + '/' + turn.promptCount + ')' : null,
+        const value = active ? h(Stopwatch, { base: totalMs, start: turn.activeStart }) : duration(totalMs) || '—'
+        const title = say('Total prompt time, excluding gaps between prompts', 'Gesamte Promptzeit ohne Pausen zwischen den Prompts')
+        return h('span', { class: 'fr-total', title }, [
+          !compact && icon('timer'), !compact && label + ' ', value,
+          compact && !complete && measuredCount ? '*' : null,
+          !compact && !complete ? ' (' + measuredCount + '/' + turn.promptCount + ')' : null,
         ])
       }
 
@@ -773,19 +1379,17 @@ export function activate(mango) {
         }
         return box('folder', [
           button('folder-head', [
-            icon(open ? 'chevron-down' : 'chevron-right'),
             icon(open ? 'folder-open' : 'folder'),
             box('summary', [
-              box('name', latest.title),
+              box('name', [h('span', latest.title), h('small', String(group.length))]),
               box('meta', [
                 latest.parentId && h('span', { class: 'fr-files' }, [icon('network'), 'Subagent']),
                 h('span', { title: latest.projectPath }, projectLabel(latest.projectPath)),
-                '·', h('span', agentName(latest.agent)), chatTime(latest, true),
+                '·', h('span', agentName(latest.agent)), '·', chatTime(latest, true),
               ]),
             ]),
             h('span', { class: 'fr-badge', 'data-chat': state, title: chatStates[state][german ? 2 : 1] },
               [h('i'), chatStates[state][0]]),
-            h('span', { class: 'fr-count' }, String(group.length)),
           ], toggleFolder, { 'aria-expanded': open, title: latest.title }),
           open && box('children-list', group.map(row)),
         ], { key: id })
@@ -796,13 +1400,15 @@ export function activate(mango) {
         if (folders.value.length > limit.value) rows.push(button('more', say('Show more chats', 'Weitere Chats anzeigen'), () => { limit.value += 80 }))
         return box('timeline', [
           box('head', [
-            h('input', { type: 'checkbox', 'aria-label': say('Select all matching turns', 'Alle Treffer auswählen'),
+            selecting.value && h('input', { type: 'checkbox', 'aria-label': say('Select all matching turns', 'Alle Treffer auswählen'),
               checked: picked.value.length === shown.value.length, indeterminate: !!picked.value.length && picked.value.length !== shown.value.length,
               onChange: e => { preview.value = null; selected.value = new Set(e.target.checked ? shown.value.map(t => t.id) : []) } }),
             picked.value.length ? picked.value.length + say(' selected', ' ausgewählt') : 'Chats',
             h('span', { class: 'fr-muted' }, picked.value.length ? say('of ', 'von ') + shown.value.length : String(folders.value.length)),
-            slice.value && button('link', [intervalLabel(slice.value), icon('x')], () => { slice.value = null },
-              { 'aria-label': say('Clear time interval', 'Zeitabschnitt entfernen') + ' · ' + intervalLabel(slice.value) }),
+            button('quiet', selecting.value ? say('Cancel', 'Abbrechen') : say('Select', 'Auswählen'), () => {
+              selecting.value = !selecting.value
+              selected.value.clear()
+            }, { 'aria-pressed': selecting.value }),
           ]),
           box('scroll', rows, { ref: list }),
         ])
@@ -813,21 +1419,15 @@ export function activate(mango) {
         const patches = t.patches.get(path)
         const open = diffPath.value === path
         const history = () => {
+          const childrenVisible = showChildren.value
           reset()
+          showChildren.value = childrenVisible
           project.value = t.projectPath
           file.value = path
           expanded.value = false
         }
         const label = say('Show edits in this project · ', 'Änderungen in diesem Projekt zeigen · ') + path
-        const lines = open ? recordedDiff(patches, 200, locale) : []
-        let added = 0
-        let removed = 0
-        for (const patch of patches || []) {
-          for (const line of patch) {
-            if (line?.kind === 'add') added++
-            if (line?.kind === 'del') removed++
-          }
-        }
+        const { added, removed } = countLines(patches)
         return box('change', [
           box('file', [
             button('path', [icon(patches ? (open ? 'chevron-down' : 'chevron-right') : 'file-code'), h('span', path)],
@@ -838,9 +1438,8 @@ export function activate(mango) {
             ]) : null,
             button('link', [count ? count + say(' chats', ' Chats') : null, icon('history')], history, { title: label, 'aria-label': label }),
           ]),
-          open && box('diff', lines.length ? lines.map(line =>
-            box('line', [(line.kind === 'add' ? '+ ' : line.kind === 'del' ? '− ' : '  ') + line.text], { 'data-kind': line.kind }))
-            : say('No recorded diff lines.', 'Kein Diff gespeichert.')),
+          open && diffLines(patches),
+          h(Review, { turn: t, path }),
         ], { key: path })
       }
 
@@ -856,8 +1455,7 @@ export function activate(mango) {
           box('bubble', [
             box('byline', [
               h('strong', author),
-              h('span', user ? say('opened this request', t.parentId ? 'hat diesen Auftrag erstellt' : 'hast diesen Auftrag erstellt') : say('replied', 'hat geantwortet')),
-              !user && duration(t.elapsedMs),
+              !user && h('span', turnTime(t)),
             ]),
             box('body', [
               text ? (Markdown ? h(Markdown, { text, base }) : box('plain', text))
@@ -869,16 +1467,41 @@ export function activate(mango) {
         ], { 'data-author': user ? 'user' : 'agent' })
       }
 
+      const pictures = computed(() => comparisonPictures(conversation.value))
+      function tree(t) {
+        const rows = agentTree(turns.value, t.threadId)
+        if (rows.length === 1) return box('muted', say('No subagents in this chat.', 'Keine Subagenten in diesem Chat.'))
+        return box('tree', rows.map(({ turn, depth, origin }) => box('branch', [
+          button('link', [icon(depth ? 'corner-down-right' : 'messages-square'), turn.title],
+            () => jump(turn.threadId), { 'aria-current': t.threadId === turn.threadId }),
+          origin && button('quiet', promptLabel(origin), () => jump(origin.threadId, origin.id),
+            { title: say('Show parent prompt', 'Hauptprompt anzeigen') }),
+          tag(turn),
+        ], { style: { marginLeft: Math.min(depth, 5) * 12 + 'px' } })))
+      }
+
       function discussion(t) {
-        const files = filesView.value && t.files.length > 0
+        const files = view.value === 'files' && t.files.length > 0
+        const modes = { replay: 'Replay', compare: say('Compare images', 'Bildvergleich'), labels: say('Chat labels', 'Chat-Labels') }
+        if (showChildren.value) modes.tree = say('Agent tree', 'Agentenbaum')
+        const mode = Object.hasOwn(modes, view.value) ? view.value : ''
         return box('letter', [
           box('tabs', [
             button('tab', [icon('messages-square'), say('Conversation', 'Diskussion')],
-              () => { filesView.value = false }, { 'aria-pressed': !files }),
+              () => { view.value = '' }, { 'aria-pressed': !files && !mode }),
             t.files.length ? button('tab', [icon('files'), say('Files changed', 'Geänderte Dateien'), h('b', t.files.length)],
-              () => { filesView.value = true }, { 'aria-pressed': files }) : null,
+              () => { view.value = 'files' }, { 'aria-pressed': files }) : null,
+            h('select', { class: 'fr-mode', 'aria-label': say('More views', 'Weitere Ansichten'), value: mode,
+              onChange: e => { view.value = e.target.value } }, [
+              h('option', { value: '' }, say('More', 'Mehr')),
+              ...Object.entries(modes).map(([v, label]) => h('option', { value: v }, label)),
+            ]),
           ]),
-          files ? t.files.map(path => fileRow(t, path)) : [
+          mode === 'replay' ? h(Replay, { turn: t })
+          : mode === 'compare' ? h(Compare, { pictures: pictures.value })
+          : mode === 'labels' ? h(LabelEditor, { id: t.threadId })
+          : mode === 'tree' ? tree(t)
+          : files ? t.files.map(path => fileRow(t, path)) : [
             t.errors.map(error => box('error', error)),
             comment(t, true),
             comment(t, false),
@@ -910,6 +1533,71 @@ export function activate(mango) {
         ], { key: t.id })
       }
 
+      const statsOpen = ref(false)
+      const analytics = computed(() => chatAnalytics(conversation.value, readings.value.get(current.value?.threadId)))
+      const number = new Intl.NumberFormat(locale)
+      const usd = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 4 })
+      const price = value => value == null ? '—' : value > 0 && value < 0.0001 ? '<' + usd.format(0.0001) : usd.format(value)
+      const countText = value => value == null ? '—' : number.format(value)
+      const coverage = (count, total) => say('Reported for ', 'Gemeldet für ') + count + '/' + total + say(' turns', ' Runden')
+      const metric = (label, value, hint) => box('figure', [h('span', label), h('strong', value)], { title: hint })
+
+      function overview(t) {
+        const a = analytics.value
+        const n = a.rows.length
+        const partial = reported => reported > 0 && reported < n
+        const incomplete = partial(a.tokenReports) || partial(a.costReports) || a.patches > 0 && a.patches < a.edits
+        const childrenCount = showChildren.value ? children.value.filter(c => c.parentId === t.threadId).length : 0
+        const lineHint = say('Recorded diffs for ', 'Gespeicherte Diffs für ') + a.patches + '/' + a.edits +
+          say(' edits, including repeated changes', ' Änderungen, einschließlich wiederholter Bearbeitungen')
+        const summary = [
+          metric('Tokens', countText(a.tokens) + (partial(a.tokenReports) ? '*' : ''), coverage(a.tokenReports, n)),
+          metric(say('Cost', 'Kosten'), price(a.costUsd) + (partial(a.costReports) ? '*' : ''), coverage(a.costReports, n)),
+          metric(say('Files', 'Dateien'), countText(a.files), say('Distinct edited paths', 'Verschiedene bearbeitete Pfade')),
+          metric(say('Lines', 'Zeilen'), a.edits && !a.patches ? '—' : h('span', { class: 'fr-delta' }, [
+            h('b', '+' + number.format(a.added)), ' −' + number.format(a.removed), a.patches < a.edits ? '*' : '',
+          ]), lineHint),
+        ]
+        return box('analytics', [
+          box('figures', summary),
+          box('stat-foot', [
+            h('span', { class: a.failed ? 'fr-failed' : '' }, [
+              icon('circle-alert'), a.failed + say(' failed', ' fehlgeschlagen'),
+            ]),
+            childrenCount ? h('span', [icon('network'), childrenCount + (childrenCount === 1 ? ' Subagent' : say(' subagents', ' Subagenten'))]) : null,
+            incomplete && h('span', say('* Partial', '* Teilwerte')),
+          ]),
+          breakdown(a, lineHint),
+        ])
+      }
+
+      function breakdown(a, lineHint) {
+        const n = a.rows.length
+        const labels = ['Prompt', say('Time', 'Dauer'), 'Tokens', say('Cost', 'Kosten'), say('Files', 'Dateien')]
+        return box('breakdown', [
+          box('report', [
+            a.tokenReports ? number.format(a.input) + say(' input · ', ' Eingabe · ') + number.format(a.output) + say(' output', ' Ausgabe') : say('No token data', 'Keine Tokendaten'),
+            ' · ' + a.toolErrors + say(' tool errors', ' Werkzeugfehler'),
+            h('div', 'Tokens · ' + coverage(a.tokenReports, n)),
+            h('div', say('Cost', 'Kosten') + ' · ' + coverage(a.costReports, n)),
+            a.edits ? h('div', lineHint) : null,
+          ]),
+          box('table', [h('table', [
+            h('thead', [h('tr', labels.map(label => h('th', { scope: 'col' }, label)))]),
+            h('tbody', a.rows.map(({ turn, tokens, costUsd }) => h('tr', { key: turn.id }, [
+              h('td', [button('jump', [icon(statuses[turn.status][1]), promptLabel(turn)], () => {
+                openId.value = turn.id
+                view.value = ''
+                statsOpen.value = false
+                revealTurn()
+              }, { title: statusName(turn.status) + ' · ' + (turn.request || turn.title).slice(0, 100) })]),
+              h('td', [turnTime(turn)]), h('td', countText(tokens)),
+              h('td', price(costUsd)), h('td', String(turn.files.length)),
+            ]))),
+          ])]),
+        ])
+      }
+
       function inspector(t) {
         const back = button('link fr-back', [icon('arrow-left'), say('Timeline', 'Verlauf')], () => {
           expanded.value = false
@@ -929,56 +1617,158 @@ export function activate(mango) {
         ])
         return box('inspector', [
           box('head', [
-            back, icon('messages-square'),
+            back,
             t.promptCount + (t.promptCount === 1 ? ' Prompt' : ' Prompts'),
             chatTime(t),
-            button('btn', [say('Open chat', 'Chat öffnen'), icon('arrow-up-right')], () => mango.chat.show(t.threadId)),
+            button('quiet fr-stat-toggle', [icon('chart-no-axes-column'), h('span', say('Statistics', 'Statistiken'))],
+              () => {
+                statsOpen.value = !statsOpen.value
+                if (statsOpen.value) detail.value.scrollTop = 0
+                else revealTurn()
+              }, { 'aria-expanded': statsOpen.value, 'aria-label': say('Statistics', 'Statistiken'), title: say('Statistics', 'Statistiken') }),
+            button('btn fr-open', [h('span', say('Open chat', 'Chat öffnen')), icon('arrow-up-right')],
+              () => showChat(t.threadId), { 'aria-label': say('Open chat', 'Chat öffnen'), title: say('Open chat', 'Chat öffnen') }),
           ]),
           box('detail', [
             h('h2', t.title),
+            labelsFor(t.threadId).length ? box('actions fr-tags', labelsFor(t.threadId).map(l =>
+              button('chip', [dot(l.color), h('span', l.text)], () => { labelFilter.value = l.text },
+                { title: say('Filter by label', 'Nach Label filtern') }))) : null,
             box('meta', [
               h('span', { title: t.projectPath }, [icon('folder'), projectLabel(t.projectPath)]),
+              threads.value.get(t.threadId)?.owner && h('span', [icon('app-window'), say('Other window', 'Anderes Fenster')]),
               t.branch && h('span', { title: t.worktree || t.branch }, [icon('git-branch'), t.branch]),
-              h('span', [icon('bot'), agentName(t.agent)]), t.model,
+              t.model && h('span', [icon('bot'), t.model]),
               t.parentId && threads.value.has(t.parentId) && button('link', [
                 icon('network'), say('Parent chat', 'Hauptchat'),
-              ], () => mango.chat.show(t.parentId)),
+              ], () => showChat(t.parentId)),
             ]),
+            statsOpen.value && overview(t),
             box('mail', conversation.value.map(envelope)),
           ], { key: t.threadId, ref: detail }),
         ])
       }
 
-      return () => {
+      function activeFilters() {
+        const chips = []
+        const chip = (label, clear) => {
+          const hint = say('Remove filter · ', 'Filter entfernen · ') + label
+          chips.push(button('chip', [h('span', label), icon('x')], clear, { title: hint, 'aria-label': hint }))
+        }
+        for (const key of included.value) chip(chatStates[key][0], () => setStates(included.value.filter(k => k !== key)))
+        if (labelFilter.value) chip(labelFilter.value, () => { labelFilter.value = '' })
+        if (reviewFilter.value) chip(reviewStates[reviewFilter.value], () => { reviewFilter.value = '' })
+        if (project.value) chip(projectLabel(project.value), () => { project.value = '' })
+        if (agent.value) chip(agentName(agent.value), () => { agent.value = '' })
+        if (status.value) chip(say('Turn · ', 'Runde · ') + statusName(status.value), () => { status.value = '' })
+        if (file.value) chip(file.value, () => { file.value = '' })
+        if (edits.value) chip(say('Edits', 'Änderungen'), () => { edits.value = false })
+        if (overlap.value) chip(say('Shared files', 'Gemeinsame Dateien'), () => { overlap.value = false })
+        if (showChildren.value) chip(say('Subagents', 'Subagenten'), () => { showChildren.value = false })
+        if (slice.value) chip(intervalLabel(slice.value), () => { slice.value = null })
+        if (!chips.length) return null
+        if (chips.length > 1) chips.push(button('link', say('Reset', 'Zurücksetzen'), reset))
+        return box('active-filters', chips)
+      }
+
+      const grouping = ref('projectPath')
+      const grouped = computed(() => dashboardRows(shown.value, grouping.value, readings.value))
+      function dashboard() {
+        const byProject = grouping.value === 'projectPath'
+        const rows = grouped.value
+        const options = { projectPath: say('Project', 'Projekt'), agent: say('Agent', 'Agent') }
+        const headers = [options[grouping.value], 'Chats', say('Turns', 'Runden'), say('Time', 'Dauer'), 'Tokens',
+          say('Cost', 'Kosten'), say('Lines', 'Zeilen'), say('Failed', 'Fehler'), say('Tool errors', 'Toolfehler')]
+        const openGroup = key => {
+          if (byProject) project.value = key
+          else agent.value = key
+          panel.value = ''
+        }
+        return h('details', { class: 'fr-dashboard' }, [
+          h('summary', say('Statistics dashboard', 'Statistik-Dashboard')),
+          box('actions', [
+            h('select', { value: grouping.value, 'aria-label': say('Group by', 'Gruppieren nach'),
+              onChange: e => { grouping.value = e.target.value } },
+            Object.entries(options).map(([v, name]) => h('option', { value: v }, name))),
+            h('span', say('Matching turns · * partial data', 'Passende Runden · * Teilwerte')),
+          ]),
+          box('table', [h('table', [
+            h('thead', [h('tr', headers.map(text => h('th', { scope: 'col' }, text)))]),
+            h('tbody', rows.map(r => h('tr', { key: r.key }, [
+              h('td', [button('jump', byProject ? projectLabel(r.key) : agentName(r.key),
+                () => openGroup(r.key), { title: r.key, disabled: !r.key })]),
+              h('td', String(r.chats)), h('td', String(r.count)),
+              h('td', (duration(r.duration) || '—') + (r.duration != null && r.partial ? '*' : '')),
+              h('td', countText(r.tokens) + (r.tokenReports && r.tokenReports < r.count ? '*' : '')),
+              h('td', price(r.costUsd) + (r.costReports && r.costReports < r.count ? '*' : '')),
+              h('td', r.edits && !r.patches ? '—' : [h('span', { class: 'fr-delta' }, [
+                h('b', '+' + r.added), ' −' + r.removed, r.patches < r.edits ? '*' : '',
+              ])]),
+              h('td', String(r.failed)), h('td', String(r.toolErrors)),
+            ]))),
+          ])]),
+        ])
+      }
+
+      function activity() {
         const items = series.value
         const failed = items.filter(t => t.status === 'error').length
         const files = new Set(items.flatMap(t => t.files.map(f => JSON.stringify([t.projectPath, f]))))
+        return box('overview', [
+          box('stats', [
+            box('metric', [h('b', items.length), say('Turns', 'Runden')]),
+            box('metric', [h('b', files.size), say('Files edited', 'Dateien')]),
+            box('metric', [h('b', String(failed)), say('Failed', 'Fehler')], { 'data-status': failed ? 'error' : null }),
+          ]),
+          chart(),
+          mark.value ? box('mark', [
+            button('btn', [icon('flag'), sinceLabel()], () => { period.value = 'Since mark' },
+              { 'aria-pressed': period.value === 'Since mark', title: timestamps.format(mark.value) }),
+            button('link', icon('x'), () => setMark(0), { title: say('Clear time mark', 'Zeitmarke entfernen'), 'aria-label': say('Clear time mark', 'Zeitmarke entfernen') }),
+          ]) : button('btn', [icon('flag'), say('Mark now', 'Zeit markieren')], () => setMark(Date.now()),
+            { title: say('Remember this time for your next review', 'Jetzt eine Zeitmarke für den nächsten Rückblick setzen') }),
+        ])
+      }
+
+      const sinceLabel = () => say('Since ', 'Seit ') + (days.format(mark.value) === days.format(now.value) ? clock(mark.value) : dateTime(mark.value))
+      function controls() {
+        const togglePanel = (key, glyph, label) => button('btn fr-toggle', [icon(glyph), h('span', label)], () => {
+          panel.value = panel.value === key ? '' : key
+        }, { 'aria-expanded': panel.value === key, 'aria-label': label, title: label })
+        const ranges = Object.keys(periods).map(p => h('option', { value: p },
+          p === 'All' ? say('All time', 'Gesamt') : p === '7d' ? say('7 days', '7 Tage') : p))
+        if (mark.value) ranges.push(h('option', { value: 'Since mark' }, sinceLabel()))
+        const handoffLabel = say('Handoff', 'Übergabe')
+        return box('controls', [
+          box('top', [
+            h('h1', [icon('history'), 'Flight Recorder']),
+            box('search', [icon('search'), h('input', {
+              type: 'search', placeholder: say('Search chats, text or files', 'Chats, Text oder Dateien suchen'),
+              'aria-label': say('Search turns', 'Runden durchsuchen'),
+              value: query.value, onInput: e => { query.value = e.target.value },
+            })]),
+            h('select', { class: 'fr-period', value: period.value, 'aria-label': say('Time range', 'Zeitraum'),
+              onChange: e => { period.value = e.target.value } }, ranges),
+            togglePanel('filters', 'sliders-horizontal', say('Filters', 'Filter')),
+            togglePanel('activity', 'chart-column', say('Activity', 'Aktivität')),
+            button(picked.value.length ? 'primary fr-handoff' : 'btn fr-handoff',
+              [icon('clipboard-list'), h('span', handoffLabel), picked.value.length ? String(picked.value.length) : null],
+              handoff, { disabled: !current.value || preview.value !== null, title: handoffLabel, 'aria-label': handoffLabel }),
+          ]),
+          panel.value === 'filters' ? [stateBar(), toolbar()] : activeFilters(),
+          panel.value === 'activity' && [activity(), dashboard()],
+        ], { onKeydown: e => {
+          if (e.key === 'Escape' && panel.value && !e.target.matches('input,select')) {
+            e.stopPropagation()
+            panel.value = ''
+          }
+        } })
+      }
+
+      return () => {
         return box('root', [
-          box('frame' + (expanded.value ? ' fr-expanded' : ''), [
-            box('top', [
-              h('h1', [icon('history'), 'Flight Recorder']),
-              mark.value
-                ? box('mark', [
-                  button('btn', [icon('flag'), say('Since ', 'Seit ') + (days.format(mark.value) === days.format(now.value) ? clock(mark.value) : dateTime(mark.value))], () => { period.value = 'Since mark' },
-                    { 'aria-pressed': period.value === 'Since mark', title: say('Include work in progress or completed since ', 'Laufende und abgeschlossene Arbeit seit ') + timestamps.format(mark.value) }),
-                  button('link', icon('x'), () => setMark(0), { title: say('Clear time mark', 'Zeitmarke entfernen'), 'aria-label': say('Clear time mark', 'Zeitmarke entfernen') }),
-                ])
-                : button('btn', [icon('flag'), say('Mark now', 'Zeit markieren')], () => setMark(Date.now()), { title: say('Remember this time for your next review', 'Jetzt eine Zeitmarke für den nächsten Rückblick setzen') }),
-              box('ranges', Object.keys(periods).map(p => button('range', p === 'All' ? say('All', 'Alle') : p === '7d' ? say('7d', '7T') : p, () => { period.value = p },
-                { 'aria-pressed': period.value === p }))),
-              button('primary', [icon('clipboard-list'), say('Handoff', 'Übergabe') + (picked.value.length ? ' (' + picked.value.length + ')' : '')],
-                handoff, { disabled: !current.value || preview.value !== null, title: say('Preview Markdown for selected turns or the open turn', 'Vorschau der ausgewählten oder geöffneten Runde als Markdown') }),
-            ]),
-            box('overview', [
-              box('stats', [
-                box('metric', [h('b', items.length), say('Turns', 'Runden')]),
-                box('metric', [h('b', files.size), say('Files edited', 'Dateien')]),
-                box('metric', [h('b', String(failed)), say('Failed', 'Fehler')], { 'data-status': failed ? 'error' : null }),
-              ]),
-              chart(),
-            ]),
-            stateBar(),
-            toolbar(),
+          box('frame' + (expanded.value ? ' fr-expanded' : '') + (selecting.value ? ' fr-selecting' : ''), [
+            controls(),
             current.value ? box('split', [timeline(), inspector(current.value)]) : box('empty', [
               icon('history'),
               h('h2', turns.value.length ? say('No matching turns', 'Keine passenden Runden') : say('No agent turns yet', 'Noch keine Agentenrunden')),
@@ -992,10 +1782,18 @@ export function activate(mango) {
       }
     },
   })
-  const open = () => {
+  const open = threadId => {
     if (!mango.workspace.activeProject()) {
       mango.ui.toast({ title: say('Open a project first', 'Öffne zuerst ein Projekt'), kind: 'warning' })
       return
+    }
+    if (typeof threadId === 'string') {
+      clearTimeout(targetTimeout)
+      target.value = threadId
+      targetTimeout = setTimeout(() => {
+        target.value = ''
+        mango.ui.toast({ kind: 'warning', title: say('No recorded turns available for this chat', 'Für diesen Chat sind keine Runden verfügbar') })
+      }, 5000)
     }
     mango.ui.tabs.open('timeline', { title: 'Flight Recorder', key: 'main' })
   }
@@ -1019,21 +1817,18 @@ const styles = `
 .fr-root :focus-visible { outline:2px solid var(--focus-ring); outline-offset:-2px; }
 .fr-root svg { width:15px; height:15px; flex:none; stroke-width:1.8; }
 .fr-root :is(h1,h2,h3) { margin:0; font-weight:600; }
-.fr-top,.fr-toolbar,.fr-overview,.fr-head,.fr-stats,.fr-ranges,.fr-search,.fr-row,.fr-entry,.fr-meta,.fr-file,.fr-tool,
+.fr-top,.fr-toolbar,.fr-overview,.fr-head,.fr-stats,.fr-search,.fr-row,.fr-entry,.fr-meta,.fr-file,.fr-tool,
 .fr-root :is(h1,.fr-btn,.fr-link,.fr-primary,.fr-status,.fr-meta span) { display:flex; align-items:center; gap:8px; }
-.fr-top,.fr-toolbar,.fr-overview { padding:14px 20px; flex-wrap:wrap; gap:10px; }
-.fr-top h1 { margin-right:auto; font-size:17px; letter-spacing:-.4px; }
+.fr-top,.fr-toolbar,.fr-overview { padding:13px 16px; flex-wrap:wrap; gap:6px; }
+.fr-top h1 { margin-right:12px; font-size:17px; letter-spacing:-.4px; }
 .fr-top h1 svg { width:21px; height:21px; color:var(--accent-ink); }
-.fr-root :is(.fr-btn,.fr-link,.fr-primary,.fr-range,select,.fr-search,.fr-more) { border-radius:7px; padding:0 10px; height:31px; font-size:12px; font-weight:500; white-space:nowrap; justify-content:center; gap:6px; }
+.fr-root :is(.fr-btn,.fr-link,.fr-primary,select,.fr-search,.fr-more) { border-radius:7px; padding:0 10px; height:31px; font-size:12px; font-weight:500; white-space:nowrap; justify-content:center; gap:6px; }
 .fr-root :is(.fr-btn,select,.fr-search,.fr-more) { background:var(--bg-panel); border:1px solid var(--line); color:var(--fg-muted); }
 .fr-root select { max-width:180px; }
 .fr-root option { background:var(--bg-panel); color:var(--fg); }
-.fr-root :is(.fr-btn,.fr-link,.fr-more,.fr-path,.fr-entry,.fr-range):enabled:hover { background:var(--bg-hover); color:var(--fg); }
+.fr-root :is(.fr-btn,.fr-link,.fr-more,.fr-path,.fr-entry):enabled:hover { background:var(--bg-hover); color:var(--fg); }
 .fr-root .fr-primary { background:var(--accent); color:var(--accent-fg); font-weight:600; }
 .fr-root .fr-primary:enabled:hover { background:var(--accent-strong); }
-.fr-ranges { border:1px solid var(--line); background:var(--bg-inset); padding:2px; gap:1px; border-radius:8px; }
-.fr-root .fr-range { color:var(--fg-subtle); height:25px; padding:0 11px; border-radius:5px; }
-.fr-root .fr-range[aria-pressed=true] { color:var(--fg); background:var(--bg-raised); }
 .fr-root .fr-btn[aria-pressed=true],.fr-root .fr-entry[aria-current=true] { background:var(--accent-soft); border-color:var(--accent-line); }
 .fr-root .fr-link,.fr-files { color:var(--accent-ink); }
 .fr-overview { padding-block:8px 14px; gap:32px; }
@@ -1049,12 +1844,28 @@ const styles = `
 .fr-bin:enabled:hover,.fr-bin[aria-pressed=true] { background:var(--accent-soft); }
 .fr-bin[aria-pressed=true] span { outline:1px solid var(--fg); }
 .fr-axis { display:flex; justify-content:space-between; color:var(--fg-faint); font:10px var(--font-mono); margin-top:5px; }
-.fr-toolbar { border-block:1px solid var(--line); gap:8px; padding-block:11px; }
+.fr-controls { flex:none; border-bottom:1px solid var(--line); }
+.fr-toolbar { gap:8px; padding-block:0 12px; }
+.fr-top .fr-search { max-width:430px; margin-right:auto; }
+.fr-root .fr-top .fr-btn,.fr-root .fr-quiet { background:transparent; color:var(--fg-muted); border:1px solid transparent; }
+.fr-root .fr-quiet,.fr-root .fr-chip { display:inline-flex; align-items:center; gap:6px; border-radius:6px; padding:6px 9px; font-size:12px; font-weight:500; }
+.fr-root .fr-quiet:hover,.fr-root .fr-top .fr-btn:hover { background:var(--bg-hover); color:var(--fg); }
+.fr-root .fr-top .fr-btn[aria-expanded=true],.fr-root .fr-quiet[aria-expanded=true],.fr-root .fr-chip { background:var(--accent-soft); color:var(--accent-ink); }
+.fr-root .fr-top .fr-handoff { border-color:var(--line-strong); }
+.fr-active-filters { display:flex; flex-wrap:wrap; gap:6px; padding:0 16px 10px; align-items:center; }
+.fr-root .fr-chip { font-size:11px; padding:5px 8px; max-width:100%; min-width:0; }
+.fr-chip span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.fr-active-filters svg { width:12px; height:12px; }
+.fr-root .fr-chip:hover { background:var(--bg-hover); }
+.fr-root .fr-period { max-width:160px; }
+.fr-head .fr-quiet { margin-left:auto; }
+.fr-root .fr-inspector .fr-stat-toggle + .fr-btn { margin-left:0; }
+.fr-root .fr-stat-toggle[aria-expanded=true] { color:var(--accent-ink); background:var(--accent-soft); }
 .fr-search { flex:1; min-width:182px; }
 .fr-search input { width:100%; min-width:0; outline:none!important; font-weight:400; }
 .fr-search:focus-within { border-color:var(--accent); }
 .fr-search input::placeholder,.fr-search svg,.fr-muted,.fr-btn span { color:var(--fg-subtle); }
-.fr-split { display:grid; grid-template-columns:minmax(360px,43%) minmax(0,1fr); min-height:260px; flex:1; overflow:hidden; }
+.fr-split { display:grid; grid-template-columns:minmax(320px,35%) minmax(0,1fr); min-height:260px; flex:1; overflow:hidden; }
 .fr-timeline { border-right:1px solid var(--line); background:var(--bg-panel); }
 .fr-head { font-size:12px; font-weight:550; min-height:49px; padding:8px 18px; border-bottom:1px solid var(--line-soft); flex-wrap:wrap; }
 .fr-head :is(.fr-btn,.fr-primary) { margin-left:auto; }
@@ -1075,26 +1886,28 @@ const styles = `
 .fr-meter b { font-weight:650; font-variant-numeric:tabular-nums; color:var(--fr-tone,var(--fg)); }
 .fr-root [data-chat] i { width:7px; height:7px; border-radius:50%; background:var(--fr-tone); }
 .fr-root [data-chat=done] i { background:transparent; border:1px solid currentColor; }
-.fr-badge { color:var(--fr-tone); font-size:11px; }
+.fr-badge { color:var(--fg-subtle); font-size:11px; }
+.fr-badge:is([data-chat=waiting],[data-chat=error],[data-chat=running]) { color:var(--fr-tone); }
+.fr-folder-head > svg { color:var(--fg-subtle); width:17px; height:17px; }
+.fr-folder-head[aria-expanded=true] > svg { color:var(--accent-ink); }
+.fr-name small { color:var(--fg-subtle); font-size:11px; font-weight:400; font-variant-numeric:tabular-nums; border-radius:5px; background:var(--bg-raised); padding:0 5px; }
 .fr-children { display:flex; align-items:center; gap:7px; cursor:pointer; font-size:12px; color:var(--fg-muted); white-space:nowrap; }
 .fr-folder { border-bottom:1px solid var(--line); }
 .fr-root .fr-folder-head { display:flex; align-items:center; gap:9px; padding:13px 17px; width:100%; text-align:left; }
 .fr-root .fr-folder-head:hover { background:var(--bg-hover); }
-.fr-folder-head > svg:first-child { color:var(--fg-subtle); }
-.fr-folder-head > svg:nth-child(2) { width:18px; height:18px; color:var(--accent-ink); }
 .fr-total { display:inline-flex; align-items:center; gap:5px; flex:none; white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--fg-muted); }
-.fr-folder-head .fr-meta { flex-wrap:wrap; row-gap:3px; }
-.fr-count { padding:2px 8px; border-radius:6px; background:var(--bg-raised); color:var(--fg-muted); font:11px var(--font-mono); }
+.fr-folder-head .fr-meta { gap:6px; font-size:11px; }
 .fr-children-list { border-left:1px solid var(--line-strong); margin-left:24px; background:var(--bg-canvas); }
-.fr-children-list .fr-row:last-child { border-bottom:none; }
+
 .fr-entry[aria-current=true] .fr-name span { color:var(--accent-ink); }
 .fr-entry .fr-name { flex-wrap:wrap; }
 .fr-root input[type=checkbox] { width:14px; height:14px; flex:none; accent-color:var(--accent); appearance:auto; }
-.fr-row { position:relative; border-bottom:1px solid var(--line-soft); }
+.fr-row { position:relative; }
+.fr-selecting .fr-row .fr-entry { padding-left:42px; }
 .fr-row input { position:absolute; left:18px; z-index:1; }
-.fr-root .fr-entry { text-align:left; width:100%; min-width:0; padding:13px 15px 13px 43px; align-items:flex-start; gap:12px; }
+.fr-root .fr-entry { text-align:left; width:100%; min-width:0; padding:11px 15px 11px 18px; align-items:flex-start; gap:12px; }
 .fr-entry[aria-current=true] { box-shadow:inset 3px 0 var(--accent); }
-.fr-entry time,.fr-state { font:11px/19px var(--font-mono); color:var(--fg-subtle); }
+.fr-entry time,.fr-state { font:11px/19px var(--font-ui); font-variant-numeric:tabular-nums; color:var(--fg-subtle); }
 .fr-state { display:grid; justify-items:end; gap:4px; }
 .fr-status { font:500 11.5px var(--font-ui); color:var(--fg-subtle); white-space:nowrap; gap:5px!important; }
 .fr-status[data-status=done] { color:var(--ripe-done-fg); }
@@ -1105,15 +1918,41 @@ const styles = `
 .fr-name { display:flex; align-items:center; gap:7px; font-weight:580; letter-spacing:-.1px; }
 .fr-name span,.fr-snippet { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-.fr-mail { margin-top:20px; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.fr-live { color:var(--ripe-running-fg); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.fr-analytics { container-type:inline-size; margin-top:17px; border:1px solid var(--line); border-radius:9px; font-variant-numeric:tabular-nums; }
+.fr-figures { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:12px 0; }
+.fr-figure { padding:0 12px; font-size:11px; color:var(--fg-subtle); }
+.fr-figure + .fr-figure { border-left:1px solid var(--line); }
+.fr-figure strong { display:block; font-size:15px; line-height:1.55; font-weight:580; letter-spacing:-.3px; color:var(--fg); }
+.fr-figure .fr-delta { font:inherit; white-space:normal; }
+.fr-stat-foot,.fr-stat-foot > span { display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; }
+.fr-stat-foot { border-top:1px solid var(--line-soft); padding:3px 6px 3px 12px; color:var(--fg-subtle); font-size:11px; }
+.fr-stat-foot > span { gap:5px; }
+.fr-stat-foot .fr-failed { color:var(--ripe-error-fg); }
+.fr-stat-foot svg { width:13px; height:13px; }
+.fr-breakdown { border-top:1px solid var(--line); font-size:12px; }
+.fr-report { color:var(--fg-muted); padding:10px 12px; line-height:1.65; }
+.fr-report div { color:var(--fg-subtle); font-size:11px; }
+.fr-table { overflow:auto; max-height:270px; }
+.fr-table table { width:100%; border-collapse:collapse; text-align:right; white-space:nowrap; }
+.fr-table :is(td,th) { padding:7px 10px; border-top:1px solid var(--line-soft); }
+.fr-table :is(td,th):first-child { text-align:left; }
+.fr-table th { position:sticky; top:0; background:var(--bg-panel); color:var(--fg-muted); font-weight:550; }
+.fr-root .fr-jump { display:inline-flex; align-items:center; gap:6px; color:var(--accent-ink); }
+.fr-root .fr-jump:hover { text-decoration:underline; }
+@container (max-width:455px) {
+  .fr-figures { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:8px; }
+  .fr-figure:nth-child(3) { border-left:none; }
+}
+.fr-mail { margin-top:22px; border-top:1px solid var(--line); }
 .fr-message + .fr-message { border-top:1px solid var(--line); }
-.fr-root .fr-envelope { display:flex; align-items:center; width:100%; gap:9px; background:var(--bg-panel); padding:14px; text-align:left; font-size:12px; }
+.fr-root .fr-envelope { display:flex; align-items:center; width:100%; gap:9px; padding:14px 4px; text-align:left; font-size:12px; }
 .fr-root .fr-envelope:hover { background:var(--bg-hover); }
 .fr-envelope strong { white-space:nowrap; font-weight:600; }
 .fr-envelope[aria-expanded=true] strong,.fr-envelope[aria-expanded=true] > svg { color:var(--accent-ink); }
 .fr-envelope time { margin-left:auto; color:var(--fg-subtle); font-size:11px; white-space:nowrap; }
 .fr-snippet { color:var(--fg-subtle); }
-.fr-letter { padding:14px 16px 18px; }
+.fr-letter { padding:6px 4px 22px; }
 .fr-tabs,.fr-root .fr-tab,.fr-byline,.fr-caption,.fr-missing { display:flex; align-items:center; gap:7px; }
 .fr-tabs { border-bottom:1px solid var(--line); margin:-8px 0 16px; flex-wrap:wrap; }
 .fr-root .fr-tab { padding:9px 7px; color:var(--fg-muted); font-size:12px; }
@@ -1124,11 +1963,11 @@ const styles = `
 .fr-comment[data-author=user]::before { content:""; position:absolute; left:15px; top:30px; bottom:-18px; border-left:2px solid var(--line); }
 .fr-avatar { width:32px; height:32px; display:grid; place-items:center; border-radius:50%; background:var(--bg-raised); color:var(--fg-muted); }
 .fr-comment[data-author=agent] .fr-avatar { background:var(--accent-soft); color:var(--accent-ink); }
-.fr-bubble { flex:1; min-width:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-.fr-byline { font-size:12px; color:var(--fg-subtle); padding:9px 13px; background:var(--bg-panel); border-bottom:1px solid var(--line-soft); }
+.fr-bubble { flex:1; min-width:0; }
+.fr-byline { font-size:12px; color:var(--fg-subtle); min-height:30px; }
 .fr-byline strong { color:var(--fg); }
 .fr-byline span,.fr-caption span,.fr-missing span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.fr-body { padding:13px; line-height:1.6; }
+.fr-body { padding:2px 0 4px; font-size:14px; line-height:1.65; }
 .fr-plain { white-space:pre-wrap; }
 .fr-body img { max-width:100%; }
 .fr-body pre { overflow:auto; }
@@ -1144,19 +1983,19 @@ const styles = `
 .fr-viewer img { display:block; max-width:92vw; max-height:84vh; object-fit:contain; }
 @container (max-width:480px) {
   .fr-avatar,.fr-comment[data-author=user]::before { display:none; }
-  .fr-body { padding:10px; }
+  .fr-body { padding:0; }
   .fr-root .fr-tab { font-size:11px; padding-inline:2px; }
 }
 @container (max-width:480px) {
   .fr-envelope .fr-status { display:none; }
   .fr-root .fr-envelope { padding:10px 8px; gap:5px; }
-  .fr-letter { padding:10px; }
+  .fr-letter { padding:6px 0 16px; }
 }
 .fr-meta,.fr-excerpt { color:var(--fg-subtle); font-size:12px; margin-top:4px; }
 .fr-meta span { gap:5px!important; }
 .fr-meta svg { height:13px; width:13px; }
 .fr-root .fr-more { margin:12px auto; display:block; }
-.fr-detail { padding:20px 24px 36px; overflow-wrap:anywhere; user-select:text; }
+.fr-detail { padding:24px clamp(18px, 3cqw, 48px) 36px; width:100%; max-width:960px; margin-inline:auto; overflow-wrap:anywhere; user-select:text; }
 .fr-detail h2,.fr-empty h2 { font-size:19px; line-height:1.35; letter-spacing:-.4px; }
 .fr-detail .fr-meta { margin-top:9px; gap:8px 15px; flex-wrap:wrap; }
 .fr-detail h3,.fr-detail summary { margin:22px 0 8px; font-size:12px; color:var(--fg-muted); font-weight:600; }
@@ -1184,6 +2023,19 @@ const styles = `
 .fr-root .fr-target { max-width:100%; }
 .fr-target span { overflow:hidden; text-overflow:ellipsis; }
 .fr-summary .fr-meta { gap:7px; }
+@container (max-width:865px) {
+  .fr-top .fr-toggle span,.fr-top .fr-handoff span { display:none; }
+  .fr-top h1 { margin-right:4px; font-size:15px; }
+  .fr-top .fr-search { min-width:140px; }
+}
+@container (max-width:590px) {
+  .fr-root .fr-top .fr-search { order:4; flex-basis:100%; max-width:none; }
+  .fr-top h1 { margin-right:auto; }
+  .fr-root .fr-top :is(.fr-btn,.fr-primary,.fr-period) { padding-inline:6px; }
+  .fr-top .fr-period { max-width:84px; }
+  .fr-expanded .fr-top .fr-search,.fr-stat-toggle span,.fr-open span { display:none; }
+  .fr-overview .fr-chart { flex-basis:100%; order:3; }
+}
 @container (max-width:760px) {
   .fr-states { padding:4px 12px 9px; gap:4px; }
   .fr-root .fr-meter { font-size:11px; padding:5px 7px; }
@@ -1198,13 +2050,72 @@ const styles = `
   .fr-detail { padding:14px; }
 }
 @container (max-width:480px) {
-  .fr-ranges { order:4; width:100%; }
-  .fr-range { flex:1; }
-  .fr-root .fr-search { min-width:100%; }
-  .fr-root select { flex:1 1 28%; min-width:85px; padding:0 3px; }
+  .fr-toolbar select { flex:1 1 28%; min-width:85px; padding:0 3px; }
   .fr-entry time { display:none; }
-  .fr-chart { display:none; }
-  .fr-stats { justify-content:space-between; width:100%; }
-  .fr-top h1 { font-size:15px; width:100%; }
+  .fr-stats { margin-right:auto; }
+  .fr-root .fr-head { padding:7px 10px; gap:5px; }
+  .fr-root .fr-head :is(.fr-btn,.fr-link,.fr-quiet) { padding-inline:5px; }
+}
+@container (max-width:365px) {
+  .fr-root .fr-top h1 { font-size:13px; gap:4px; }
+  .fr-root .fr-top .fr-period { max-width:67px; }
+  .fr-root .fr-top { gap:3px; padding-inline:7px; }
+  .fr-top h1 svg { width:16px; }
+  .fr-folder-head .fr-meta { flex-wrap:wrap; }
+}
+.fr-root .fr-mode { margin-left:auto; width:fit-content; max-width:142px; height:28px; background:var(--bg-canvas); padding:0 6px; border-color:transparent; }
+.fr-root .fr-mode:hover { border-color:var(--line); }
+.fr-root .fr-mode:has(option:first-child:checked) { width:68px; }
+.fr-actions,.fr-review,.fr-branch { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.fr-editor,.fr-replay { display:grid; gap:14px; grid-template-columns:minmax(0,1fr); }
+.fr-editor,.fr-stage,.fr-annotation { padding:14px; border:1px solid var(--line); border-radius:9px; background:var(--bg-panel); }
+.fr-root .fr-input { padding:7px 10px; min-width:90px; width:100%; flex:1; border-radius:6px; border:1px solid var(--line); background:var(--bg-canvas); resize:vertical; }
+.fr-editor input[type=color] { width:28px; height:28px; cursor:pointer; }
+.fr-dot { display:inline-block; flex:none; width:10px; height:10px; border-radius:50%; }
+.fr-root .fr-color { display:grid; place-items:center; width:24px; height:24px; border:1px solid transparent; border-radius:50%; }
+.fr-root .fr-color[aria-pressed=true] { border-color:var(--fg-muted); }
+.fr-tags { margin-top:8px; }
+.fr-review { align-items:flex-start; margin:6px 0 16px; }
+.fr-review select { height:26px; font-size:11px; }
+.fr-review select[data-review=reviewed] { color:var(--diff-add-fg); }
+.fr-review select[data-review=followup] { color:var(--diff-del-fg); }
+.fr-review details { flex:1; min-width:125px; }
+.fr-root .fr-review summary { font-size:12px; margin:4px 0; font-weight:500; }
+.fr-review details[open] { flex-basis:100%; }
+.fr-annotation { margin-block:8px; padding:6px 12px 10px; }
+.fr-annotation .fr-actions { justify-content:space-between; color:var(--fg-subtle); font-size:11px; }
+.fr-branch { padding-block:6px; border-bottom:1px solid var(--line-soft); }
+.fr-root .fr-branch .fr-link { white-space:normal; height:auto; min-height:32px; text-align:left; }
+.fr-branch [aria-current=true] { font-weight:650; background:var(--accent-soft); }
+.fr-stage { min-height:105px; overflow:auto; max-height:330px; }
+.fr-stage .fr-actions { margin-bottom:9px; color:var(--fg-muted); }
+.fr-stage code { display:block; font-size:12px; margin-bottom:6px; white-space:pre-wrap; }
+.fr-replay input { flex:1; min-width:48px; accent-color:var(--accent); }
+.fr-steps { max-height:320px; overflow:auto; }
+.fr-root .fr-step { display:flex; width:100%; gap:10px; padding:8px; text-align:left; align-items:center; border-radius:6px; font-size:12px; }
+.fr-step strong { flex:none; max-width:42%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fr-step span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--fg-muted); }
+.fr-step small { min-width:20px; font-variant-numeric:tabular-nums; color:var(--fg-subtle); }
+.fr-step:hover { background:var(--bg-hover); }
+.fr-step[aria-current=true] { background:var(--accent-soft); color:var(--accent-ink); }
+.fr-pickers { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.fr-pickers label { font-size:12px; color:var(--fg-muted); }
+.fr-root .fr-pickers select { display:block; margin-top:4px; max-width:100%; width:100%; }
+.fr-compare { position:relative; height:clamp(200px,40vh,500px); overflow:hidden; background:var(--bg-inset); border-radius:6px; }
+.fr-layer,.fr-compare input { position:absolute; inset:0; width:100%; height:100%; }
+.fr-layer { display:grid; place-items:center; grid-template-columns:100%; grid-template-rows:100%; }
+.fr-layer img { width:100%; height:100%; object-fit:contain; }
+.fr-compare i { position:absolute; height:100%; width:2px; background:var(--accent); transform:translateX(-1px); }
+.fr-compare svg { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); border-radius:50%; height:32px; width:32px; padding:6px; background:var(--accent); color:var(--accent-fg); }
+.fr-compare input { opacity:0; cursor:ew-resize; }
+.fr-compare:focus-within { outline:2px solid var(--focus-ring); }
+.fr-dashboard { font-size:12px; color:var(--fg-muted); padding:0 16px 10px; }
+.fr-dashboard summary { width:fit-content; font-weight:550; }
+.fr-dashboard .fr-actions { padding:8px 0; }
+.fr-dashboard .fr-table { max-height:min(28vh,245px); }
+@container (max-width:480px) {
+  .fr-root .fr-mode { max-width:110px; font-size:11px; }
+  .fr-tabs { gap:3px; }
+  .fr-root .fr-tab svg { display:none; }
 }
 `

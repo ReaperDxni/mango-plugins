@@ -28,7 +28,7 @@ plugins made for Mango, one folder each under [`plugins/`](plugins/).
 | Plugin | What it does | Needs |
 | --- | --- | --- |
 | [Mission Control](plugins/mission-control/) | A board of every agent chat across your projects: which agent, which project and branch, what it is doing now, what it has cost, and which ones need you. Approve commands and answer questions from the card. | Mango 0.4.2+ |
-| [Flight Recorder](plugins/flight-recorder/) | Catch up since a time mark, inspect recorded edits across chats and copy selected turns as a Markdown handoff. | Mango 0.4.2+ |
+| [Flight Recorder](plugins/flight-recorder/) | Replay prompts across Mango windows, compare screenshots, review file changes and copy selected turns as a Markdown handoff. | Mango 0.4.2+ |
 
 ![Mission Control](plugins/mission-control/screenshot.png)
 

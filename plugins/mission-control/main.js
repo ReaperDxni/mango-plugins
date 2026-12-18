@@ -2084,6 +2084,9 @@ export function activate(mango) {
           }, tag)))
       }
       const cardTools = t => [
+        ...(!t.archived && mango.commands?.list?.().some(c => c.id === 'flight-recorder.open') ? [{
+          label:'Open in Flight Recorder', icon:'history', onSelect:() => mango.commands.execute('flight-recorder.open', t.id),
+        }] : []),
         ...(!t.remoteWindow || t.direct ? [{label:'Quick preview',icon:'eye',onSelect:()=>openPreview(t)}] : []),
         ...(!t.remoteWindow || t.direct ? [{label:'Run history',icon:'history',onSelect:()=>showRuns(t)}] : []),
         { label:'Tags, priority & snooze…', icon:'tags', onSelect:()=>organize(t) },

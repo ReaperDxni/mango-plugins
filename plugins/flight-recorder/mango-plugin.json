@@ -1,8 +1,8 @@
 {
   "id": "flight-recorder",
   "name": "Flight Recorder",
-  "version": "1.5.0",
-  "description": "Review recent agent turns across open projects, trace edits shared by multiple chats and copy a Markdown handoff.",
+  "version": "2.0.0",
+  "description": "Replay prompts, review file changes, compare screenshots and track agent activity across Mango windows.",
   "icon": "history",
   "tags": ["history", "agents", "review", "handoff"],
   "main": "main.js",

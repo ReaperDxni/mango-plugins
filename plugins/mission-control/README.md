@@ -54,6 +54,8 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
 
 ## Mission Control 1.0
 
+With Flight Recorder 2.0 enabled, right-click a chat card and select **Open in Flight Recorder** to inspect its latest turn. Enable both plugins in each Mango window to review chats from other windows.
+
 ### Usage and cost
 
 Click the header to inspect **Today**, **Yesterday**, the last **7** or **30** calendar days, or **All time**. The report follows project and window selection and excludes archived chats. Group by project, current model, agent or chat. In **Chats**, click a title for individual turns. Running tokens and reported charges replace the previous live reading as Mango sends updates. Completed replies take over at the end of the run. A provider may only report a cost when a turn ends.
