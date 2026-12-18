@@ -52,12 +52,34 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
   you when one needs you, fails, or finishes a turn (not for the chat you are looking at).
   Notifications show the project and status above the chat title. Use **Open** on errors or requests to see details before the notice disappears.
 
-## Usage and cost
+## Mission Control 1.0
 
-A card adds up what its chat's messages report: tokens, and cost when the agent's CLI says one (an agent on a
-subscription may report tokens only). A chat's sub-agents are counted in its card. The context bar shows how full the
-chat's window is and turns warm at 80%. The top of the board adds up the cost of the chats on it. Turn the card figures off
-with **Display > Tokens and cost** (or in the plugin's settings), and the board's total with **Display > Summary line**.
+### Usage and cost
+
+Click the header to inspect **Today**, **Yesterday**, the last **7** or **30** calendar days, or **All time**. The report follows project and window selection and excludes archived chats. Group by project, current model, agent or chat. In **Chats**, click a title for individual turns. Running tokens and reported charges replace the previous live reading as Mango sends updates. Completed replies take over at the end of the run. A provider may only report a cost when a turn ends.
+
+- **Reported** sums amounts supplied by Mango. A reported zero counts as a price.
+- **≈ API est.** is an optional approximation for unpriced Codex usage. The header keeps it separate from reported dollars. Toggle **API estimates** to hide it. Built-in rates use standard short-context API pricing for uncached input and output as of 2026-12-18. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and the [model pages](https://developers.openai.com/api/docs/models). Actual subscription billing, caching, long contexts and discounts may differ substantially.
+- If Mango identifies the model as **default**, choose its actual model under **Codex default**. **Codex rates** allows custom input and output prices in USD per million tokens. Unknown prices remain **Unpriced tokens**. Clearing an override restores the built-in price when available.
+- Mango exposes a chat's current model. Selecting another model also affects historical estimates for that chat. Dates use the reply creation time. Success counts completed replies among observed terminal outcomes. Average time uses measured durations. File counts deduplicate reported successful writes within each reply. A file edited in several turns counts once per turn.
+
+### Windows and reviewing
+
+Use the window selector to switch between all connected windows and a single window. **Tools → Health & windows** lists connections, window names, quiet jobs, pending sequences and snoozed chats. Install the same plugin version in every window.
+
+**Quick preview** displays up to six recent text messages, each limited to 12,000 characters, and reported changes. Review unread results in sequence with **Tools → Review finished**. You can reply, mark read, skip, or settle from the preview. Undo briefly restores working status after settling. The original tab layout stays closed.
+
+Window updates carry metadata and aggregate statistics. Preview, run history, approval details and remote actions use targeted requests between windows of the same Mango installation. The owner checks that an approval is still pending and unchanged before applying the decision. Labels such as File or Terminal are hints based on the request title. Read the actual command before allowing it. Privacy mode suppresses previews and new direct requests in that window. **Display → Board** can enable message and filename search across windows. Each window searches its own text and returns matching chat IDs. Pins and organizer settings are shared locally.
+
+### Organizing and workflows
+
+- Use **⋯ → Tags, priority & snooze** to organize a chat. Running order remains stable. Urgent requests and active runs stay visible. A new run clears snooze.
+- Select **Game Dev**, **Gameplay**, **Level Design** or **Playtest** alongside your own tags. Expand **More Game Dev tags** for design, systems, assets and Unity. **Tools → Automations → Add tag** offers the same presets for individual rules.
+- **Display → Appearance** controls project and tag colors, rounding, spacing, timers, metadata and OLED mode. Save layout and filters under **Tools → Save workspace profile**. Delete profiles in **Health & windows**.
+- **While you were away** summarizes recently updated chats after an absence of at least one minute. **Display → Notifications** can play one reminder after five observed minutes of waiting.
+- **⋯ → Task queue** starts a sequence in an idle local chat. Separate prompts with a line containing three hyphens. Only a successful reply advances the queue. Cancel remaining work on the card or in Health. Unsent tasks live in memory only. **Tools → Retry all failed** asks for confirmation before resending text without attachments to eligible local chats in the current view.
+- **⋯ → Save as template** stores a prompt, agent, model and permission mode locally. **Tools → Templates** creates a draft for review. Avoid secrets in saved prompts.
+- **Tools → Automations** offers title and project filters. On success, failure or a waiting request, add a tag, pin a chat or notify. A separate delayed archive rule for settled chats starts disabled and requires explicit activation. Delays count from observation in the owner window. The plugin needs to be running for rules to execute. Rules cannot approve requests.
 
 ## Remote environments
 
@@ -103,7 +125,7 @@ The separate new-chat option switches newly created Ask chats to Accept edits wh
 ### Mission Control 0.9
 
 - **Views → Save current view** remembers the current search text, project and status filters, grouping, hidden groups, archive visibility and sorting. Recall views from the same menu or by name in **Commands**, or delete them in **Display → Board**. Saved views never change permissions.
-- Click the usage total to compare projects or current models. The unpriced column counts tokens for which the agent reported no cost. Model grouping uses the current model of each chat, including earlier replies.
+- Click the usage total to compare projects or current models. The unpriced column counts tokens without a reported amount or applicable estimate. Model grouping uses the current model of each chat, including earlier replies.
 - **⋯ → Add board note** stores a searchable reminder in local plugin storage. Click the note to edit it or clear its text to remove it. Notes are not sent to agents. Avoid storing secrets in notes or saved searches.
 - Click the file count to review reported edits from the last reply. The preview stays fixed while new events arrive. Changes made outside reported edit/write tools may be absent.
 - **Shared file hints** show when active chats report editing the same path. Click the hint for paths and other chat titles. Relative paths use each worktree or project root. This is a path comparison only. Turn hints off in **Display → Cards**.
@@ -111,7 +133,7 @@ The separate new-chat option switches newly created Ask chats to Accept edits wh
 
 ### Mission Control 0.9.2
 
-Chats in other Mango windows stay on the board after their runs end. Unread successes appear in Finished. A chat already seen in the other window moves to Last used or Idle. Failed and Settled use the same groups as local chats. Archived chats are excluded from window sharing. Enable the plugin in both windows. Select a card labeled **Other Mango window** to focus the owning window and open the chat there. Approvals and usage totals stay local to their window. The windows exchange card metadata through BroadcastChannel without sending message bodies or approval commands.
+Chats in other Mango windows stay on the board after their runs end. Unread successes appear in Finished. A chat already seen in the other window moves to Last used or Idle. Failed and Settled use the same groups as local chats. Archived chats are excluded from window sharing. Enable the plugin in both windows. Select a card labeled **Other Mango window** to focus the owning window and open the chat there. See the 1.0 section for cross-window usage and actions.
 
 ### Mission Control 0.9.3
 

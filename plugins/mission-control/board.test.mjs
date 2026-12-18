@@ -6,7 +6,7 @@ import { activate } from './main.js'
 function board(state, projects = ['/a', '/b']) {
   const noop = () => {}
   const registry = { register: noop }
-  let component, menu, agentEvent
+  let component, menu, agentEvent, statusEvent, endEvent
   const warnings = []
   activate({
     vue: {
@@ -17,7 +17,7 @@ function board(state, projects = ['/a', '/b']) {
     storage: { get: key => state[key], set: (key, value) => { state[key] = structuredClone(value) } },
     workspace: { openProjects: () => projects }, stores: { threads: state.store ?? {}, byId: () => undefined },
     commands: registry, shortcuts: registry, onDispose: noop, onBeforeClose: noop,
-    chat: { get: id => state.threads?.find(t => t.id === id), list: () => state.threads ?? [], onAgentEvent: fn => { agentEvent = fn }, slashCommands: registry, onStatusChange: noop, onTurnEnd: noop },
+    chat: { get: id => state.threads?.find(t => t.id === id), list: () => state.threads ?? [], onAgentEvent: fn => { agentEvent = fn }, slashCommands: registry, onStatusChange: fn => { statusEvent = fn }, onTurnEnd: fn => { endEvent = fn }, send: state.send },
     ui: {
       components: {}, tabs: { register: tab => { component = tab.view.component } },
       navItems: registry, statusItems: registry, contextMenu: (_, items) => { menu = items },
@@ -26,9 +26,10 @@ function board(state, projects = ['/a', '/b']) {
   })
   const render = component.setup()
   function* walk(node) {
+    if (Array.isArray(node)) { for (const child of node) yield* walk(child); return }
     if (!node || typeof node !== 'object') return
     yield node
-    if (Array.isArray(node.children)) for (const child of node.children) yield* walk(child)
+    yield* walk(node.children)
   }
   const find = match => [...walk(render())].find(match)
   const click = label => find(n => n.children === label).props.onClick({ stopPropagation: noop })
@@ -37,7 +38,7 @@ function board(state, projects = ['/a', '/b']) {
     return menu.find(item => item.label === label).onSelect()
   }
   const query = () => find(n => n.props?.class === 'mc-search').props
-  return { select, click, query, warnings, menu: () => menu, find, agentEvent }
+  return { select, click, query, warnings, menu: () => menu, find, agentEvent, statusEvent, endEvent }
 }
 
 test('saved filters restore a specific project and search without changing sensitive settings', async () => {
@@ -166,4 +167,68 @@ test('bulk settle confirms and only changes eligible local chats', async () => {
   b.click('Settle 2')
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(calls.sort(), [['error', 'done'], ['working', 'done']])
+})
+
+test('live Codex API estimate changes with tokens, and a final reported cost supersedes it', () => {
+  const thread = { id: 'one', title: 'Run', projectPath: '/a', status: 'running', agent: 'codex', model: 'gpt-6.3-astra', messages: [] }
+  const b = board({ threads: [thread] })
+  const summary = () => b.find(n => n.props?.class === 'mc-sum').children
+  b.agentEvent('one', { type:'usage',usage:{ input: 1000000 } })
+  assert.match(summary(), /≈\$8.00 API est\./)
+  b.agentEvent('one', { type:'usage',usage:{ input: 1000000, output: 10000 } })
+  assert.match(summary(), /≈\$8.40 API est\./)
+  b.agentEvent('one', { type:'turn-end' })
+  thread.messages.push({role:'agent',parts:[],usage:{input:1000000,output:10000,costUsd:1.75}})
+  assert.doesNotMatch(summary(), /est\./)
+  assert.match(summary(), /\$1.75 reported/)
+})
+
+test('completion rules can tag matching chats while notifications are off', () => {
+  const thread = { id:'one',title:'Review app',projectPath:'/a',status:'working',messages:[{role:'agent',outcome:'done'}] }
+  const rule = {id:'r',enabled:true,trigger:'finished',project:'/a',operation:'tag',tag:'QA',minutes:0}
+  const state = {threads:[thread],view:{notifications:false},rules:[rule,{...rule,id:'other',project:'/b',tag:'Wrong'}]}
+  const b = board(state)
+  b.endEvent('one',true)
+  b.endEvent('one',true)
+  assert.deepEqual(state.organizer.one.tags,['QA'])
+  assert.deepEqual(b.warnings,[])
+})
+
+test('queued tasks wait for success and cancel the remaining sequence after failure', async () => {
+  const thread = {id:'one',title:'Queue',agent:'codex',projectPath:'/a',status:'working',messages:[]}
+  const calls = []
+  let finish
+  const b = board({threads:[thread],send:async (_,text)=>{
+    calls.push(text)
+    const outcome = await new Promise(resolve => { finish = resolve })
+    thread.messages.push({role:'agent',parts:[],outcome})
+  }})
+  b.find(n=>n.props?.class==='mc-more').props.onClick({preventDefault(){},stopPropagation(){}})
+  b.menu().find(item=>item.label==='Task queue…').onSelect()
+  b.find(n=>n.type==='textarea').props.onInput({target:{ value:'first\n---\nsecond\n---\nthird' }})
+  b.click('Start 3 tasks')
+  assert.deepEqual(calls,['first'])
+  finish('done')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(calls,['first','second'])
+  finish('error')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(calls,['first','second'])
+  assert.equal(b.warnings[0].title,'Queue stopped')
+})
+
+test('deep search can be enabled on first use and does not search private thinking', () => {
+  const thread = {id:'one',title:'Demo',agent:'codex',status:'working',projectPath:'/a',
+    messages:[{role:'agent',parts:[{type:'text',text:'nested match'},{type:'thinking',text:'hidden thought'}]}]}
+  const state = {threads:[thread]}
+  const b = board(state)
+  b.click('Display ▾')
+  b.click('Board')
+  const toggle = b.find(n => n.type==='label' && n.children[0]==='Search messages and filenames across windows')
+  toggle.children[1].props.onChange({target:{checked:true}})
+  assert.equal(state.view.deep,true)
+  b.query().onInput({target:{value:'nested'}})
+  assert.ok(b.find(n=>n.props?.class==='mc-card-title'))
+  b.query().onInput({target:{value:'hidden thought'}})
+  assert.equal(b.find(n=>n.props?.class==='mc-card-title'),undefined)
 })

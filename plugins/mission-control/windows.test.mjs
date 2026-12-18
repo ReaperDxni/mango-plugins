@@ -13,7 +13,7 @@ test('only non-archived card metadata crosses windows, including approval state 
   request.messages[0].parts.push({ type: 'approval', state: 'pending', command: 'private' })
   const snapshot = windowActivity([request, running('live'), { ...running('old'), status: 'working' },
     { ...running('hidden'), archived: true }], new Map([['live', 5]]))
-  assert.deepEqual(snapshot.map(t => [t.status, t.start]), [['waiting', undefined], ['running', 5], ['working', undefined]])
+  assert.deepEqual(snapshot.map(t => [t.status, t.start]), [['waiting', 10], ['running', 5], ['working', undefined]])
   assert.ok(!JSON.stringify(snapshot).includes('private'))
 })
 
