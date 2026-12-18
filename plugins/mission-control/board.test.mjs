@@ -95,7 +95,7 @@ test('header replaces live usage snapshots and counts the final reply once', () 
   const usage = { input: 15, output: 5, costUsd: 2 }
   b.agentEvent('one', { type: 'usage', usage })
   const snapshot = summary()
-  assert.match(snapshot, /\$2.00 reported · 20 tokens/)
+  assert.match(snapshot, /\$2.00 · 20 tokens/)
   b.agentEvent('one', { type: 'turn-end' })
   thread.messages.push({ role: 'agent', usage, parts: [] })
   assert.equal(summary(), snapshot)
@@ -108,6 +108,7 @@ test('card notes survive a reload and can be cancelled or cleared', async () => 
   }
   const b = board(state)
   b.find(n => n.props?.class === 'mc-more').props.onClick({ preventDefault() {}, stopPropagation() {} })
+  b.menu().find(item => item.label === 'More actions…').onSelect()
   await b.menu().find(item => item.label === 'Add board note…').onSelect()
   assert.equal(state.notes.one, state.name)
   const next = board(state)
@@ -143,7 +144,9 @@ test('card menus use icons and settle or restore through the Mango store', () =>
     assert.ok(!menu().some(item => item.label === 'Settle'))
   }
   assert.equal(calls.length, 2)
-  menu().find(item => item.label === 'Permission mode…').onSelect()
+  assert.ok(menu().length <= 9)
+  menu().find(item => item.label === 'Agent settings…').onSelect()
+  b.menu().find(item => item.label === 'Permission mode…').onSelect()
   assert.ok(b.menu().every(item => item.icon))
 })
 
@@ -174,13 +177,13 @@ test('live Codex API estimate changes with tokens, and a final reported cost sup
   const b = board({ threads: [thread] })
   const summary = () => b.find(n => n.props?.class === 'mc-sum').children
   b.agentEvent('one', { type:'usage',usage:{ input: 1000000 } })
-  assert.match(summary(), /≈\$8.00 API est\./)
+  assert.match(summary(), /≈\$8.00 · 1M tokens/)
   b.agentEvent('one', { type:'usage',usage:{ input: 1000000, output: 10000 } })
-  assert.match(summary(), /≈\$8.40 API est\./)
+  assert.match(summary(), /≈\$8.40 · 1M tokens/)
   b.agentEvent('one', { type:'turn-end' })
   thread.messages.push({role:'agent',parts:[],usage:{input:1000000,output:10000,costUsd:1.75}})
-  assert.doesNotMatch(summary(), /est\./)
-  assert.match(summary(), /\$1.75 reported/)
+  assert.doesNotMatch(summary(), /≈/)
+  assert.match(summary(), /\$1.75 · 1M tokens/)
 })
 
 test('completion rules can tag matching chats while notifications are off', () => {
@@ -204,6 +207,7 @@ test('queued tasks wait for success and cancel the remaining sequence after fail
     thread.messages.push({role:'agent',parts:[],outcome})
   }})
   b.find(n=>n.props?.class==='mc-more').props.onClick({preventDefault(){},stopPropagation(){}})
+  b.menu().find(item=>item.label==='Tasks & templates…').onSelect()
   b.menu().find(item=>item.label==='Task queue…').onSelect()
   b.find(n=>n.type==='textarea').props.onInput({target:{ value:'first\n---\nsecond\n---\nthird' }})
   b.click('Start 3 tasks')
@@ -231,4 +235,59 @@ test('deep search can be enabled on first use and does not search private thinki
   assert.ok(b.find(n=>n.props?.class==='mc-card-title'))
   b.query().onInput({target:{value:'hidden thought'}})
   assert.equal(b.find(n=>n.props?.class==='mc-card-title'),undefined)
+})
+
+test('card tags stay compact, searchable and editable across topic changes and reloads', () => {
+  const thread = {id:'one',title:'Work',projectPath:'/a',status:'running',messages:[
+    {role:'user',parts:[{type:'text',text:'Change the shader'}]},
+  ]}
+  const state = {threads:[thread],organizer:{one:{tags:['QA','Playtest']}}}
+  const b = board(state)
+  const tag = () => b.find(n => n.props?.class === 'mc-tag')
+  const more = () => b.find(n => n.props?.class === 'mc-tag mc-more-tags')
+  assert.equal(tag().children,'QA')
+  assert.equal(more().children,'+2')
+  assert.equal(more().props.title,'Playtest · Shaders')
+  b.query().onInput({target:{value:'Shaders'}})
+  assert.ok(tag())
+  thread.messages[0].parts[0].text = 'Switch to Multiplayer'
+  assert.equal(tag(),undefined)
+  b.query().onInput({target:{value:''}})
+  assert.equal(more().props.title,'Playtest · Multiplayer')
+  more().props.onClick({stopPropagation(){}})
+  b.find(n=>n.props?.['aria-label']==='Remove Multiplayer').props.onClick()
+  b.find(n=>n.props?.['aria-label']==='Add tag').props.onInput({target:{value:'Custom, qa'}})
+  b.click('Save')
+  assert.deepEqual(state.organizer.one.tags,['QA','Playtest','Custom'])
+  assert.equal(state.organizer.one.autoTags,false)
+  const next = board(state)
+  assert.equal(next.find(n=>n.props?.class==='mc-tag mc-more-tags').props.title,'Playtest · Custom')
+})
+
+test('auto tags can be disabled globally without losing manual labels', () => {
+  const state = {threads:[{id:'one',title:'Unity',projectPath:'/a',status:'running',messages:[]}],
+    organizer:{one:{tags:['Custom']}}}
+  const b = board(state)
+  const extra = () => b.find(n=>n.props?.class==='mc-tag mc-more-tags')
+  assert.equal(extra().props.title,'Unity')
+  b.click('Display ▾')
+  const toggle = () => b.find(n=>n.type==='label' && n.children[0]==='Auto-detect tags').children[1].props
+  toggle().onChange({target:{checked:false}})
+  assert.equal(extra(),undefined)
+  assert.equal(b.find(n=>n.props?.class==='mc-tag').children,'Custom')
+  toggle().onChange({target:{checked:true}})
+  assert.equal(extra().props.title,'Unity')
+})
+
+test('compact header keeps exact costs, token and project counts available on hover', () => {
+  const thread = { id:'one', title:'Chat', projectPath:'/a', status:'running', agent:'claude', messages:[] }
+  const b = board({threads:[thread]})
+  b.agentEvent('one',{type:'usage',usage:{input:1234000,costUsd:149.16639}})
+  const sum = b.find(n=>n.props?.class==='mc-sum')
+  assert.equal(sum.children,'$149.17 · 1.2M tokens')
+  assert.match(sum.props.title,/2 projects · \$149.16639 reported/)
+  assert.ok(sum.props.title.includes((1234000).toLocaleString()))
+  sum.props.onClick()
+  assert.ok(b.find(n=>n.props?.class==='mc-breakdown'))
+  assert.ok(b.find(n=>n.props?.class==='mc-chevron'))
 })

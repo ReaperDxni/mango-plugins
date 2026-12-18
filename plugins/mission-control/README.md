@@ -54,14 +54,14 @@ Open it from the tool strip, the command palette (**Open Mission Control**), `Ct
 
 ## Mission Control 1.0
 
-With Flight Recorder 2.0 enabled, right-click a chat card and select **Open in Flight Recorder** to inspect its latest turn. Enable both plugins in each Mango window to review chats from other windows.
+With Flight Recorder 2.0 enabled, right-click a chat card and select **More actions → Open in Flight Recorder** (under **History** for connected remote chats) to inspect its latest turn. Enable both plugins in each Mango window to review chats from other windows.
 
 ### Usage and cost
 
 Click the header to inspect **Today**, **Yesterday**, the last **7** or **30** calendar days, or **All time**. The report follows project and window selection and excludes archived chats. Group by project, current model, agent or chat. In **Chats**, click a title for individual turns. Running tokens and reported charges replace the previous live reading as Mango sends updates. Completed replies take over at the end of the run. A provider may only report a cost when a turn ends.
 
 - **Reported** sums amounts supplied by Mango. A reported zero counts as a price.
-- **≈ API est.** is an optional approximation for unpriced Codex usage. The header keeps it separate from reported dollars. Toggle **API estimates** to hide it. Built-in rates use standard short-context API pricing for uncached input and output as of 2026-12-18. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and the [model pages](https://developers.openai.com/api/docs/models). Actual subscription billing, caching, long contexts and discounts may differ substantially.
+- **≈** is an optional approximation for unpriced Codex usage. The header rounds reported and estimated dollars separately and abbreviates tokens. Hover for precise figures or click for the breakdown. Toggle **API estimates** to hide it. Built-in rates use standard short-context API pricing for uncached input and output as of 2026-12-18. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and the [model pages](https://developers.openai.com/api/docs/models). Actual subscription billing, caching, long contexts and discounts may differ substantially.
 - If Mango identifies the model as **default**, choose its actual model under **Codex default**. **Codex rates** allows custom input and output prices in USD per million tokens. Unknown prices remain **Unpriced tokens**. Clearing an override restores the built-in price when available.
 - Mango exposes a chat's current model. Selecting another model also affects historical estimates for that chat. Dates use the reply creation time. Success counts completed replies among observed terminal outcomes. Average time uses measured durations. File counts deduplicate reported successful writes within each reply. A file edited in several turns counts once per turn.
 
@@ -75,12 +75,13 @@ Window updates carry metadata and aggregate statistics. Preview, run history, ap
 
 ### Organizing and workflows
 
-- Use **⋯ → Tags, priority & snooze** to organize a chat. Running order remains stable. Urgent requests and active runs stay visible. A new run clears snooze.
-- Select **Game Dev**, **Gameplay**, **Level Design** or **Playtest** alongside your own tags. Expand **More Game Dev tags** for design, systems, assets and Unity. **Tools → Automations → Add tag** offers the same presets for individual rules.
+- Use **⋯ → Organize** to organize a chat. Running order remains stable. Urgent requests and active runs stay visible. A new run clears snooze.
+- **Auto-detect** assigns up to one topic using local English and German keywords. It checks your last three text requests, newest first, then the title. The topic follows the conversation. Other windows receive the topic label with the usual card metadata. Message text stays in the source window during detection. Disable detection per chat in **Organize** or globally in **Display → Cards**.
+- The first manual tag takes precedence on the card. Click it to filter, or click **+N** to manage the other tags. In **Organize**, search for presets such as Unity, Gameplay or Level Design, or type your own tag and press Enter. Save to keep your changes. Removing the automatic tag turns detection off for that chat. Manual tags and rule assignments stay in place when the topic changes. **Tools → Automations → Add tag** offers the same searchable presets.
 - **Display → Appearance** controls project and tag colors, rounding, spacing, timers, metadata and OLED mode. Save layout and filters under **Tools → Save workspace profile**. Delete profiles in **Health & windows**.
 - **While you were away** summarizes recently updated chats after an absence of at least one minute. **Display → Notifications** can play one reminder after five observed minutes of waiting.
-- **⋯ → Task queue** starts a sequence in an idle local chat. Separate prompts with a line containing three hyphens. Only a successful reply advances the queue. Cancel remaining work on the card or in Health. Unsent tasks live in memory only. **Tools → Retry all failed** asks for confirmation before resending text without attachments to eligible local chats in the current view.
-- **⋯ → Save as template** stores a prompt, agent, model and permission mode locally. **Tools → Templates** creates a draft for review. Avoid secrets in saved prompts.
+- **⋯ → Tasks & templates → Task queue** starts a sequence in an idle local chat. Separate prompts with a line containing three hyphens. Only a successful reply advances the queue. Cancel remaining work on the card or in Health. Unsent tasks live in memory only. **Tools → Retry all failed** asks for confirmation before resending text without attachments to eligible local chats in the current view.
+- **⋯ → Tasks & templates → Save as template** stores a prompt, agent, model and permission mode locally. **Tools → Templates** creates a draft for review. Avoid secrets in saved prompts.
 - **Tools → Automations** offers title and project filters. On success, failure or a waiting request, add a tag, pin a chat or notify. A separate delayed archive rule for settled chats starts disabled and requires explicit activation. Delays count from observation in the owner window. The plugin needs to be running for rules to execute. Rules cannot approve requests.
 
 ## Remote environments
@@ -117,7 +118,7 @@ The separate new-chat option switches newly created Ask chats to Accept edits wh
 
 ### Mission Control 0.8
 
-- Use **⋯** on a card to select, rename, archive, branch a conversation, repeat its last text request, show the project in Mango Files or change model and permissions. Retry opens a text prompt without attachments. Project defaults save the agent, model and permission mode for new chats.
+- Open **⋯** on a card. **Agent settings** contains model and permissions, **Tasks & templates** includes branch and repeat, and **More actions** includes history, rename, archive and Mango Files. Retry opens a text prompt without attachments. Project defaults save the agent, model and permission mode for new chats.
 - Ctrl/Cmd-click cards to select them. The toolbar acts on selected chats in the current filter. Check the recipients before sending a shared message. **Mark all read** applies to the results in that group.
 - **Commands** or Ctrl/Cmd+K with the board focused searches chats and actions. New chat uses the focused project when only one is visible.
 - **Display → Cards** controls size, live activity, file changes, plan counts, hover previews and the five-minute inactivity hint. Counts come from reported plan updates. High context is flagged at 80% with usage enabled.
@@ -128,7 +129,7 @@ The separate new-chat option switches newly created Ask chats to Accept edits wh
 
 - **Views → Save current view** remembers the current search text, project and status filters, grouping, hidden groups, archive visibility and sorting. Recall views from the same menu or by name in **Commands**, or delete them in **Display → Board**. Saved views never change permissions.
 - Click the usage total to compare projects or current models. The unpriced column counts tokens without a reported amount or applicable estimate. Model grouping uses the current model of each chat, including earlier replies.
-- **⋯ → Add board note** stores a searchable reminder in local plugin storage. Click the note to edit it or clear its text to remove it. Notes are not sent to agents. Avoid storing secrets in notes or saved searches.
+- **⋯ → More actions → Add board note** stores a searchable reminder in local plugin storage. Click the note to edit it or clear its text to remove it. Notes are not sent to agents. Avoid storing secrets in notes or saved searches.
 - Click the file count to review reported edits from the last reply. The preview stays fixed while new events arrive. Changes made outside reported edit/write tools may be absent.
 - **Shared file hints** show when active chats report editing the same path. Click the hint for paths and other chat titles. Relative paths use each worktree or project root. This is a path comparison only. Turn hints off in **Display → Cards**.
 - Press **?** or **Ctrl/Cmd+K** while the board has focus. Use arrows to navigate, Enter to open and Escape to return. Space toggles a focused card's selection.

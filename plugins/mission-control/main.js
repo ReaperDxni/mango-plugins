@@ -240,11 +240,59 @@ export function deepMatch(thread, query) {
 const priorities = ['Low', 'Normal', 'High', 'Critical']
 const priorityRank = label => priorities.indexOf(label || 'Normal')
 const colors = ['#b297fc', '#5bc3ef', '#46c798', '#e7ac55', '#ea87a8', '#849df7']
-const gameTags = {
-  Design: ['Game Design', 'Balancing', 'Quests', 'Combat', 'UI/HUD'],
-  Systems: ['Physics', 'Game AI', 'Multiplayer', 'Save System', 'Optimization'],
-  Assets: ['2D Art', '3D Art', 'Animation', 'Shaders', 'VFX', 'Audio'],
-  Engines: ['Unity'],
+// Pick a single topic from recent user requests. Never classify agent output,
+// tool arguments or a project's directory (which often covers unrelated work).
+const topics = [
+  ['Shaders', /\b(?:shaders?|hlsl|glsl|shadergraph)\b/],
+  ['VFX', /\b(?:vfx|particle systems?|partikeleffekte?)\b/],
+  ['Physics', /\b(?:physics|physik|rigidbody(?:2d)?|colliders?(?:2d)?|kollision\w*|collisions?)\b/],
+  ['Multiplayer', /\b(?:multiplayer|netcode|mehrspieler|matchmaking)\b/],
+  ['Save System', /\b(?:save ?(?:game|system)s?|spielst[aä]nd\w*|speichersystem)\b/],
+  ['Level Design', /\b(?:level[ -]?(?:design|editor|layout)|map design)\b/],
+  ['Game AI', /\b(?:game ai|gegner[ -]?ki|enemy ai|navmesh|pathfinding)\b/],
+  ['UI/HUD', /\b(?:hud|health ?bar|lebensleiste|in[ -]?game ui)\b/],
+  ['Gameplay', /\b(?:gameplay|spielmechanik\w*|player ?controller|player movement)\b/],
+  ['Game Design', /\b(?:game[ -]?design|spieldesign)\b/],
+  ['Playtest', /\bplay[ -]?tests?\b/],
+  ['Balancing', /\b(?:balancing|game balance)\b/],
+  ['Quests', /\bquest(?:s|line|log|system)?\b/],
+  ['Combat', /\b(?:combat|kampfsystem|melee)\b/],
+  ['2D Art', /\b(?:2d art|pixel[ -]?art|sprites?|spritesheets?)\b/],
+  ['3D Art', /\b(?:3d (?:art|model\w*)|blender|meshes)\b/],
+  ['Animation', /\b(?:animations?|animationen|animator|keyframes?)\b/],
+  ['Audio', /\b(?:audio|sfx|sound(?:s|effekte?)?|musik|music)\b/],
+  ['Optimization', /\b(?:performance|optimi[sz]ation|optimierung|framerate|fps)\b/],
+  ['Unity', /\b(?:unity(?:3d)?|monobehaviour|gameobjects?|prefabs?)\b/],
+  ['Game Dev', /\b(?:game[ -]?dev(?:elopment)?|spiele?entwicklung)\b/],
+  ['Frontend', /\b(?:frontend|css|html|vue|react|ui|layout|dashboard|buttons?|dropdown|oberfl[aä]che|menü|tooltips?)\b/],
+  ['Backend', /\b(?:backend|datenbank|database|sql|rest api|api[ -]?endpoint|postgres\w*)\b/],
+  ['Bugfix', /\b(?:bugs?|bugfix|fehler|crashes|crash|absturz|exception)\b/],
+  ['Testing', /\b(?:tests?|testen|unit[ -]?tests?|pytest|playwright)\b/],
+  ['Docs', /\b(?:readme|documentation|doku(?:mentation)?)\b/],
+]
+const tagPresets = topics.map(([tag]) => tag).sort()
+export function detectTopic(thread) {
+  const match = text => {
+    const sample = text.slice(0, 1500).toLowerCase()
+    return topics.find(([,pattern]) => pattern.test(sample))?.[0]
+  }
+  let remaining = 3
+  const messages = thread.messages ?? []
+  for (let i = messages.length - 1; i >= 0 && remaining; i--) {
+    const m = messages[i]
+    if (m.role !== 'user' || m.fromAgent) continue
+    const text = m.parts?.find(p => p.type === 'text' && p.text)?.text
+    if (!text) continue
+    const tag = match(text)
+    if (tag) return tag
+    remaining--
+  }
+  return match(thread.title || '')
+}
+
+export function chatTags(manual, topic) {
+  const tags = manual ?? []
+  return topic && !tags.some(t => t.toLowerCase() === topic.toLowerCase()) ? [...tags, topic] : tags
 }
 const parseTags = text => [...new Set(text.split(',').map(x => x.trim()).filter(Boolean))]
 export function toggleTag(text, tag) {
@@ -703,6 +751,7 @@ button.mc-sum:hover, button.mc-sum[aria-expanded="true"] { color: var(--fg); }
 .mc-project { max-width: 65%; font-size: var(--text-sm); font-weight: 600; }
 .mc-details .mc-meta { flex: 1; min-width: 0; }
 .mc-toolbar .mc-chip { background: var(--bg-inset); padding: 5px 10px; font-size: var(--text-sm); opacity: 1; }
+.mc-chevron { display:inline-block; flex:none; width:6px; height:6px; box-sizing:border-box; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg); }
 .mc-toolbar .mc-chip:hover { background: var(--bg-hover); }
 .mc-toolbar .mc-chip[aria-pressed="true"] { background: var(--bg-active); color: var(--fg); }
 .mc-restore { color: var(--fg-subtle); font-size: var(--text-xs); }
@@ -806,11 +855,25 @@ button.mc-diff:hover { color: var(--fg); text-decoration: underline; }
 .mc-priority[data-rank="Critical"] { color:var(--ripe-error-fg); }
 .mc-priority[data-rank="High"] { color:var(--ripe-waiting-fg); }
 .mc-tag { border:0; padding:2px 6px; border-radius:var(--radius-sm); background:color-mix(in srgb,currentColor 11%, transparent); cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.mc-tag-picker { display:grid; gap:8px; }
-.mc-tag-picker .mc-tag { padding:5px 8px; }
-.mc-tag-picker .mc-tag:hover, .mc-tag-picker .mc-tag[aria-pressed=true] { box-shadow:inset 0 0 0 1px currentColor; }
-.mc-tag-picker summary { cursor:pointer; color:var(--fg-muted); font-size:var(--text-sm); }
-.mc-tag-picker details .mc-line { margin-top:8px; }
+.mc-tags { display:flex; gap:5px; align-items:center; min-width:0; }
+.mc-tags .mc-tag { min-width:0; max-width:76%; }
+.mc-tags .mc-more-tags { color:var(--fg-subtle); flex:none; background:var(--bg-inset); }
+.mc-tag:hover { box-shadow:inset 0 0 0 1px currentColor; }
+.mc-organize { width:min(390px,92vw); }
+.mc-organize .mc-review-inner > .mc-line:first-child { padding:0; }
+.mc-organize .mc-meta { margin-top:-9px; }
+.mc-organize .mc-tag { padding:4px 8px; max-width:100%; }
+.mc-organize-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr)); gap:12px; }
+.mc-organize .mc-review-inner > .mc-action { justify-content:center; background:var(--bg-active); color:var(--fg); padding:8px; }
+.mc-auto { display:flex; align-items:center; gap:5px; color:var(--fg-muted); font-size:var(--text-xs); cursor:pointer; }
+.mc-auto input { margin:0; accent-color:var(--accent); }
+.mc-tag-picker { position:relative; display:grid; min-width:0; gap:4px; }
+.mc-tag-input { min-width:0; display:flex; gap:6px; }
+.mc-tag-input input { flex:1; min-width:0; padding:8px 10px; font:inherit; font-size:var(--text-sm); background:var(--bg-inset); color:var(--fg); border:1px solid var(--line-soft); border-radius:var(--radius-sm); }
+.mc-tag-list { position:absolute; top:calc(100% + 3px); left:0; right:0; z-index:2; border:1px solid var(--line-soft); box-shadow:0 6px 16px #0003; min-width:0; max-height:112px; overflow:auto; background:var(--bg-inset); border-radius:var(--radius-sm); padding:4px; }
+.mc-tag-list button { display:block; width:100%; text-align:left; overflow:hidden; text-overflow:ellipsis; border:0; border-radius:var(--radius-sm); background:transparent; color:var(--fg-muted); padding:6px; cursor:pointer; font:inherit; font-size:var(--text-sm); }
+.mc-tag-list button::before { content:''; display:inline-block; width:7px; height:7px; background:var(--tag-color); margin-right:8px; border-radius:50%; }
+.mc-tag-list button:is(:hover,:focus-visible) { background:var(--bg-active); color:var(--fg); }
 .mc-away { font-size:var(--text-sm); color:var(--fg-muted); }
 .mc-breakdown tbody tr:last-child { background:var(--bg-inset); font-weight:600; }
 .mc-breakdown td { white-space:nowrap; }
@@ -1177,7 +1240,7 @@ export function activate(mango) {
   /** The person's own view choices; kept across restarts. Settings supply the first values. */
   const view = ref({
     rates: {}, estimate: true, styles: {}, templates: [], away: true,
-    deep: false, showTags: true, reminder: false, oled: false, radius: 10, spacing: 10, showClock: true, showMeta: true,
+    deep: false, autoTags: true, showTags: true, reminder: false, oled: false, radius: 10, spacing: 10, showClock: true, showMeta: true,
     groupBy: mango.settings.get('groupBy') || 'status',
     hiddenProjects: [],
     hiddenGroups: [],
@@ -1239,7 +1302,7 @@ export function activate(mango) {
   const receive = e => {
     if (e.key === 'mango.plugin.mission-control.view') {
       const shared = mango.storage.get('view') ?? {}
-      for (const key of ['estimate','rates','defaultPriceModel','templates','savedViews','profiles','tagColors','styles']) {
+      for (const key of ['autoTags','estimate','rates','defaultPriceModel','templates','savedViews','profiles','tagColors','styles']) {
         if (Object.hasOwn(shared,key)) view.value[key] = shared[key]
       }
     }
@@ -1323,10 +1386,18 @@ export function activate(mango) {
     }
     throw Error('The chat changed. Check its current status.')
   }
+  // Cache per chat so usage updates don't reclassify the whole board.
+  const detected = new WeakMap()
+  const topicOf = t => {
+    if (!view.value.autoTags || view.value.privacy) return undefined
+    if (t.remoteWindow) return t.topic
+    if (!detected.has(t)) detected.set(t, computed(() => detectTopic(t)))
+    return detected.get(t).value
+  }
   const { peers, reveal, sendSettlement, request, stale } = linkWindows(mango, starts, {
     command,
     describe: t => ({
-      stats: statsOf(t), lastFiles: new Set(t.messages?.at(-1)?.parts?.filter(isWrite).map(p=>p.target).filter(Boolean)).size, direct: !view.value.privacy, waitSince: waiting.get(t.id),
+      topic: meta.value[t.id]?.autoTags === false ? undefined : topicOf(t), stats: statsOf(t), lastFiles: new Set(t.messages?.at(-1)?.parts?.filter(isWrite).map(p=>p.target).filter(Boolean)).size, direct: !view.value.privacy, waitSince: waiting.get(t.id),
       approvalCount: inPlay(t) ? pendingApprovals(t).length : 0,
     }),
   })
@@ -1512,8 +1583,14 @@ export function activate(mango) {
       const tagFilter = ref('')
       const priorityFilter = ref('')
       const asleep = t => !inPlay(t) && (meta.value[t.id]?.until ?? 0) > clock.value
+      const organized = computed(() => Object.fromEntries(threads().map(t => {
+        const saved = meta.value[t.id]
+        const topic = saved?.autoTags === false ? undefined : topicOf(t)
+        return [t.id, { ...saved, tags: chatTags(saved?.tags, topic) }]
+      })))
+      const availableTags = computed(() => [...new Set(Object.values(organized.value).flatMap(m => m.tags))].sort())
       const filtered = t => inWindow(t) && !asleep(t) &&
-        (!tagFilter.value || meta.value[t.id]?.tags?.includes(tagFilter.value)) &&
+        (!tagFilter.value || organized.value[t.id].tags.includes(tagFilter.value)) &&
         (!priorityFilter.value || (meta.value[t.id]?.priority || 'Normal') === priorityFilter.value)
       const remoteMatches = ref(new Set())
       mango.vue.watch?.(() => [view.value.deep, view.value.privacy, view.value.query, ...peers.value.keys()], ([deep, privacy, query], _, cleanup) => {
@@ -1534,7 +1611,7 @@ export function activate(mango) {
           groupBy: view.value.groupBy,
           hiddenProjects: view.value.hiddenProjects,
           query: view.value.query,
-          notes: notes.value, organizer: meta.value, deep: view.value.deep, waitTime: waitStart, remoteMatches: remoteMatches.value,
+          notes: notes.value, organizer: organized.value, deep: view.value.deep, waitTime: waitStart, remoteMatches: remoteMatches.value,
           showArchived: view.value.showArchived,
           showSubagents: Boolean(mango.settings.get('showSubagents')),
           openProjects: windowFilter.value && windowFilter.value !== selfId ? [] : mango.workspace.openProjects(),
@@ -1917,45 +1994,103 @@ export function activate(mango) {
       }
       const organize = t => {
         const m = meta.value[t.id]
-        showPane('organize','Organize · ' + t.title, {
-          id: t.id, tags: (m?.tags ?? []).join(', '), priority: m?.priority ?? 'Normal', snooze: 'keep',
+        showPane('organize','Organize chat', {
+          id:t.id, chatTitle:t.title, tags:(m?.tags ?? []).join(', '), autoTags:m?.autoTags !== false,
+          priority:m?.priority ?? 'Normal', snooze:'keep', search:'',
         })
       }
       const tagColor = tag => view.value.tagColors?.[tag] || colors[projectHue(tag) % colors.length]
-      const gameTagPicker = (p, key) => {
-        const multiple = key === 'tags'
-        const selected = (multiple ? parseTags(p[key]) : [p[key].trim()]).map(tag => tag.toLowerCase())
-        const chip = tag => {
-          const active = selected.includes(tag.toLowerCase())
-          return h('button', {
-            type:'button', key:tag, class:'mc-tag', style:{ color:tagColor(tag) }, 'aria-pressed':active,
-            onClick:() => { p[key] = multiple ? toggleTag(p[key],tag) : active ? '' : tag },
-          }, (active ? '✓ ' : '') + tag)
+      const tagOptions = computed(() => [...new Set([...availableTags.value, ...tagPresets])])
+      const addTags = p => {
+        for (const tag of parseTags(p.search)) {
+          const label = tagOptions.value.find(t => t.toLowerCase() === tag.toLowerCase()) ?? tag
+          p.tags = chatTags(parseTags(p.tags), label).join(', ')
         }
-        return h('div', { class:'mc-tag-picker' }, [
-          line(...['Game Dev', 'Gameplay', 'Level Design', 'Playtest'].map(chip)),
-          h('details', {}, [
-            h('summary', {}, 'More Game Dev tags'),
-            ...Object.entries(gameTags).map(([group,tags]) => line(h('small', {}, group), ...tags.map(chip))),
+        p.search = ''
+      }
+      const tagPicker = (p, single = false) => {
+        const key = single ? 'tag' : 'search'
+        const query = (p[key] || '').trim().toLowerCase()
+        const selected = single ? [] : parseTags(p.tags).map(t => t.toLowerCase())
+        const matches = tagOptions.value.filter(tag => !selected.includes(tag.toLowerCase()) && tag.toLowerCase().includes(query))
+        const pick = label => {
+          p[key] = label
+          if (!single) addTags(p)
+          p.browse = false
+        }
+        return h('div', { class:'mc-tag-picker', onFocusout:e => {
+          if (!e.currentTarget.contains(e.relatedTarget)) p.browse = false
+        } }, [
+          h('div', { class:'mc-tag-input' }, [
+            h('input', { value:p[key], 'aria-label':single ? 'Tag' : 'Add tag', placeholder:'Find or create a tag…',
+              onFocus:()=>{p.browse=true}, onClick:()=>{p.browse=true},
+              onInput:e=>{p[key]=e.target.value; p.browse=true},
+              onKeydown:e=>{
+                if (e.isComposing) return
+                if (e.key === 'Escape' && p.browse) { e.preventDefault(); p.browse=false; if (!single) p.search='' }
+                if (e.key === 'ArrowDown' && p.browse && matches.length) {
+                  e.preventDefault()
+                  e.target.closest('.mc-tag-picker').querySelector('.mc-tag-list button')?.focus()
+                }
+                if (e.key === 'Enter' && query) { e.preventDefault(); pick(p[key].trim()) }
+              },
+            }),
+            !single && query ? action('Add',()=>pick(p.search.trim())) : null,
           ]),
+          p.browse && matches.length ? h('div', { class:'mc-tag-list' }, matches.map(tag =>
+            h('button', { type:'button', key:tag, onClick:()=>pick(tag),
+              onMousedown:e=>e.preventDefault(),
+              onKeydown:e=>{
+                if (!['ArrowDown','ArrowUp','Escape'].includes(e.key)) return
+                e.preventDefault()
+                const adjacent = e.key==='ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling
+                if (e.key==='Escape' || !adjacent && e.key==='ArrowUp') {
+                  e.target.closest('.mc-tag-picker').querySelector('input').focus()
+                  if (e.key==='Escape') p.browse=false
+                } else adjacent?.focus()
+              }, style:{'--tag-color':tagColor(tag)} }, tag))) : null,
         ])
       }
-      const organizeView = p => [
-        field('Tags · comma separated',p,'tags',false,'Frontend, Review'),
-        gameTagPicker(p,'tags'),
-        choose('Priority',p,'priority',options(priorities)),
-        choose('Snooze until',p,'snooze',[['keep','Keep current'],['0','Show now'],['15','15 minutes'],['60','1 hour'],['tomorrow','Tomorrow at 09:00']]),
-        h('small', {}, 'Active chats stay visible. A new run cancels snooze.'),
-        action('Save', () => {
-          const tomorrow = new Date()
-          tomorrow.setDate(tomorrow.getDate()+1)
-          tomorrow.setHours(9,0,0,0)
-          const until = p.snooze === 'tomorrow' ? tomorrow.getTime() : Number(p.snooze) ? Date.now() + Number(p.snooze)*60000 : 0
-          editMeta(p.id, { priority: p.priority, tags: parseTags(p.tags),
-            ...(p.snooze === 'keep' ? {} : { until }) })
-          closePane()
-        }),
-      ]
+      const organizeView = p => {
+        const t = editing(p.id)
+        const topic = t && topicOf(t)
+        const manual = parseTags(p.tags)
+        const tags = chatTags(manual, p.autoTags && topic)
+        return [
+          h('div',{ class:'mc-meta', title:p.chatTitle },p.chatTitle),
+          line(h('strong',{},'Tags'), h('span',{class:'mc-spacer'}),
+            view.value.autoTags ? h('label',{class:'mc-auto'},[
+              h('input',{type:'checkbox',checked:p.autoTags,onChange:e=>{p.autoTags=e.target.checked}}),'Auto-detect',
+            ]) : null),
+          tags.length ? line(...tags.map(tag => {
+            const auto = !manual.includes(tag)
+            return h('button',{ type:'button', key:tag, class:'mc-tag', style:{color:tagColor(tag)},
+              title:auto ? 'Remove and turn off auto-detection for this chat' : 'Remove tag',
+              'aria-label':'Remove ' + tag,
+              onClick:()=>{
+                if (topic?.toLowerCase() === tag.toLowerCase()) p.autoTags=false
+                if (!auto) p.tags=toggleTag(p.tags,tag)
+              },
+            }, tag + (auto ? ' · auto' : '') + '  ×')
+          })) : null,
+          tagPicker(p),
+          h('div',{class:'mc-organize-fields'},[
+            choose('Priority',p,'priority',options(priorities)),
+            choose('Snooze until',p,'snooze',[['keep','Keep current'],['0','Show now'],['15','15 minutes'],['60','1 hour'],['tomorrow','Tomorrow at 09:00']]),
+          ]),
+          p.snooze !== 'keep' && p.snooze !== '0' ? h('small',{},'Active chats stay visible. A new run cancels snooze.') : null,
+          action('Save', () => {
+            addTags(p)
+            const tomorrow = new Date()
+            tomorrow.setDate(tomorrow.getDate()+1)
+            tomorrow.setHours(9,0,0,0)
+            const until = p.snooze === 'tomorrow' ? tomorrow.getTime() : Number(p.snooze) ? Date.now() + Number(p.snooze)*60000 : 0
+            editMeta(p.id, { priority:p.priority, tags:parseTags(p.tags), autoTags:p.autoTags,
+              ...(p.snooze === 'keep' ? {} : { until }) })
+            closePane()
+          }),
+        ]
+      }
       const taskView = p => {
         const t = editing(p.id)
         if (!t) return ['Chat unavailable']
@@ -2021,8 +2156,7 @@ export function activate(mango) {
           archive ? choose('Days since first observed settled',p,'days',options(['1','7','14','30'])) : null,
           p.trigger === 'waiting' ? choose('Wait in minutes',p,'delay',options(['0','5','15','30','60'])) : null,
           archive ? 'Archive matching settled chats after this delay.' : choose('Then',p,'operation',Object.entries(ops)),
-          op === 'tag' ? field('Tag',p,'tag') : null,
-          op === 'tag' ? gameTagPicker(p,'tag') : null,
+          op === 'tag' ? tagPicker(p,true) : null,
           action(archive ? 'Add disabled archive rule' : 'Add rule', () => {
             if (op === 'tag' && !p.tag.trim()) { p.error = 'Enter a tag'; return }
             saveRules([...rules.value, { id: crypto.randomUUID(), enabled: !archive, trigger:p.trigger, project:p.project,
@@ -2064,7 +2198,7 @@ export function activate(mango) {
       const dialogs = { runs:runView, health: () => healthPanel(), preview: previewView, organize: organizeView, tasks: taskView, templates: templateView, rules: rulesView }
       const drawPane = () => {
         const p = pane.value
-        return h('dialog', { class:'mc-review mc-pane', key:p.kind + p.id, 'aria-label':p.title,
+        return h('dialog', { class:'mc-review mc-pane' + (p.kind === 'organize' ? ' mc-organize' : ''), key:p.kind + p.id, 'aria-label':p.title,
           onVnodeMounted: v => v.el.showModal(), onCancel:closePane, onKeydown:e=>e.stopPropagation(),
           onClick:e => { if(e.target === e.currentTarget) closePane() },
         }, h('div', { class:'mc-review-inner' }, [
@@ -2074,74 +2208,77 @@ export function activate(mango) {
         ]))
       }
       const tagChips = t => {
-        const data = meta.value[t.id]
-        if (!data) return null
-        return line(
-          data.priority && data.priority !== 'Normal' ? h('strong',{ class:'mc-priority', 'data-rank':data.priority },data.priority) : null,
-          ...(data.tags ?? []).map(tag => h('button', { type:'button', class: 'mc-tag',
-            style:{ color:tagColor(tag) },
-            onClick:e => { e.stopPropagation(); tagFilter.value = tag },
-          }, tag)))
-      }
-      const cardTools = t => [
-        ...(!t.archived && mango.commands?.list?.().some(c => c.id === 'flight-recorder.open') ? [{
-          label:'Open in Flight Recorder', icon:'history', onSelect:() => mango.commands.execute('flight-recorder.open', t.id),
-        }] : []),
-        ...(!t.remoteWindow || t.direct ? [{label:'Quick preview',icon:'eye',onSelect:()=>openPreview(t)}] : []),
-        ...(!t.remoteWindow || t.direct ? [{label:'Run history',icon:'history',onSelect:()=>showRuns(t)}] : []),
-        { label:'Tags, priority & snooze…', icon:'tags', onSelect:()=>organize(t) },
-        ...(!t.remoteWindow && !t.parentId && !t.archived ? [
-          { label:'Task queue…', icon:'list-ordered', disabled:!idle(t) || sequences.value.has(t.id),
-            onSelect:()=>showPane('tasks','Task queue · '+t.title,{id:t.id,tasks:''}) },
-          { label:'Save as template…', icon:'notebook', onSelect:()=>showPane('templates','Save template',{id:t.id,name:t.title,prompt:lastRequest(t)||''}) },
-        ] : []),
-      ]
-
-      const cardMenu = (event, thread, usage) => {
-        event.preventDefault()
-        const live = thread.status === 'running' || thread.status === 'queued'
-        const isPinned = pinned.value.includes(thread.id)
-        event.stopPropagation()
-        const anchor = { x: event.clientX, y: event.clientY }
-        const option = settlement(thread)
-        if (thread.remoteWindow) {
-          return mango.ui.contextMenu(anchor, [
-            ...(option ? [option] : []),
-            ...cardTools(thread),
-            { label:isPinned?'Unpin':'Pin to top', icon:'pin', onSelect:()=>togglePin(thread.id) },
-            ...(thread.direct && !thread.parentId ? [
-              {label:'Reply…',icon:'reply',disabled:boardStatus(thread)==='waiting',onSelect:()=>quickReply(thread)},
-              {label:'Stop',icon:'square',disabled:!inPlay(thread),onSelect:()=>stop(thread)},
-            ] : []),
-            { label: 'Open in other window', icon: 'external-link', onSelect: () => open(thread.id) },
-          ])
-        }
-        const editable = !thread.parentId && !thread.archived
-        void mango.ui.contextMenu(anchor, [
-          ...(option ? [option] : []),
-          ...cardTools(thread),
-          { label: picked.value.has(thread.id) ? 'Deselect' : 'Select', icon: picked.value.has(thread.id) ? 'square-minus' : 'square-check', onSelect: () => togglePick(thread.id) },
-          ...(editable ? [
-            { label: 'Permission mode…', icon: 'shield-check', onSelect: () => permissions(anchor, [thread]) },
-            { label: 'Model…', icon: 'cpu', onSelect: () => modelMenu(anchor, thread) },
-            { label: 'Use as project defaults…', icon: 'settings', onSelect: () => preset(thread) },
-            { label: 'Duplicate as branch', icon: 'git-branch', disabled: !idle(thread) || !thread.messages.length,
-              onSelect: () => store.branchFrom(thread.id, thread.messages.at(-1).id) },
-            { label: 'Repeat last request…', icon: 'repeat', disabled: !idle(thread) || !lastRequest(thread),
-              onSelect: () => quickReply(thread, lastRequest(thread)) },
-            { label: 'Archive', icon: 'archive', disabled: !idle(thread), onSelect: () => store.archive(thread.id) },
-          ] : []),
-          { label: 'Show project in Files', icon: 'folder-open', onSelect: () => mango.ui.files.reveal(thread.projectPath).catch(failed) },
-          { label: notes.value[thread.id] ? 'Edit board note…' : 'Add board note…', icon: 'sticky-note', onSelect: () => editNote(thread) },
-          { label: 'Open chat', icon: 'external-link', onSelect: () => open(thread.id) },
-          ...(boardStatus(thread) === 'finished' ? [{
-            label: 'Dismiss until next run', icon: 'eye-off', onSelect: () => dismissed.value.add(thread.id),
-          }] : []),
-          { label: 'Stop', icon: 'square', disabled: !live, onSelect: () => stop(thread) },
-          { label: 'Rename', icon: 'pencil', onSelect: () => rename(thread) },
-          { label: isPinned ? 'Unpin' : 'Pin to top', icon: isPinned ? 'pin-off' : 'pin', divider: true, onSelect: () => togglePin(thread.id) },
-          { label: 'Copy summary', icon: 'clipboard-copy', onSelect: () => copySummary(thread, usage) },
+        const { tags, priority } = organized.value[t.id]
+        const ranked = priority && priority !== 'Normal'
+        if (!tags.length && !ranked) return null
+        const tag = tags[0]
+        return h('div',{ class:'mc-tags' },[
+          ranked ? h('strong',{ class:'mc-priority', 'data-rank':priority },priority) : null,
+          tag ? h('button',{ type:'button', class:'mc-tag', title:tags.join(' · '), style:{color:tagColor(tag)},
+            onClick:e=>{e.stopPropagation(); tagFilter.value = tagFilter.value === tag ? '' : tag},
+          },tag) : null,
+          tags.length > 1 ? h('button',{ type:'button', class:'mc-tag mc-more-tags', title:tags.slice(1).join(' · '),
+            'aria-label':'Manage all tags', onClick:e=>{e.stopPropagation(); organize(t)},
+          },'+' + (tags.length-1)) : null,
         ])
+      }
+      const cardMenu = (event, t, usage) => {
+        event.preventDefault()
+        event.stopPropagation()
+        const anchor = { x:event.clientX, y:event.clientY }
+        const remote = t.remoteWindow
+        const direct = !remote || t.direct
+        const editable = !remote && !t.parentId && !t.archived
+        const isPinned = pinned.value.includes(t.id)
+        const selected = picked.value.has(t.id)
+        const option = settlement(t)
+        const history = [
+          direct && { label:'Run history', icon:'history', onSelect:()=>showRuns(t) },
+          !t.archived && mango.commands?.list?.().some(c => c.id === 'flight-recorder.open') && {
+            label:'Open in Flight Recorder', icon:'history', onSelect:() => mango.commands.execute('flight-recorder.open', t.id),
+          },
+        ].filter(Boolean)
+        const show = items => mango.ui.contextMenu(anchor, items.filter(Boolean))
+        const group = (label, icon, items) => ({
+          label, icon, onSelect:()=>show([{ label:'Back', icon:'arrow-left', onSelect:main }, ...items]),
+        })
+        const main = () => show([
+          option,
+          direct && { label:'Quick preview', icon:'eye', onSelect:()=>openPreview(t) },
+          { label:'Organize…', icon:'tags', onSelect:()=>organize(t) },
+          { label:isPinned?'Unpin':'Pin to top', icon:isPinned?'pin-off':'pin', onSelect:()=>togglePin(t.id) },
+          !remote && { label:selected?'Deselect':'Select', icon:selected?'square-minus':'square-check', onSelect:()=>togglePick(t.id) },
+          remote && direct && !t.parentId && boardStatus(t)!=='waiting' && {label:'Reply…',icon:'reply',onSelect:()=>quickReply(t)},
+          editable && group('Agent settings…','settings',[
+            { label:'Permission mode…', icon:'shield-check', onSelect:()=>permissions(anchor,[t]) },
+            { label:'Model…', icon:'cpu', onSelect:()=>modelMenu(anchor,t) },
+            { label:'Use as project defaults…', icon:'settings', onSelect:()=>preset(t) },
+          ]),
+          editable && group('Tasks & templates…','list-ordered',[
+            { label:'Task queue…', icon:'list-ordered', disabled:!idle(t) || sequences.value.has(t.id),
+              onSelect:()=>showPane('tasks','Task queue · '+t.title,{id:t.id,tasks:''}) },
+            { label:'Save as template…', icon:'notebook', onSelect:()=>showPane('templates','Save template',{id:t.id,name:t.title,prompt:lastRequest(t)||''}) },
+            { label:'Duplicate as branch', icon:'git-branch', disabled:!idle(t) || !t.messages.length,
+              onSelect:()=>store.branchFrom(t.id,t.messages.at(-1).id) },
+            { label:'Repeat last request…', icon:'repeat', disabled:!idle(t) || !lastRequest(t),
+              onSelect:()=>quickReply(t,lastRequest(t)) },
+          ]),
+          remote && { label:'Open in other window', icon:'external-link', onSelect:()=>open(t.id) },
+          remote && history.length > 0 && (history.length === 1 ? history[0] : group('History…','history',history)),
+          !remote && group('More actions…','ellipsis',[
+            { label:'Open chat', icon:'external-link', onSelect:()=>open(t.id) },
+            ...history,
+            { label:notes.value[t.id]?'Edit board note…':'Add board note…', icon:'sticky-note', onSelect:()=>editNote(t) },
+            { label:'Copy summary', icon:'clipboard-copy', onSelect:()=>copySummary(t,usage) },
+            { label:'Show project in Files', icon:'folder-open', onSelect:()=>mango.ui.files.reveal(t.projectPath).catch(failed) },
+            { label:'Rename', icon:'pencil', onSelect:()=>rename(t) },
+            boardStatus(t)==='finished' && { label:'Dismiss until next run', icon:'eye-off', onSelect:()=>dismissed.value.add(t.id) },
+            editable && { label:'Archive', icon:'archive', disabled:!idle(t), onSelect:()=>store.archive(t.id) },
+          ]),
+          (remote ? direct && !t.parentId && inPlay(t) : ['running','queued'].includes(t.status)) &&
+            { label:'Stop', icon:'square', divider:true, onSelect:()=>stop(t) },
+        ])
+        return main()
       }
 
       const overlaps = computed(() => sharedEdits(localThreads()))
@@ -2236,7 +2373,7 @@ export function activate(mango) {
         const cardRate = thread.agent === 'codex' && rates.value[thread.model]
         const localUsage = usageFor(thread)
         const estimate = cardRate && localUsage.unpriced ? (localUsage.input * cardRate.input + localUsage.output * cardRate.output) / 1e6 : null
-        const used = mango.settings.get('showUsage') ? [estimate != null ? '≈' + costText(estimate) : '',usageLine(usage)].filter(Boolean).join(' · ') : ''
+        const used = mango.settings.get('showUsage') ? [estimate != null ? '≈' + formatCost(estimate) : '',usageLine(usage)].filter(Boolean).join(' · ') : ''
         const pct = mango.settings.get('showUsage') ? contextPct(thread) : null
         return h('div', {
           key: id, class: ['mc-card', picked.value.has(id) && 'mc-selected'],
@@ -2339,7 +2476,7 @@ export function activate(mango) {
             details.removed ? h('span', { class: 'mc-removed' }, '−' + details.removed) : null,
           ]) : null,
           h('div', { class: 'mc-foot' }, [
-            h('span', { class: 'mc-meta', title: used }, [used, pct != null ? pct + '% ctx' : '', !live && details.elapsed != null ? duration(details.elapsed) : ''].filter(Boolean).join(' · ')),
+            h('span', { class: 'mc-meta', title: [used, pct != null ? pct + '% ctx' : '', !live && details.elapsed != null ? duration(details.elapsed) : ''].filter(Boolean).join(' · ') }, used),
             pct >= 80 ? h('span', { class: 'mc-quiet' }, 'Context high') : null,
             status === 'error' && !thread.parentId && !thread.archived && lastRequest(thread) ? action('Retry', () => quickReply(thread, lastRequest(thread))) : null,
             h(IconButton,{ label:'Quick preview', size:'sm',
@@ -2511,7 +2648,6 @@ export function activate(mango) {
         return mango.ui.contextMenu(event.currentTarget, items)
       }
 
-      const availableTags = computed(() => [...new Set(Object.values(meta.value).flatMap(m => m.tags ?? []))].sort())
       const windowOptions = () => [...new Set([selfId, ...peers.value.keys(), ...Object.keys(mango.stores?.byId?.('windows')?.table ?? {})])]
       const windowLabel = id => windowName(id) + (id === selfId ? ' · Here' : stale.value.has(id) || !peers.value.has(id) ? ' · Offline' : '')
       const windowPicker = () => h('select', {
@@ -2623,6 +2759,7 @@ export function activate(mango) {
           section('Appearance', stylePanel()),
           section('Cards', [
             seg(['Small','Medium','Large'].map(x => [x,x]), view.value.size, size => patch({ size })),
+            toggle('Auto-detect tags', 'autoTags'),
             toggle('Live action', 'liveAction'),
             toggle('Task progress', 'plans'),
             toggle('File changes', 'diffs'),
@@ -2746,7 +2883,13 @@ export function activate(mango) {
               ? h(usage ? 'button' : 'div', usage ? {
                   type: 'button', class: 'mc-sum',
                   'aria-expanded': String(usageOpen.value),
-                  title: 'Usage by project or current model',
+                  title: [
+                    countedProjects + (countedProjects === 1 ? ' project' : ' projects'),
+                    usage.costUsd != null && costText(usage.costUsd) + ' reported',
+                    usage.pricedByRate && '≈' + costText(usage.estimated) + ' API estimate',
+                    usage.unpriced > usage.pricedByRate && (usage.unpriced - usage.pricedByRate).toLocaleString() + ' unpriced',
+                    usage.tokens.toLocaleString() + ' tokens',
+                  ].filter(Boolean).join(' · '),
                   onClick: () => {
                     palette.value = null
                     displayOpen.value = false
@@ -2755,12 +2898,11 @@ export function activate(mango) {
                 } : {
                   class: 'mc-sum',
                 }, [
-                  countedProjects + (countedProjects === 1 ? ' project' : ' projects'),
+                  !usage || (!usage.tokens && usage.costUsd == null) ? countedProjects + (countedProjects === 1 ? ' project' : ' projects') : '',
                   period.value !== 'all' && usage ? periods[period.value] : '',
-                  usage?.costUsd != null ? costText(usage.costUsd) + ' reported' : '',
-                  usage?.pricedByRate ? '≈' + costText(usage.estimated) + ' API est.' : '',
-                  usage?.unpriced > usage?.pricedByRate ? (usage.unpriced - usage.pricedByRate).toLocaleString() + ' unpriced' : '',
-                  usage?.tokens ? usage.tokens.toLocaleString() + ' tokens' : '',
+                  formatCost(usage?.costUsd),
+                  usage?.pricedByRate ? '≈' + formatCost(usage.estimated) : '',
+                  usage?.tokens ? formatTokens(usage.tokens) + ' tokens' : '',
                 ].filter(Boolean).join(' · '))
               : null,
             h('div', { class: 'mc-spacer' }),
@@ -2826,14 +2968,14 @@ export function activate(mango) {
             (peers.value.size || windowFilter.value || windowOptions().length>1) ? windowPicker() : null,
             stale.value.size ? action('Connection lost',()=>showPane('health','Health & windows')) : null,
             (availableTags.value.length || tagFilter.value) ? h('select',{class:'mc-filter',value:tagFilter.value,'aria-label':'Tag',onChange:e=>{tagFilter.value=e.target.value}},
-              [h('option',{value:''},'All tags'),...availableTags.value.map(x=>h('option',{value:x},x))]) : null,
-            (Object.values(meta.value).some(m=>m.priority) || priorityFilter.value) ? h('select',{class:'mc-filter',value:priorityFilter.value,'aria-label':'Priority',onChange:e=>{priorityFilter.value=e.target.value}},
+              [h('option',{value:''},'All tags'),...chatTags(availableTags.value,tagFilter.value).map(x=>h('option',{value:x},x))]) : null,
+            (Object.values(meta.value).some(m=>m.priority && m.priority !== 'Normal') || priorityFilter.value) ? h('select',{class:'mc-filter',value:priorityFilter.value,'aria-label':'Priority',onChange:e=>{priorityFilter.value=e.target.value}},
               [h('option',{value:''},'All priorities'),...priorities.map(x=>h('option',{value:x},x))]) : null,
             !view.value.projectsBar && (projects.length > 1 || projectFilter)
               ? h('button', { type: 'button', class: 'mc-chip', 'aria-pressed': String(projectFilter), onClick: projectMenu }, [
                   projectFilter && selected.length === 1 ? h(ProjectBadge, { path: selected[0], size: 'sm' }) : null,
                   h('span', { class: 'mc-heading' }, !projectFilter ? 'All projects' : selected.length === 1 ? labels.value.get(selected[0]) : `${selected.length} projects`),
-                  '⌄',
+                  h('span', { class:'mc-chevron', 'aria-hidden':'true' }),
                 ])
               : null,
             ...counts.map(([key, label, count]) => h('button', {

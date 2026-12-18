@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { historyStats, boardStats, standardRates, deepMatch, previewOf, buildBoard, approvalType, toggleTag } from './main.js'
+import { detectTopic, chatTags, historyStats, boardStats, standardRates, deepMatch, previewOf, buildBoard, approvalType, toggleTag } from './main.js'
 
 test('Game Dev presets toggle independently and preserve typed tags', () => {
   const tags = toggleTag('Custom, Game Dev, ', 'Level Design')
@@ -85,4 +85,26 @@ test('waiting sorts oldest first, priorities keep active runs in start order', (
   assert.equal(approvalType({title:'Edit file'}),'File')
   assert.equal(approvalType({title:'Network access'}),'Network')
   assert.equal(approvalType({title:'Permission request'}),'Approval')
+})
+
+test('auto-detect follows recent user topics and skips agent text, tool arguments and short follow-ups', () => {
+  const request = text => ({ role:'user', parts:[{ type:'text', text }] })
+  const t = {title:'Unity', messages:[request('Überarbeite die Physik in Unity'), request('Weiter bitte')]}
+  assert.equal(detectTopic(t), 'Physics')
+  t.messages.push(request('Fix the CSS layout'), {...request('Shader'),fromAgent:true},
+    {role:'agent',parts:[{type:'text',text:'Multiplayer'}]})
+  assert.equal(detectTopic(t), 'Frontend')
+  t.messages.push({role:'user',parts:[{type:'tool',target:'shader.glsl'}]})
+  assert.equal(detectTopic(t), 'Frontend')
+  t.messages.push(request('ok'),request('ja'),request('weiter'))
+  assert.equal(detectTopic(t), 'Unity')
+  t.title = 'Community update'
+  assert.equal(detectTopic(t), undefined)
+})
+
+test('manual tags come first, are never mutated and cannot be duplicated by auto-detection', () => {
+  const tags = Object.freeze(['Review','unity'])
+  assert.deepEqual(chatTags(tags,'Unity'),['Review','unity'])
+  assert.deepEqual(chatTags(tags,'Physics'),['Review','unity','Physics'])
+  assert.deepEqual(chatTags(tags),['Review','unity'])
 })
