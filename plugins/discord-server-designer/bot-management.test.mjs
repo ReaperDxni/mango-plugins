@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { effectScope, ref, watch } from 'vue'
 import { readBotManagement, validateBotDraft } from './src/bot-management.ts'
+import { useBotManagement } from './src/useBotManagement.ts'
 import { readAdministration, saveCommunity, simulation } from './src/administration.ts'
 import { auditPermissions } from './engine/core/permissions.ts'
 import { planVerification, planWelcome, previewWelcomeTemplate } from './engine/community/index.ts'
@@ -165,6 +167,89 @@ test('verification requires rules only while enabled', async () => {
   const config = { ...settings, modules: { ...settings.modules, verification: false } }
   files.set(bot, JSON.stringify(config))
   assert.equal((await load()).state, 'ready')
+})
+
+async function management(t, project) {
+  const identity = ref('first')
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const view = scope.run(() => useBotManagement(identity, project.workspace, () => project.link))
+  await new Promise(resolve => watch(view.loading, resolve, { once: true }))
+  return { view, identity }
+}
+
+for (const required of [true, false]) {
+  test('invalid optional dependencies pause actions and retain saved verification = ' + required, async t => {
+    const project = fixture()
+    const config = { ...settings, modules: { ...settings.modules, verification: required } }
+    project.files.set(bot, JSON.stringify(config))
+    project.files.set('config/messages.json', '{ "private draft":')
+    const { view } = await management(t, project)
+    assert.equal(view.result.value.state, 'invalid-dependency')
+    assert.match(view.blocked.value, /config\/messages\.json/)
+    assert.doesNotMatch(JSON.stringify(view.result.value), /private draft/)
+    assert.deepEqual(view.switches.value, config.modules)
+    project.files.delete('config/messages.json')
+    project.files.set('config/threads.json', '{}')
+    await view.refresh()
+    assert.match(view.blocked.value, /config\/threads\.json/)
+    assert.deepEqual(view.switches.value, config.modules)
+    project.files.delete('config/threads.json')
+    await view.refresh()
+    assert.equal(view.result.value.state, 'ready')
+    assert.equal(view.blocked.value, '')
+    assert.deepEqual(view.switches.value, config.modules)
+  })
+}
+
+test('only validated disk switches govern onboarding across dependency failures and draft conflicts', async t => {
+  const project = fixture()
+  const { view } = await management(t, project)
+  const draft = { ...settings, modules: { ...settings.modules, verification: false } }
+  view.edit(draft)
+  project.files.set('config/messages.json', '{')
+  await view.refresh()
+  assert.deepEqual(view.switches.value, settings.modules)
+  assert.match(view.validation.value, /config\/messages\.json/)
+  project.files.set(bot, source.replace('"tickets": false', '"tickets": "false"'))
+  await view.refresh()
+  assert.equal(view.switches.value, undefined)
+  assert.match(view.blocked.value, /config\/bot\.json/)
+  assert.deepEqual(view.draft.value, draft)
+  const external = { ...settings, modules: { ...settings.modules, tickets: true } }
+  project.files.set(bot, JSON.stringify(external))
+  await view.refresh()
+  assert.deepEqual(view.switches.value, external.modules)
+  assert.match(view.blocked.value, /config\/messages\.json/)
+  project.files.delete('config/messages.json')
+  await view.refresh()
+  assert.equal(view.blocked.value, '')
+  assert.match(view.validation.value, /module file changed/)
+  assert.deepEqual(view.draft.value, draft)
+  assert.deepEqual(view.switches.value, external.modules)
+  view.cancel()
+  assert.equal(view.validation.value, '')
+  assert.deepEqual(view.result.value.config, external)
+})
+
+test('a dependency read error keeps the current switches only until the linked project changes', async t => {
+  const project = fixture()
+  project.files.set('config/messages.json/child.json', '{}')
+  const { view, identity } = await management(t, project)
+  assert.equal(view.result.value.state, 'read-error')
+  assert.deepEqual(view.switches.value, settings.modules)
+  assert.ok(view.blocked.value)
+
+  const second = fixture('Example/')
+  second.files.set('Example/' + bot, '{')
+  for (const [path, value] of second.files) project.files.set(path, value)
+  project.link = second.link
+  identity.value = 'second'
+  assert.equal(view.switches.value, undefined)
+  await new Promise(resolve => watch(view.loading, resolve, { once: true }))
+  assert.equal(view.result.value.state, 'invalid-config')
+  assert.equal(view.switches.value, undefined)
+  assert.ok(view.blocked.value)
 })
 
 test('draft verification uses only saved rules in the current project, without retaining community content', async () => {

@@ -51,6 +51,10 @@ async function readOptions(read: Workspace['read'], prefix: string) {
   return { administration: enabled.data.administration, text }
 }
 type SampleFiles = Pick<Workspace, 'read' | 'list'>
+export function parseSamples(options: Options, permissions: string, threads?: string): Samples {
+  return { options, fixture: parsePermissions(permissions), threads: threads === undefined ? [] : parseThreads(threads) }
+}
+
 async function readSamples(files: SampleFiles, prefix: string, administration: Options): Promise<Samples> {
   const folder = prefix + 'config'
   const [permissions, entries] = await Promise.all([
@@ -58,8 +62,7 @@ async function readSamples(files: SampleFiles, prefix: string, administration: O
   ])
   const entry = entries.find(file => file.name === 'threads.json')
   if (entry?.isDir) throw new SetupError('Expected config/threads.json to be a file.')
-  const threads = entry ? parseThreads(await files.read(folder + '/threads.json')) : []
-  return { fixture: parsePermissions(permissions), threads, options: administration }
+  return parseSamples(administration, permissions, entry ? await files.read(folder + '/threads.json') : undefined)
 }
 export async function readAdministration(workspace: Workspace, prefix: string) {
   const { administration } = await readOptions(workspace.read, prefix)

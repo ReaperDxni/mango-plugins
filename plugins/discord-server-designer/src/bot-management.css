@@ -1,4 +1,5 @@
-.dsd .bot-heading {justify-content:space-between}
+.dsd .bot-heading {justify-content:space-between;flex-wrap:wrap}
+.dsd .bot-heading button {white-space:nowrap;flex-shrink:0}
 .dsd .bot-heading small {color:var(--lav);font-weight:550;margin-bottom:3px}
 .dsd .bot-grid {display:grid;grid-template-columns:minmax(0,2fr) minmax(295px,1fr);grid-template-rows:auto 1fr;gap:18px;align-items:start}
 .dsd .bot-list {grid-area:1 / 1 / 3 / 2;border:1px solid var(--edge);background:var(--surface);border-radius:12px;container:bot-list / inline-size}
@@ -22,7 +23,7 @@
 .dsd .bot-row button svg {width:14px}
 .dsd .bot-row label {grid-area:toggle;justify-self:end;cursor:pointer;font-size:12px;min-height:36px;color:var(--muted)}
 .dsd .bot-row label:has(:checked) {color:var(--text)}
-.dsd .bot-row input.switch:focus-visible {outline-offset:3px}
+.dsd .bot-row input.switch:focus-visible {outline-offset:3px;scroll-margin-block:8px}
 .dsd .bot-status>small {color:var(--lav);user-select:text}
 .dsd .bot-change {flex-wrap:wrap;font-size:12px;gap:5px;color:var(--muted)}
 .dsd .bot-change b {margin-right:auto;font-size:13px;color:var(--text);font-weight:550}

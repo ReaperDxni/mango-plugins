@@ -163,6 +163,162 @@ async function openManagement(page: Page, missingRule = false) {
   await expect(button(page,'Bot Management')).toBeVisible()
 }
 
+async function changeBotAccess(page: Page, manageRoles: boolean, conflict = false) {
+  await page.evaluate(({manageRoles,conflict}) => {
+    const h = (window as any).host
+    const path = h.root + '/config/permissions.json'
+    const fixture = JSON.parse(h.files[path])
+    fixture.everyone = ['ViewChannel','ReadMessageHistory','SendMessages']
+    fixture.roles[0].permissions = manageRoles ? ['ManageRoles'] : []
+    h.files[path] = JSON.stringify(fixture)
+    if (conflict) {
+      const file = h.root + '/config/bot.json'
+      const config = JSON.parse(h.files[file])
+      config.modules.polls = false
+      h.files[file] = JSON.stringify(config)
+    }
+  }, {manageRoles,conflict})
+  await page.locator('.bot-management').getByRole('button',{name:'Reload'}).click()
+}
+
+test('Bot Management reload updates mounted Onboarding without replacing its draft', async ({page}) => {
+  await openManagement(page)
+  await button(page,'Onboarding').click()
+  const template = page.getByLabel('Message template')
+  await template.fill('My local edit')
+  await template.press('/')
+  await expect(template).toHaveValue('My local edit/')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByLabel(/Accept #rules/).check()
+  await expect(page.getByText('Member · assigned')).toBeVisible()
+  await button(page,'Bot Management').click()
+  await changeBotAccess(page,false)
+  await expect(page.locator('.bot-delivery')).toContainText('No server grant for ManageRoles')
+  await button(page,'Open Onboarding for Verification').click()
+  await expect(page.getByText('Role assignment blocked in this simulation.')).toBeVisible()
+  await expect(page.getByText('Member · assigned')).toHaveCount(0)
+  await expect(page.getByLabel(/Accept #rules/)).toHaveCount(0)
+  await expect(template).toHaveValue('My local edit/')
+  await button(page,'Bot Management').click()
+  await changeBotAccess(page,true)
+  await expect(page.getByText('No delivery warnings in the saved project.')).toBeVisible()
+  await button(page,'Open Onboarding for Verification').click()
+  await expect(page.getByLabel(/Accept #rules/)).not.toBeChecked()
+  await page.getByLabel(/Accept #rules/).check()
+  await expect(page.getByText('Member · assigned')).toBeVisible()
+  await expect(template).toHaveValue('My local edit/')
+})
+
+test('Bot Management pauses an active exercise on permission changes and retains its history', async ({page}) => {
+  await openManagement(page)
+  await button(page,'Bot Management').click()
+  await changeBotAccess(page,true)
+  await expect(page.getByText('No delivery warnings in the saved project.')).toBeVisible()
+  await button(page,'Onboarding').click()
+  await page.getByLabel('Act as',{exact:true}).selectOption('guide')
+  await button(page,'Advance').click()
+  await expect(page.locator('.admin-tools').getByText('10 min',{exact:true})).toBeVisible()
+  await button(page,'Bot Management').click()
+  await changeBotAccess(page,false)
+  await expect(page.locator('.bot-delivery')).toContainText('No server grant for ManageRoles')
+  await button(page,'Onboarding').click()
+  await expect(page.getByRole('alert')).toContainText('Project permissions changed')
+  await expect(page.getByLabel(/Accept #rules/)).toHaveCount(0)
+  await button(page,'Bot Management').click()
+  await changeBotAccess(page,true)
+  await expect(page.getByText('No delivery warnings in the saved project.')).toBeVisible()
+  await button(page,'Onboarding').click()
+  await expect(page.getByLabel(/Accept #rules/)).toBeVisible()
+  await expect(page.locator('.admin-tools').getByText('10 min',{exact:true})).toBeVisible()
+})
+
+test('Bot Management shows the latest delivery checks during a module conflict', async ({page}) => {
+  await openManagement(page)
+  await button(page,'Bot Management').click()
+  await changeBotAccess(page,true)
+  await expect(page.getByText('No delivery warnings in the saved project.')).toBeVisible()
+  const tickets = page.getByRole('switch',{name:'Tickets'})
+  await tickets.press('Space')
+  await changeBotAccess(page,false,true)
+  await expect(page.getByRole('alert')).toContainText('The module file changed')
+  await expect(tickets).toBeChecked()
+  await expect(page.getByText('1 pending change')).toBeVisible()
+  await expect(page.locator('.bot-delivery')).toContainText('No server grant for ManageRoles')
+  await expect(page.getByText('No delivery warnings in the saved project.')).toHaveCount(0)
+  await button(page,'Cancel changes').click()
+  await expect(tickets).not.toBeChecked()
+  await expect(page.getByRole('switch',{name:'Polls'})).not.toBeChecked()
+  await expect(page.locator('.bot-delivery')).toContainText('No server grant for ManageRoles')
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+test('Bot Management protects required verification exports even with malformed optional messages', async ({page}) => {
+  await openManagement(page)
+  await button(page,'Bot Management').click()
+  async function setRuleRequired(required:boolean) {
+    await page.evaluate(required => {
+      const h = (window as any).host
+      const file = h.root + '/config/bot.json'
+      const config = JSON.parse(h.files[file])
+      config.modules.verification = required
+      h.files[file] = JSON.stringify(config)
+      h.files[h.root + '/config/messages.json'] = '{'
+    },required)
+    await page.locator('.bot-management').getByRole('button',{name:'Reload'}).click()
+    await expect(page.locator('.bot-management [role=alert]')).toContainText('config/messages.json')
+    await button(page,'Onboarding').first().click()
+    await expect(page.getByText('Rule acceptance is paused.')).toBeVisible()
+  }
+  await setRuleRequired(true)
+  const rule = page.getByLabel('Configure verification rule')
+  await expect(rule).toBeChecked()
+  await expect(rule).toBeDisabled()
+  await button(page,'Bot Management').click()
+  await setRuleRequired(false)
+  await rule.uncheck()
+  await expect(button(page,'Export community.json')).toBeEnabled()
+  await button(page,'Bot Management').click()
+  await setRuleRequired(true)
+  await expect(page.getByText(/saved verification module requires a rule/)).toBeVisible()
+  await expect(button(page,'Export community.json')).toBeDisabled()
+  await expect(button(page,'Review settings')).toBeDisabled()
+  await rule.check()
+  await expect(rule).toBeDisabled()
+  await expect(button(page,'Export community.json')).toBeEnabled()
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+test('Bot Management keeps narrow switches visible, opens search with slash and fits Reload', async ({page}) => {
+  await openManagement(page)
+  await page.addStyleTag({content:'body > main { height: 100dvh }'})
+  await page.setViewportSize({width:375,height:675})
+  await button(page,'Menu').click()
+  await button(page,'Bot Management').click()
+  const tickets = page.getByRole('switch',{name:'Tickets'})
+  await tickets.focus()
+  await expect(tickets).toBeInViewport({ratio:1})
+  for (const enabled of [true,false]) {
+    await tickets.press('Space')
+    await expect(tickets).toBeChecked({checked:enabled})
+    await expect(tickets).toBeFocused()
+    await expect(tickets).toBeInViewport({ratio:1})
+  }
+  await tickets.press('/')
+  await expect(page.getByLabel('Search tasks, channels and roles')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(tickets).toBeFocused()
+  await page.setViewportSize({width:320,height:675})
+  const reload = page.locator('.bot-heading button')
+  await reload.scrollIntoViewIfNeeded()
+  await expect(reload).toBeInViewport({ratio:1})
+  expect(await reload.evaluate(el => {
+    const text = document.createRange()
+    text.selectNodeContents(el.lastChild!)
+    return text.getClientRects().length
+  })).toBe(1)
+  expect(await page.locator('.bot-management .admin-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
 test('Bot Management stays out of navigation and search for a normal linked project', async ({page}) => {
   await openBot(page, true)
   await expect(workspace(page)).toHaveText('Linked')

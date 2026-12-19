@@ -22,7 +22,7 @@ import type { ProgressStore } from './projects'
 import type { Session } from './administration'
 import './admin.css'
 
-const props = defineProps<{ switches?: BotConfig['modules']; blockedReason?: string; progressStore?: ProgressStore; page: Module; workspace?: Workspace; link?: Link; config: Config; identity: string; drafts: Map<string, Draft> }>()
+const props = defineProps<{ botSamples?: Samples; switches?: BotConfig['modules']; blockedReason?: string; progressStore?: ProgressStore; page: Module; workspace?: Workspace; link?: Link; config: Config; identity: string; drafts: Map<string, Draft> }>()
 const emit = defineEmits<{ refresh: []; dirty: [value: boolean]; 'update:page': [value: Module] }>()
 const page = computed({ get: () => props.page, set: (name: Module) => emit('update:page',name) })
 const prefix = destination(props.workspace, props.link)
@@ -72,6 +72,19 @@ watch(sessionState, () => {
   progressOpen.value = false
 }, { flush: 'sync' })
 const session = computed(() => restored.value ?? sessionState.value.session)
+// A file event can refresh Bot Management while this view stays mounted.
+const stale = ref(false)
+watch(() => props.botSamples, next => {
+  if (!next) return
+  const changed = JSON.stringify(next) !== JSON.stringify(samples.value)
+  // Never silently discard an exercise when a profile or permission changes.
+  stale.value = changed && !!session.value?.progress.count
+  if (stale.value) progressOpen.value = false
+  else if (changed) {
+    rosterFailed.value = false
+    samples.value = next
+  }
+})
 function restore(next: Session) {
   progressOpen.value = false
   restored.value = next
@@ -137,6 +150,8 @@ async function load(discard = false) {
   if (discard) emit('refresh')
   if (discard) draft.value = { settings: defaults(props.config) }
   if (prefix === undefined || !props.workspace) { reset.value++; return }
+  const atStart = props.botSamples
+  stale.value = false
   loading.value = true
   warning.value = ''
   samples.value = undefined
@@ -147,7 +162,8 @@ async function load(discard = false) {
       if (!previous || discard) draft.value = { source: community.value.text, settings: community.value.value }
       else if (draft.value.source !== community.value.text) warning.value = 'Community file changed. Export your draft before reloading.'
     } else warning.value = 'Community file unavailable. ' + problem(community.reason)
-    if (roster.status === 'fulfilled') samples.value = roster.value
+    if (props.botSamples && atStart !== props.botSamples) samples.value = props.botSamples
+    else if (roster.status === 'fulfilled') samples.value = roster.value
     else {
       rosterFailed.value = true
       warning.value += ' Check config/permissions.json and config/threads.json. ' + problem(roster.reason)
@@ -170,8 +186,8 @@ function advance() {
   <div class="admin">
     <div class="admin-view">
       <div class="admin-tools line">
-        <small class="line"><FlaskConical />{{ sessionState.error ? 'Simulation paused' : samples ? 'Offline simulation' : 'Demo profiles' }}</small>
-        <label v-if="profile" class="line">Act as
+        <small class="line"><FlaskConical />{{ stale || sessionState.error ? 'Simulation paused' : samples ? 'Offline simulation' : 'Demo profiles' }}</small>
+        <label v-if="profile && !stale" class="line">Act as
           <select v-model="actor" aria-label="Act as">
             <option v-for="p in session?.profiles" :key="p.id" :value="p.id">{{ p.id }}{{ p.staff ? ' · Staff' : '' }}</option>
           </select>
@@ -179,7 +195,7 @@ function advance() {
         <small v-if="muted" class="warn">Timed out</small>
         <span class="space" />
         <small v-if="session" class="line"><Clock3 />{{ session.cases.minute }} min</small>
-        <template v-if="profile?.staff && !muted">
+        <template v-if="profile?.staff && !muted && !stale">
           <button :disabled="loading" @click="progressOpen=true">Progress</button>
           <input v-model.number="step" type="number" min="1" max="1440" aria-label="Minutes to advance">
           <button :disabled="!Number.isInteger(step) || step<1 || step>1440" @click="advance">Advance</button>
@@ -196,6 +212,9 @@ function advance() {
               <button class="primary" @click="load(true)">Discard and reload</button></div>
           </div>
           <p v-if="loading">Reading project settings…</p>
+          <p v-else-if="stale" role="alert" class="warn">
+            Project permissions changed. Simulation paused to preserve your exercise. Reload to reset it and use the new permissions.
+          </p>
           <template v-else>
             <p v-if="warning" class="warn" role="alert">{{ warning }}</p>
             <p v-if="sessionState.error" role="alert" class="warn">Simulation unavailable. {{ sessionState.error }}</p>

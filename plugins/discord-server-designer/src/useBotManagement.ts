@@ -1,10 +1,12 @@
 import { computed, shallowRef, ref, watch, type Ref } from 'vue'
 import { botModuleIds, type BotConfig } from '../engine/core/bot.ts'
-import { readBotManagement, validateBotDraft, type BotManagement, type ReadyBotManagement } from './bot-management'
+import { readBotManagement, validateBotDraft, type BotManagement, type ReadyBotManagement } from './bot-management.ts'
+import type { Samples } from './administration.ts'
 import type { Link, Workspace } from './workspace'
 
 export function useBotManagement(identity: Ref<string>, workspace: Workspace | undefined, link: () => Link | undefined) {
   const saved = shallowRef<BotManagement>()
+  const botSamples = shallowRef<Samples>()
   const baseline = shallowRef<ReadyBotManagement>()
   const draft = shallowRef<BotConfig>()
   const loading = ref(false)
@@ -27,11 +29,12 @@ export function useBotManagement(identity: Ref<string>, workspace: Workspace | u
   async function refresh() {
     const sequence = ++request
     loading.value = true
-    const result = await readBotManagement(workspace, link())
+    let samples: Samples | undefined
+    const result = await readBotManagement(workspace, link(), value => { samples = value })
     if (sequence !== request) return
     loading.value = false
     saved.value = result
-    if (result.state === 'ready' && baseline.value?.text === result.text) baseline.value = result
+    botSamples.value = samples
     if (result.state === 'not-enabled') cancel()
     if (result.state !== 'invalid-marker' && (result.state !== 'read-error' || result.optedIn))
       visible.value = result.state !== 'not-enabled'
@@ -40,6 +43,7 @@ export function useBotManagement(identity: Ref<string>, workspace: Workspace | u
   watch(identity, (_, __, cleanup) => {
     cleanup(() => { request++ })
     saved.value = undefined
+    botSamples.value = undefined
     visible.value = false
     cancel()
     void refresh()
@@ -50,7 +54,8 @@ export function useBotManagement(identity: Ref<string>, workspace: Workspace | u
     if (saved.value.state !== 'not-enabled' && saved.value.state !== 'ready') return saved.value.message
     return ''
   })
-  const switches = computed(() => saved.value?.state === 'ready' ? saved.value.config.modules : undefined)
+  // Saved rules still constrain Onboarding while a dependency blocks simulated actions.
+  const switches = computed(() => saved.value?.config?.modules)
   const validation = computed(() => {
     if (!draft.value || !baseline.value) return ''
     if (saved.value?.state !== 'ready') return blocked.value
@@ -59,6 +64,7 @@ export function useBotManagement(identity: Ref<string>, workspace: Workspace | u
     const check = validateBotDraft(saved.value, draft.value)
     return check.state === 'ready' ? '' : check.message
   })
-  const result = computed(() => baseline.value ?? saved.value)
-  return { visible, result, draft, loading, switches, blocked, validation, edit, cancel, refresh }
+  // The baseline is only for comparing edits. Delivery always describes the latest read.
+  const original = computed(() => baseline.value?.config)
+  return { visible, result: saved, original, botSamples, draft, loading, switches, blocked, validation, edit, cancel, refresh }
 }

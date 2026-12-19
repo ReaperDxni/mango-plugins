@@ -100,6 +100,7 @@ async function save() {
   finally { reviewing.value = saving.value = false }
 }
 function download() {
+  if (!output.value || missingRule.value) return
   downloadJson('community.json', output.value)
 }
 </script>

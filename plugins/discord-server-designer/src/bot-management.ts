@@ -1,6 +1,6 @@
 import { parseBotConfig, parseBotMarker, serializeBotConfig, type BotConfig } from '../engine/core/bot.ts'
 import { checkBotDependencies } from '../engine/community/bot.ts'
-import { destination, problem } from './administration.ts'
+import { destination, parseSamples, problem, type Samples } from './administration.ts'
 import { resolvePath, type Link, type Workspace } from './workspace.ts'
 
 export interface ReadyBotManagement {
@@ -13,11 +13,9 @@ export interface ReadyBotManagement {
 
 export type BotManagement =
   | ReadyBotManagement
-  | {
-      state: 'not-enabled' | 'invalid-marker' | 'missing-config' | 'invalid-config' | 'invalid-dependency' | 'read-error'
-      message: string
-      optedIn?: boolean
-    }
+  | { state: 'invalid-dependency'; message: string; config: BotConfig }
+  | { state: 'read-error'; message: string; optedIn: boolean; config?: BotConfig }
+  | { state: 'not-enabled' | 'invalid-marker' | 'missing-config' | 'invalid-config'; message: string; config?: never }
 
 export type BotDraftValidation =
   | ReadyBotManagement
@@ -37,6 +35,7 @@ export function validateBotDraft(saved: ReadyBotManagement, draft: BotConfig | s
 
 export async function readBotManagement(
   workspace: Workspace | undefined, link: Link | undefined,
+  onSamples?: (samples: Samples) => void,
 ): Promise<BotManagement> {
   const disabled = { state: 'not-enabled', message: 'Bot management is not enabled for this project.' } as const
   const prefix = destination(workspace, link)
@@ -44,7 +43,10 @@ export async function readBotManagement(
   const root = workspace.root
   const current = () => workspace.root === root && link.legacy === false && destination(workspace, link) === prefix
   let optedIn = false
-  const inaccessible = () => ({ state: 'read-error', message: 'Could not read the linked project. Check file access and reload.', optedIn } as const)
+  let config: BotConfig | undefined
+  const inaccessible = () => ({
+    state: 'read-error', message: 'Could not read the linked project. Check file access and reload.', optedIn, config,
+  } as const)
   try {
     resolvePath(root, link.path)
     const entries = await workspace.list(prefix.slice(0, -1))
@@ -75,7 +77,6 @@ export async function readBotManagement(
     if (!current()) return disabled
     if (text === undefined)
       return { state: 'missing-config', message: 'Add a version 1 config/bot.json to the linked project.' }
-    let config
     try {
       config = parseBotConfig(text)
     } catch (error) {
@@ -89,16 +90,19 @@ export async function readBotManagement(
       const inputs = { server, community, permissions, threads, messages }
       // Check the stricter case first so drafts need no cached community or message content.
       const withRules = { ...config, modules: { ...config.modules, verification: true } }
+      let warnings, verificationIssue
       try {
-        const warnings = checkBotDependencies(withRules, options, inputs)
-        return { state: 'ready', config, text, warnings }
+        warnings = checkBotDependencies(withRules, options, inputs)
       } catch (error) {
         if (config.modules.verification) throw error
-        const warnings = checkBotDependencies(config, options, inputs)
-        return { state: 'ready', config, text, warnings, verificationIssue: problem(error) }
+        warnings = checkBotDependencies(config, options, inputs)
+        verificationIssue = problem(error)
       }
+      // Share the audited permission inputs without adding profiles to diagnostics.
+      if (permissions !== undefined) onSamples?.(parseSamples(options, permissions, threads))
+      return { state: 'ready', config, text, warnings, ...(verificationIssue && { verificationIssue }) }
     } catch (error) {
-      return { state: 'invalid-dependency', message: problem(error) }
+      return { state: 'invalid-dependency', message: problem(error), config }
     }
   } catch {
     return current() ? inaccessible() : disabled

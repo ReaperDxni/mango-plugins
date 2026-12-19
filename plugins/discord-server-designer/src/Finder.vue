@@ -58,18 +58,22 @@ function move(delta:number) {
   position.value = (position.value + delta + size) % size
   nextTick(() => list.value?.querySelector('[data-active=true]')?.scrollIntoView({block:'nearest'}))
 }
+function close() {
+  // Close the native dialog before unmounting so focus returns to its opener.
+  dialog.value?.close()
+  emit('close')
+}
 function run(index:number) {
   const item = matches.value[index]
   if (!item) return
-  dialog.value?.close()
-  emit('close')
+  close()
   item.run()
 }
 onMounted(() => dialog.value?.showModal())
 </script>
 
 <template>
-  <dialog ref="dialog" class="finder" aria-label="Find a task" @cancel="emit('close')" @click.self="emit('close')">
+  <dialog ref="dialog" class="finder" aria-label="Find a task" @cancel.prevent="close" @click.self="close">
     <div>
       <div class="line find-field">
         <Search />
@@ -77,7 +81,7 @@ onMounted(() => dialog.value?.showModal())
           v-model="query" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
           @keydown.enter.prevent="run(position)">
         <span class="sr-only" aria-live="polite">{{ matches[position]?.name }} · {{ matches.length }} matches</span>
-        <button aria-label="Close search" @click="emit('close')"><X/></button>
+        <button aria-label="Close search" @click="close"><X/></button>
       </div>
       <div class="scroll find-list" ref="list">
         <p v-if="!matches.length">No matches. Try a channel name or “welcome”.</p>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
 import {
   ArrowRight, CalendarDays, ChartColumn, ChevronRight, CircleCheck, FileJson,
   FlaskConical, Gamepad2, Gavel, MessageCircle, RefreshCw, ShieldCheck, Ticket, TriangleAlert,
@@ -10,7 +10,7 @@ import type { Module } from './navigation'
 import './bot-management.css'
 
 const props = defineProps<{
-  result?: BotManagement; draft?: BotConfig; loading: boolean; validation?: string
+  result?: BotManagement; original?: BotConfig; draft?: BotConfig; loading: boolean; validation?: string
 }>()
 const emit = defineEmits<{
   'update:draft': [config: BotConfig]; navigate: [destination: Module]; reload: []; cancel: []
@@ -33,14 +33,19 @@ const details = {
     description: 'Submit and review playtest applications.' },
 } satisfies Record<BotModuleId, { name: string; icon: typeof Ticket; destination: Module; description: string }>
 
-const saved = computed(() => props.result?.state === 'ready' ? props.result.config : undefined)
+const saved = computed(() => props.original ?? (props.result?.state === 'ready' ? props.result.config : undefined))
 const current = computed(() => props.draft ?? saved.value)
 const changes = computed(() => botModuleIds.filter(id => saved.value?.modules[id] !== current.value?.modules[id]))
 const enabled = computed(() => botModuleIds.filter(id => current.value?.modules[id]).length)
-function toggle(id: BotModuleId) {
+async function toggle(id: BotModuleId, event: Event) {
   const config = current.value
   if (!saved.value || !config) return
+  const control = event.currentTarget
   emit('update:draft', { ...config, modules: { ...config.modules, [id]: !config.modules[id] } })
+  // The pending changes panel can resize above the focused switch.
+  await nextTick()
+  if (control instanceof HTMLElement && control.matches(':focus'))
+    control.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 </script>
 
@@ -64,6 +69,10 @@ function toggle(id: BotModuleId) {
           <h3><TriangleAlert />Bot settings unavailable</h3>
           <p class="warn">{{ result.message }}</p>
           <p>Correct the linked project files and reload to try again.</p>
+          <template v-if="draft">
+            <p>Your pending changes are preserved. Delivery checks are unavailable.</p>
+            <button class="outline" @click="emit('cancel')">Cancel changes</button>
+          </template>
           <div v-if="result.state==='invalid-dependency'" class="line admin-actions">
             <button class="outline" @click="emit('navigate','Onboarding')">Onboarding <ArrowRight /></button>
             <button class="outline" @click="emit('navigate','Permissions')">Permissions <ArrowRight /></button>
@@ -79,7 +88,7 @@ function toggle(id: BotModuleId) {
             <template v-if="changes.length">
               <div v-for="id in changes" :key="id" class="line bot-change">
                 <b>{{ details[id].name }}</b>
-                <span><span class="sr-only">Saved </span>{{ result.config.modules[id] ? 'Enabled' : 'Disabled' }}</span>
+                <span><span class="sr-only">Original </span>{{ saved?.modules[id] ? 'Enabled' : 'Disabled' }}</span>
                 <ArrowRight aria-hidden="true" />
                 <span><span class="sr-only">Draft </span>{{ current.modules[id] ? 'Enabled' : 'Disabled' }}</span>
               </div>
@@ -107,7 +116,7 @@ function toggle(id: BotModuleId) {
                 {{ current.modules[id] ? 'Enabled' : 'Disabled' }}
                 <input type="checkbox" class="switch" role="switch" :aria-label="details[id].name"
                   :aria-description="details[id].description" :checked="current.modules[id]"
-                  @change="toggle(id)" @keydown.enter.prevent="toggle(id)">
+                  @change="toggle(id, $event)" @keydown.enter.prevent="toggle(id, $event)">
               </label>
             </div>
           </section>
