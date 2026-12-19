@@ -240,6 +240,7 @@ function advance() {
         :store="progressStore" :config="config" :samples="samples" @restore="restore" @close="progressOpen=false"/>
       <div ref="scroll" class="scroll admin-body">
         <div class="admin-stack">
+          <h1 v-if="page!=='Administration'" tabindex="-1">{{ page }}</h1>
           <div v-if="paused && confirmReload && !unverified" class="admin-box">
             <b>Restart with the current permissions?</b>
             <p>This clears the paused exercise and unfinished practice forms. Your onboarding draft and saved backups stay intact.</p>
@@ -303,7 +304,6 @@ function advance() {
               <p v-if="prefix===undefined">Link a bot project’s config/server.json to load project settings. Local previews can export community.json.</p>
             </template>
             <template v-else>
-              <h1>{{ page }}</h1>
               <div v-if="hint" class="line staff-help">
                 <p>{{ hint }}</p>
                 <button v-if="staff" class="outline" @click="actor=staff.id">Act as {{ staff.id }}<ArrowRight/></button>

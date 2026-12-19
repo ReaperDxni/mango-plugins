@@ -1393,6 +1393,87 @@ test('Bot Management keeps search accessible when saving discovers an invalid fi
   expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
 })
 
+async function holdRead(page: Page, file: string, notify = false) {
+  await page.evaluate(({file,notify}) => {
+    const h = (window as any).host
+    h.resume = null
+    h.hold = h.root + '/config/' + file
+    if (notify) h.change(h.root)
+  }, {file,notify})
+}
+
+async function releaseRead(page: Page) {
+  await page.waitForFunction(() => !!(window as any).host.resume)
+  // Let Chromium apply focus changes caused by disabling or removing controls.
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => {
+    (window as any).host.resume()
+    resolve()
+  })))
+}
+
+for (const origin of ['switch', 'review', 'moved']) {
+  test('Bot Management keeps keyboard access after delayed background refresh from ' + origin, async ({page}) => {
+    await openManagement(page)
+    await button(page,'Bot Management').click()
+    const tickets = page.getByRole('switch',{name:'Tickets'})
+    await tickets.press('Space')
+    if (origin === 'review') {
+      await button(page,'Review changes').press('Enter')
+      await button(page,'Save reviewed changes').focus()
+    }
+    await holdRead(page,'bot.json',true)
+    await expect(tickets).toBeDisabled()
+    const link = button(page,'Open Tickets exercise')
+    if (origin === 'moved') await link.focus()
+    await releaseRead(page)
+    await expect(tickets).toBeEnabled()
+    await expect(tickets).toBeChecked()
+    const target = origin === 'review' ? page.getByRole('heading',{name:'1 pending change'})
+      : origin === 'moved' ? link : tickets
+    await expect(target).toBeFocused()
+    await expect(button(page,'Save reviewed changes')).toHaveCount(0)
+    await page.keyboard.press('/')
+    await expect(page.getByLabel('Search tasks, channels and roles')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(target).toBeFocused()
+    expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+  })
+}
+
+for (const width of [320,1350]) {
+  for (const [label, destination] of [
+    ['Open Onboarding for Verification','Onboarding'],
+    ['Open Tickets exercise','Tickets'],
+    ['Check permissions','Permissions'],
+  ] as const) {
+    test('Bot Management keyboard shortcut to ' + destination + ' focuses first and repeat visits at ' + width + 'px', async ({page}) => {
+      await openManagement(page)
+      await page.addStyleTag({content:'body > main { height: 100dvh }'})
+      await page.setViewportSize({width,height:720})
+      await button(page,width === 320 ? 'Menu' : 'Find a task').press('Enter')
+      const search = page.getByLabel('Search tasks, channels and roles')
+      const heading = page.getByRole('heading',{name:destination,exact:true,level:1})
+      for (const first of [true,false]) {
+        await expect(search).toBeFocused()
+        await search.fill('Bot Management')
+        await page.keyboard.press('Enter')
+        if (first) await holdRead(page,'community.json')
+        await button(page,label).press('Enter')
+        if (first) {
+          await releaseRead(page)
+          await expect(page.getByText('Reading project settings…')).toHaveCount(0)
+        }
+        await expect(heading).toBeFocused()
+        await expect(heading).toBeInViewport({ratio:1})
+        await page.keyboard.press('/')
+        await expect(search).toBeFocused()
+      }
+      await page.keyboard.press('Escape')
+      await expect(heading).toBeFocused()
+    })
+  }
+}
+
 async function reviewTickets(page: Page) {
   await button(page,'Bot Management').click()
   await page.getByRole('switch',{name:'Tickets'}).press('Space')

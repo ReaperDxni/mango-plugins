@@ -78,6 +78,13 @@ const communityDirty = ref(false)
 const workspacePanel = ref<InstanceType<typeof WorkspacePanel>>()
 const location = computed<Page>(() => admin.value ? comparing.value ? 'Compare server' : managing.value ? 'Bot Management' : page.value : tab.value === 'Roles' ? 'Roles'
   : inspecting.value && !id.value ? 'Server settings' : 'Server design')
+async function openBotDestination(name: Module) {
+  navigate(name)
+  await nextTick()
+  // The destination heading stays mounted while Administration reads project settings.
+  if (location.value === name && document.activeElement === document.body)
+    root.value?.querySelector<HTMLElement>('.admin .admin-stack > h1')?.focus()
+}
 function navigate(name: Page) {
   sidebar.value = false
   managing.value = name === 'Bot Management'
@@ -552,7 +559,7 @@ watch(root, (el, _, onCleanup) => {
         </KeepAlive>
         <BotManagement v-if="admin && managing && botVisible" :result="botResult" :original="original" :draft="botDraft" :loading="botLoading"
           :saving="botSaving" :save-error="botError" :save-status="botStatus" @save="saveBot"
-          :validation="validation" @update:draft="edit" @cancel="cancel" @reload="refresh" @navigate="navigate"/>
+          :validation="validation" @update:draft="edit" @cancel="cancel" @reload="refresh" @navigate="openBotDestination"/>
         <Administration v-if="visited" v-show="admin && !comparing && !managing"
           :bot-samples="botSamples" :switches="switches" :blocked-reason="blocked" @refresh="refresh" :key="adminKey" :config="config" :workspace="workspace"
           :link="current.link" :drafts="drafts" :identity="adminKey" :progress-store="store.progress" v-model:page="page" @dirty="communityDirty=$event"/>

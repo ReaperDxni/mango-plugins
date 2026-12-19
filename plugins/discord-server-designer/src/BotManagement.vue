@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watchPostEffect } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch, watchPostEffect } from 'vue'
 import {
   ArrowRight, CalendarDays, ChartColumn, ChevronRight, CircleCheck, FileJson,
   FileCheck, FlaskConical, Gamepad2, Gavel, MessageCircle, RefreshCw, Save, ShieldCheck, Ticket, TriangleAlert,
@@ -28,24 +28,33 @@ async function showReview() {
 }
 
 const statusHeading = ref<HTMLElement>()
-const focusRequested = ref(false)
+const panel = ref<HTMLElement>()
+const focusRequested = shallowRef<HTMLElement | 'status'>()
+watch(() => props.loading, loading => {
+  // Capture before the render disables switches and removes any reviewed proposal.
+  const active = document.activeElement
+  if (loading && !focusRequested.value && active instanceof HTMLElement && panel.value?.contains(active))
+    focusRequested.value = active
+})
 watchPostEffect(() => {
-  if (!focusRequested.value || props.saving || props.loading) return
-  focusRequested.value = false
-  // Only restore focus lost with the action button. Respect navigation during a save.
-  if (document.activeElement === document.body) statusHeading.value?.focus()
+  const target = focusRequested.value
+  if (!target || props.saving || props.loading) return
+  focusRequested.value = undefined
+  if (document.activeElement !== document.body) return
+  if (target !== 'status' && target.isConnected && !target.matches(':disabled')) target.focus()
+  else statusHeading.value?.focus()
 })
 function save() {
   if (!confirm()) return
-  focusRequested.value = true
+  focusRequested.value = 'status'
   emit('save')
 }
 function reload() {
-  focusRequested.value = true
+  focusRequested.value = 'status'
   emit('reload')
 }
 function cancel() {
-  focusRequested.value = true
+  focusRequested.value = 'status'
   emit('cancel')
 }
 
@@ -93,7 +102,7 @@ async function toggle(id: BotModuleId, event: Event) {
 </script>
 
 <template>
-  <div class="admin-view bot-management">
+  <div ref="panel" class="admin-view bot-management">
     <div class="scroll admin-body">
       <div class="admin-stack">
         <div class="line bot-heading">
