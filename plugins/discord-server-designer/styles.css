@@ -57,6 +57,15 @@
 .dsd .bot-status .bot-impact p {margin-top:4px}
 .dsd .bot-status .bot-impact+.bot-impact {padding-top:10px;border-top:1px solid var(--edge)}
 .dsd .bot-status pre {margin:0;padding:10px;background:var(--base);border-radius:8px;font-size:12px;white-space:pre-wrap;user-select:text}
+.dsd .bot-inactive {margin:auto;max-width:440px;padding:24px;text-align:center}
+.dsd .bot-inactive svg {width:32px;height:32px;color:var(--lav)}
+.dsd .bot-inactive h2 {margin:12px 0 6px}
+.dsd .bot-withdrawn {flex-wrap:wrap;gap:12px;max-height:42%;overflow:auto}
+.dsd .bot-withdrawn>div:first-of-type {flex:1 1 420px;min-width:0}
+.dsd .bot-withdrawn p {margin-top:3px;color:inherit}
+.dsd .bot-withdrawn .line {flex-wrap:wrap}
+.dsd .bot-withdrawn button {background:var(--surface);color:var(--text)}
+.dsd .bot-withdrawn:focus-visible {outline:2px solid var(--lav);outline-offset:-3px}
 .dsd .admin,.dsd .admin-view {display:flex;flex:1;min-width:0;min-height:0}
 .dsd .admin-view {flex-direction:column}
 .dsd .admin-menu {width:clamp(185px,17%,225px);flex-shrink:0;border-right:1px solid var(--edge);background:var(--surface);padding:10px 12px}

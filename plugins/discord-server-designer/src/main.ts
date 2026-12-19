@@ -1,4 +1,4 @@
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, onScopeDispose, ref } from 'vue'
 import type { MangoPluginApi, TabContext } from '../mango-plugin'
 import { replaceChecked, resolvePath, safeName, type Workspace } from './workspace'
 import type { Project, Storage } from './projects'
@@ -46,8 +46,18 @@ export function activate(mango: MangoPluginApi) {
   })
   function workspace(root: string): Workspace | undefined {
     if (!root) return
+    // A restored tab belongs to its original workspace, even while another project is active.
+    const active = ref(mango.workspace.activeProject() === root)
+    const project = mango.workspace.onProjectChange?.(path => { active.value = path === root })
+    const syncActive = () => { active.value = mango.workspace.activeProject() === root }
+    window.addEventListener('focus', syncActive)
+    onScopeDispose(() => {
+      active.value = false
+      project?.dispose()
+      window.removeEventListener('focus', syncActive)
+    })
     function absolute(path: string, folder = false) {
-      if (mango.workspace.activeProject() !== root) throw new Error('Inactive workspace.')
+      if (!active.value || mango.workspace.activeProject() !== root) throw new Error('Inactive workspace.')
       return resolvePath(root, path, folder)
     }
     const read = (path: string) => mango.files.read(absolute(path))
@@ -57,6 +67,7 @@ export function activate(mango: MangoPluginApi) {
     }
     return {
       root,
+      get active() { return active.value },
       read,
       async list(folder) {
         const entries = await mango.files.list(absolute(folder, true))
@@ -69,11 +80,11 @@ export function activate(mango: MangoPluginApi) {
         const changed = (path: string | null) => {
           if (path === root && mango.workspace.activeProject() === root) handler()
         }
-        const events = [mango.files.onChange?.(changed), mango.workspace.onProjectChange?.(changed)]
+        const files = mango.files.onChange?.(changed)
         const focus = () => changed(mango.workspace.activeProject())
         window.addEventListener('focus', focus)
         return () => {
-          for (const event of events) event?.dispose()
+          files?.dispose()
           window.removeEventListener('focus', focus)
         }
       },

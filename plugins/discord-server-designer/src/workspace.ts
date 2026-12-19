@@ -9,6 +9,7 @@ export interface Link {
 }
 
 export interface Workspace {
+  readonly active: boolean
   root: string
   list(folder: string): Promise<{ name: string; isDir: boolean }[]>
   read(path: string): Promise<string>

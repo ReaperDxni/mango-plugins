@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watchPostEffect } from 'vue'
 import {
   ArrowRight, CalendarDays, ChartColumn, ChevronRight, CircleCheck, FileJson,
   FileCheck, FlaskConical, Gamepad2, Gavel, MessageCircle, RefreshCw, Save, ShieldCheck, Ticket, TriangleAlert,
@@ -26,8 +26,23 @@ async function showReview() {
   heading.value?.focus()
   heading.value?.scrollIntoView({ block: 'nearest' })
 }
+
+const statusHeading = ref<HTMLElement>()
+const focusRequested = ref(false)
+watchPostEffect(() => {
+  if (!focusRequested.value || props.saving) return
+  focusRequested.value = false
+  // Only restore focus lost with the action button. Respect navigation during a save.
+  if (document.activeElement === document.body) statusHeading.value?.focus()
+})
 function save() {
-  if (confirm()) emit('save')
+  if (!confirm()) return
+  focusRequested.value = true
+  emit('save')
+}
+function cancel() {
+  focusRequested.value = true
+  emit('cancel')
 }
 
 const details = {
@@ -60,12 +75,15 @@ const changes = computed(() => botModuleIds.filter(id => saved.value?.modules[id
 const enabled = computed(() => botModuleIds.filter(id => current.value?.modules[id]).length)
 async function toggle(id: BotModuleId, event: Event) {
   const config = current.value
-  if (props.saving || props.loading || !saved.value || !config) return
   const control = event.currentTarget
-  emit('update:draft', { ...config, modules: { ...config.modules, [id]: !config.modules[id] } })
-  // The pending changes panel can resize above the focused switch.
+  if (!(control instanceof HTMLInputElement)) return
+  if (!props.saving && !props.loading && saved.value && config)
+    emit('update:draft', { ...config, modules: { ...config.modules, [id]: !config.modules[id] } })
   await nextTick()
-  if (control instanceof HTMLElement && control.matches(':focus'))
+  // Native activation flips checked even when ending a conflict leaves Vue's bound value unchanged.
+  if (current.value) control.checked = current.value.modules[id]
+  // The pending changes panel can resize above the focused switch.
+  if (control.matches(':focus'))
     control.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 </script>
@@ -87,13 +105,13 @@ async function toggle(id: BotModuleId, event: Event) {
           <p>Link a version 1 config/server.json and enable botManagement in discord-designer.json, then reload.</p>
         </div>
         <div v-else-if="result.state!=='ready'" class="admin-box" role="alert">
-          <h3><TriangleAlert />Bot settings unavailable</h3>
+          <h3 ref="statusHeading" tabindex="-1"><TriangleAlert />Bot settings unavailable</h3>
           <p class="warn">{{ result.message }}</p>
           <p>Correct the linked project files and reload to try again.</p>
           <template v-if="draft">
             <p>Your pending changes are preserved. Delivery checks are unavailable.</p>
             <p v-if="saveError" class="warn">{{ saveError }}</p>
-            <button class="outline" :disabled="saving" @click="emit('cancel')">Cancel changes</button>
+            <button class="outline" :disabled="saving" @click="cancel">Cancel changes</button>
           </template>
           <div v-if="result.state==='invalid-dependency'" class="line admin-actions">
             <button class="outline" @click="emit('navigate','Onboarding')">Onboarding <ArrowRight /></button>
@@ -104,7 +122,7 @@ async function toggle(id: BotModuleId, event: Event) {
           <section class="admin-box bot-status" :class="{ reviewing: reviewed }">
             <small class="line"><FileJson />{{ result.path }}</small>
             <h2 v-if="reviewed" ref="heading" tabindex="-1">Review changes</h2>
-            <h3 aria-live="polite">
+            <h3 ref="statusHeading" tabindex="-1" aria-live="polite">
               <template v-if="changes.length">{{ changes.length }} pending {{ changes.length===1 ? 'change' : 'changes' }}</template>
               <template v-else><CircleCheck />Saved settings</template>
             </h3>
@@ -149,7 +167,7 @@ async function toggle(id: BotModuleId, event: Event) {
               <button v-else class="primary" :disabled="saving || loading || !!validation" @click="showReview">
                 <FileCheck />Review changes
               </button>
-              <button class="outline" :disabled="saving || loading" @click="emit('cancel')">Cancel changes</button>
+              <button class="outline" :disabled="saving || loading" @click="cancel">Cancel changes</button>
             </div>
           </section>
           <section class="bot-list">

@@ -56,7 +56,13 @@ test.beforeEach(async ({ page }) => {
           navItems: noop,
         },
         storage: { get: (key) => host.storage[key], set: (key, id) => (host.storage[key] = id) },
-        workspace: { activeProject: () => host.root, openFile: (path) => (host.opened = path) },
+        workspace: {
+          activeProject: () => host.root, openFile: (path) => (host.opened = path),
+          onProjectChange(fn) {
+            host.projectChanged = fn
+            return { dispose() { host.projectChanged = null } }
+          },
+        },
         git: {
           async refresh(root) {
             host.git = root
@@ -90,6 +96,10 @@ test.beforeEach(async ({ page }) => {
           },
           async read(path) {
             host.reads.push(path)
+            if (host.hold === path) {
+              host.hold = null
+              await new Promise(resolve => { host.resume = resolve })
+            }
             if (!Object.hasOwn(host.files, path)) throw Error('Missing')
             return host.files[path]
           },
@@ -1276,4 +1286,214 @@ test('Bot Management refresh revokes staff access even with broken messages and 
   })
   await expect(button(page,'Progress')).toBeVisible()
   await expect(page.locator('.admin-tools')).toContainText('10 min')
+})
+
+for (const activation of ['mouse', 'Space', 'Enter']) {
+  test('Bot Management keeps Tickets consistent after the same external change with ' + activation, async ({page}) => {
+    await openManagement(page)
+    await button(page,'Bot Management').click()
+    const tickets = page.getByRole('switch',{name:'Tickets'})
+    const label = page.locator('.bot-row label').filter({has:tickets})
+    const activate = () => activation === 'mouse' ? tickets.click() : tickets.press(activation)
+    async function check(enabled: boolean, pending: boolean, saved: boolean) {
+      await expect(tickets).toBeChecked({checked:enabled})
+      await expect(label).toHaveText(enabled ? 'Enabled' : 'Disabled')
+      await expect(page.locator('.bot-total small')).toHaveText((enabled ? '7' : '6') + ' of 7 enabled' + (pending ? ' in draft' : ''))
+      await expect(page.locator('.bot-status h3')).toHaveText(pending ? '1 pending change' : 'Saved settings')
+      await expect(page.locator('.bot-impact')).toHaveCount(pending ? 1 : 0)
+      expect(await page.evaluate(() => {
+        const h = (window as any).host
+        return JSON.parse(h.files[h.root+'/config/bot.json']).modules.tickets
+      })).toBe(saved)
+    }
+
+    await check(false,false,false)
+    await activate()
+    await check(true,true,false)
+    await page.evaluate(() => {
+      const h = (window as any).host
+      const path = h.root + '/config/bot.json'
+      const config = JSON.parse(h.files[path])
+      config.modules.tickets = true
+      h.files[path] = JSON.stringify(config)
+    })
+    await button(page,'Reload').click()
+    await expect(page.getByRole('alert')).toContainText('module file changed')
+    await check(true,true,true)
+
+    // Undoing the draft now reveals the same enabled value in the newer file.
+    await activate()
+    await check(true,false,true)
+    await expect(tickets).toBeFocused()
+    await button(page,'Reload').click()
+    await check(true,false,true)
+    await activate()
+    await check(false,true,true)
+    expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+  })
+}
+
+for (const outcome of ['cancel', 'save', 'failed save']) {
+  test('Bot Management returns focus and accepts slash immediately after ' + outcome, async ({page}) => {
+    await openManagement(page)
+    await button(page,'Bot Management').click()
+    await page.getByRole('switch',{name:'Tickets'}).press('Space')
+    await button(page,'Review changes').press('Enter')
+    if (outcome === 'failed save') {
+      await page.evaluate(() => {
+        const h = (window as any).host
+        h.files[h.root+'/config/bot.json'] += ' '
+      })
+    }
+    await button(page,outcome === 'cancel' ? 'Cancel changes' : 'Save reviewed changes').press('Enter')
+    if (outcome === 'failed save') await expect(page.getByRole('alert')).toContainText('module file changed')
+    if (outcome === 'save') await expect(page.getByText('Saved and verified config/bot.json.')).toBeVisible()
+    const status = page.locator('.bot-status h3')
+    await expect(status).toHaveText(outcome === 'failed save' ? '1 pending change' : 'Saved settings')
+    await expect(status).toBeFocused()
+    await page.keyboard.press('/')
+    await expect(page.getByLabel('Search tasks, channels and roles')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(status).toBeFocused()
+  })
+}
+
+test('Bot Management keeps search accessible when saving discovers an invalid file', async ({page}) => {
+  await openManagement(page)
+  await button(page,'Bot Management').click()
+  await page.getByRole('switch',{name:'Tickets'}).press('Space')
+  await button(page,'Review changes').press('Enter')
+  await page.evaluate(() => {
+    const h = (window as any).host
+    h.files[h.root+'/config/bot.json'] = '{'
+  })
+  const unavailable = page.getByRole('heading',{name:'Bot settings unavailable'})
+  for (const action of ['Save reviewed changes', 'Cancel changes']) {
+    await button(page,action).press('Enter')
+    await expect(unavailable).toBeFocused()
+    await page.keyboard.press('/')
+    await expect(page.getByLabel('Search tasks, channels and roles')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(unavailable).toBeFocused()
+  }
+  await expect(button(page,'Cancel changes')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+async function reviewTickets(page: Page) {
+  await button(page,'Bot Management').click()
+  await page.getByRole('switch',{name:'Tickets'}).press('Space')
+  await button(page,'Review changes').press('Enter')
+  await expect(button(page,'Save reviewed changes')).toBeEnabled()
+}
+
+for (const pending of [false, true]) {
+  test('Bot Management isolates the active Mango project without a remount during ' + (pending ? 'save' : 'review'), async ({page}) => {
+    await openManagement(page)
+    await reviewTickets(page)
+    if (pending) {
+      await page.evaluate(() => {
+        const h = (window as any).host
+        h.hold = h.root + '/config/bot.json'
+      })
+      await button(page,'Save reviewed changes').press('Enter')
+      await page.waitForFunction(() => !!(window as any).host.resume)
+    }
+    const switchProject = (name:string) => page.evaluate(name => {
+      const h = (window as any).host
+      h.root = '/projects/' + name
+      h.projectChanged(h.root)
+    },name)
+    await switchProject('Tulip')
+    await expect(page.getByText('This project is inactive')).toBeVisible()
+    await expect(page.getByText('Orbit Workshop')).toHaveCount(0)
+    await expect(page.getByRole('switch')).toHaveCount(0)
+    await expect(button(page,'Save reviewed changes')).toHaveCount(0)
+    await switchProject('Orbit')
+    await button(page,'Bot Management').click()
+    const tickets = page.getByRole('switch',{name:'Tickets'})
+    await expect(tickets).not.toBeChecked()
+    await tickets.focus()
+    if (pending) await page.evaluate(() => (window as any).host.resume())
+    await expect(page.locator('.bot-status h3')).toHaveText('Saved settings')
+    await expect(button(page,'Review changes')).toHaveCount(0)
+    await expect(button(page,'Save reviewed changes')).toHaveCount(0)
+    await expect(tickets).toBeFocused()
+    expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+  })
+}
+
+async function withdrawManagement(page: Page, delay = false) {
+  await page.evaluate(delay => {
+    const h = (window as any).host
+    const path = h.root + '/discord-designer.json'
+    const marker = JSON.parse(h.files[path])
+    h.files[path] = JSON.stringify({...marker,botManagement:false})
+    const file = h.root + '/config/permissions.json'
+    const roster = JSON.parse(h.files[file])
+    roster.members[1].roleIds = []
+    h.files[file] = JSON.stringify(roster)
+    if (delay) h.hold = file
+    h.reads = []
+  },delay)
+}
+
+test('Bot Management shows a withdrawn save outside the page and requires a new review after recovery', async ({page}) => {
+  await openManagement(page)
+  await reviewTickets(page)
+  await withdrawManagement(page)
+  await button(page,'Save reviewed changes').press('Enter')
+  const alert = page.locator('.bot-withdrawn')
+  await expect(alert).toContainText('Bot settings were not saved')
+  await expect(alert).toContainText('Bot Management was disabled')
+  await expect(alert).toContainText('Your draft stays in this tab')
+  await expect(alert).toBeFocused()
+  await expect(button(page,'Bot Management')).toHaveCount(0)
+  await expect(page.getByText('Saved locally',{exact:true})).toHaveCount(0)
+  await expect(button(page,'Recheck access')).toBeEnabled()
+  expect(await page.evaluate(() => (window as any).host.reads.some((path:string) => path.endsWith('/bot.json')))).toBe(false)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    const path = h.root + '/discord-designer.json'
+    h.files[path] = JSON.stringify({...JSON.parse(h.files[path]),botManagement:true})
+  })
+  await button(page,'Recheck access').click()
+  await expect(alert).toHaveCount(0)
+  await button(page,'Bot Management').click()
+  await expect(page.getByRole('switch',{name:'Tickets'})).toBeChecked()
+  await expect(button(page,'Save reviewed changes')).toHaveCount(0)
+  await expect(button(page,'Review changes')).toBeEnabled()
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+test('Bot Management withdrawal freezes stale staff actions until the independent roster check finishes', async ({page}) => {
+  await openManagement(page)
+  await button(page,'Events').click()
+  const actor = page.getByLabel('Act as',{exact:true})
+  await actor.selectOption('guide')
+  await button(page,'Advance').click()
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
+  await reviewTickets(page)
+  await withdrawManagement(page,true)
+  await button(page,'Save reviewed changes').click()
+  await page.waitForFunction(() => !!(window as any).host.resume)
+  await button(page,'Events').click()
+  await expect(page.locator('.admin-tools')).toContainText('Simulation paused')
+  await expect(button(page,'Progress')).toHaveCount(0)
+  await expect(button(page,'Advance')).toHaveCount(0)
+  await expect(actor).toHaveCount(0)
+  await page.evaluate(() => (window as any).host.resume())
+  await expect(actor).toHaveValue('guide')
+  await expect(actor).not.toContainText('Staff')
+  await expect(button(page,'Discard bot draft')).toBeEnabled()
+  await button(page,'Discard bot draft').click()
+  await expect(page.locator('.bot-withdrawn')).toHaveCount(0)
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
+  await expect(button(page,'Progress')).toHaveCount(0)
+  await expect(button(page,'Advance')).toHaveCount(0)
+  await button(page,'Restart exercise').click()
+  await button(page,'Confirm restart').click()
+  await expect(actor).not.toContainText('Staff')
+  await expect(button(page,'Advance')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
 })

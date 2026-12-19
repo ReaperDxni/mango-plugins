@@ -864,3 +864,29 @@ test('missing or invalid switches leave the current permission audit available w
       .members.find(p => p.id === 'helper').roleIds, [])
   }
 })
+
+test('withdrawn opt-in rechecks Administration independently and never falls back to stale staff', async t => {
+  const project = administrationFixture('Example/')
+  const { view } = await management(t, project)
+  const isStaff = () => simulation(layout, view.botSamples.value).profiles.find(p => p.id === 'helper').staff
+  assert.ok(isStaff())
+  const path = 'Example/' + permissions
+  const updated = JSON.parse(project.files.get(path))
+  updated.members[1].roleIds = []
+  project.calls.length = 0
+  project.files.delete('Example/' + marker)
+  await view.refresh(true)
+  assert.equal(view.visible.value, false)
+  assert.ok(view.blocked.value)
+  assert.equal(view.botSamples.value, undefined)
+  project.files.set('Example/' + marker, disabled)
+  project.files.set(path, '{')
+  await view.refresh(true)
+  assert.ok(view.blocked.value)
+  assert.equal(view.botSamples.value, undefined)
+  project.files.set(path, JSON.stringify(updated))
+  await view.refresh(true)
+  assert.equal(view.blocked.value, '')
+  assert.equal(isStaff(), false)
+  assert.ok(!project.calls.some(([, name]) => name.endsWith(bot)))
+})

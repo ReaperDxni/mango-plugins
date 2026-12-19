@@ -118,6 +118,11 @@ const adminKey = computed(() => JSON.stringify([current.value?.id, current.value
 const { visible: botVisible, result: botResult, original, botSamples, draft: botDraft, loading: botLoading, switches, blocked,
   validation, edit, cancel, refresh, saving: botSaving, saveError: botError, saveStatus: botStatus, save: saveBot,
 } = useBotManagement(adminKey, props.workspace, () => current.value?.link, props.workspace?.saveBot.bind(props.workspace))
+const withdrawnDraft = computed(() => botResult.value?.state === 'not-enabled' && !!botDraft.value)
+watch(withdrawnDraft, withdrawn => {
+  if (withdrawn && managing.value)
+    nextTick(() => root.value?.querySelector<HTMLElement>('.bot-withdrawn')?.focus())
+})
 watch(botVisible, visible => {
   if (!visible && managing.value && admin.value) navigate('Server design')
 })
@@ -144,6 +149,12 @@ const center = ref<HTMLElement>()
 const dialog = ref<HTMLDialogElement>()
 const writing = ref(false)
 const modal = ref('')
+watch(() => props.workspace?.active, active => {
+  if (active === false) {
+    modal.value = ''
+    finder.value = managing.value = comparing.value = admin.value = visited.value = false
+  }
+}, { flush: 'sync' })
 const title = ref('')
 const name = ref('')
 const serverName = ref('')
@@ -436,7 +447,14 @@ watch(root, (el, _, onCleanup) => {
 </script>
 
 <template>
-  <div ref="root" class="dsd" tabindex="-1" @keydown="keydown">
+  <div v-if="workspace?.active===false" class="dsd">
+    <div class="bot-inactive" role="status">
+      <FolderOpen />
+      <h2>This project is inactive</h2>
+      <p>Return to this tab’s project or open Discord Server Designer in the active project.</p>
+    </div>
+  </div>
+  <div v-else ref="root" class="dsd" tabindex="-1" @keydown="keydown">
     <template v-if="current">
       <header class="line toolbar">
         <button class="open-menu" aria-label="Menu" @click="finder=true"><Menu />Menu</button>
@@ -471,6 +489,18 @@ watch(root, (el, _, onCleanup) => {
       </header>
       <Finder v-if="finder" :config="config" :workspace="!!workspace" :current="location" :bot="botVisible" @close="finder=false"
         @page="navigate" @select="choose($event,true)" @action="task"/>
+      <div v-if="withdrawnDraft" class="line alert bot-withdrawn" role="alert" tabindex="-1">
+        <TriangleAlert />
+        <div>
+          <b>Bot settings were not saved. Bot Management was disabled for this project.</b>
+          <p>Your draft stays in this tab until you switch projects or close the tab.
+            Restore access in discord-designer.json and recheck to review it again.</p>
+        </div>
+        <div class="line">
+          <button class="outline" :disabled="botLoading || botSaving" @click="refresh()">Recheck access</button>
+          <button class="outline" :disabled="botLoading || botSaving" @click="cancel">Discard bot draft</button>
+        </div>
+      </div>
       <div v-if="error && !modal" class="line alert" role="alert">
         {{ error }}<button @click="error = ''"><X /></button>
       </div>
@@ -682,7 +712,7 @@ watch(root, (el, _, onCleanup) => {
         />
       </main>
       <footer v-if="!admin" class="line">
-        <WifiOff />Offline mode<span class="vline" /><HardDrive /><span role="status">{{ saving }}</span>
+        <WifiOff />Offline mode<span class="vline" /><HardDrive /><span role="status">{{ withdrawnDraft && saving==='Saved locally' ? 'Layout saved locally' : saving }}</span>
         <span class="space" /><FileJson />Schema v1
       </footer>
         </div>

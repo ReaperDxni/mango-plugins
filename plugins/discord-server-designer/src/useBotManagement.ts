@@ -1,7 +1,7 @@
 import { computed, shallowRef, ref, watch, type Ref } from 'vue'
 import { botModuleIds, type BotConfig } from '../engine/core/bot.ts'
 import { readBotManagement, validateBotDraft, type BotManagement, type ReadyBotManagement } from './bot-management.ts'
-import { problem, type Samples } from './administration.ts'
+import { destination, problem, readAdministrationSamples, type Samples } from './administration.ts'
 import type { Link, Workspace } from './workspace'
 
 type SaveBot = (link: Link, value: string, expected: string, current: () => boolean) => Promise<void>
@@ -35,7 +35,8 @@ export function useBotManagement(
   identity: Ref<string>, workspace: Workspace | undefined, link: () => Link | undefined, saveBot?: SaveBot,
 ) {
   const saved = shallowRef<BotManagement>()
-  const botSamples = shallowRef<Samples>()
+  const samples = shallowRef<Samples>()
+  const withdrawn = ref(false)
   const baseline = shallowRef<ReadyBotManagement>()
   const draft = shallowRef<BotConfig>()
   const loading = ref(false)
@@ -46,7 +47,7 @@ export function useBotManagement(
   let request = 0
   function scope() {
     const active = link()
-    return JSON.stringify([identity.value, workspace?.root, active?.root, active?.path, active?.legacy])
+    return JSON.stringify([identity.value, workspace?.active, workspace?.root, active?.root, active?.path, active?.legacy])
   }
   let project: string
 
@@ -67,22 +68,37 @@ export function useBotManagement(
   }
 
   async function load(sequence: number) {
-    let samples: Samples | undefined
-    const result = await readBotManagement(workspace, link(), value => { samples = value })
+    let roster: Samples | undefined
+    const target = link()
+    const result = await readBotManagement(workspace, target, value => { roster = value })
     if (sequence !== request) return
     if (scope() !== project) return reset()
     saved.value = result.state === 'ready'
       ? Object.freeze({ ...result, config: snapshotConfig(result.config) })
       : result
-    botSamples.value = samples
-    if (result.state !== 'invalid-marker' && (result.state !== 'read-error' || result.optedIn))
-      visible.value = result.state !== 'not-enabled'
+    // An opt-out stops bot reads. The mounted exercise still needs current Administration roles.
+    if (result.state === 'not-enabled') {
+      withdrawn.value ||= visible.value
+      visible.value = false
+      samples.value = undefined
+      const prefix = destination(workspace, target)
+      if (withdrawn.value && workspace && prefix !== undefined) {
+        try { roster = await readAdministrationSamples(workspace, prefix) }
+        catch { /* Leave staff actions blocked until the next successful check. */ }
+        if (sequence !== request) return
+        if (scope() !== project) return reset()
+      }
+    } else if (result.state !== 'invalid-marker' && (result.state !== 'read-error' || result.optedIn)) {
+      withdrawn.value = false
+      visible.value = true
+    }
+    samples.value = roster
     return result
   }
 
   async function refresh(background = false) {
     // Writes can trigger file events. The save performs its own final refresh.
-    if (saving.value) return
+    if (saving.value || workspace?.active === false) return
     const sequence = ++request
     loading.value = true
     const previous = saved.value
@@ -98,17 +114,23 @@ export function useBotManagement(
   function reset() {
     project = scope()
     saved.value = undefined
-    botSamples.value = undefined
-    visible.value = saving.value = false
+    samples.value = undefined
+    withdrawn.value = false
+    visible.value = saving.value = loading.value = false
     cancel()
-    void refresh()
+    if (workspace?.active !== false) void refresh()
   }
   watch(scope, (_, __, cleanup) => {
     cleanup(() => { request++ })
     reset()
   }, { immediate: true, flush: 'sync' })
 
+  const verifying = computed(() => saving.value || (withdrawn.value && loading.value))
+  const botSamples = computed(() => verifying.value ? undefined : samples.value)
   const blocked = computed(() => {
+    if (verifying.value) return 'Checking project permissions…'
+    if (withdrawn.value && !samples.value)
+      return 'Cannot verify Administration access. Check discord-designer.json and the permission profiles.'
     if (!saved.value) return 'Checking linked settings…'
     if (saved.value.state !== 'not-enabled' && saved.value.state !== 'ready') return saved.value.message
     return ''

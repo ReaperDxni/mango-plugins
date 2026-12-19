@@ -64,6 +64,11 @@ async function readSamples(files: SampleFiles, prefix: string, administration: O
   if (entry?.isDir) throw new SetupError('Expected config/threads.json to be a file.')
   return parseSamples(administration, permissions, entry ? await files.read(folder + '/threads.json') : undefined)
 }
+export async function readAdministrationSamples(workspace: Workspace, prefix: string) {
+  const { administration } = await readOptions(workspace.read, prefix)
+  return readSamples(workspace, prefix, administration)
+}
+
 export async function readAdministration(workspace: Workspace, prefix: string) {
   const { administration } = await readOptions(workspace.read, prefix)
   const [community, samples] = await Promise.allSettled([
