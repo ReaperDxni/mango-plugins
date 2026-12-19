@@ -7,9 +7,17 @@ A board of every agent chat in every open project. Each card is one chat and sho
 - what it is **doing right now**: a pending approval or question, the tool that is running, or its last words,
 - what it has **used**: tokens, the cost when the agent's CLI reports one, and how full its context window is.
 
-![A dedicated Mango team board with phase progress, tasks and member chats](screenshot.png)
+![A dedicated Mango team board with activity, phase progress and member chats](screenshot.png)
 
 *Sample run in a browser preview with simulated Mango data.*
+
+## Live activity and handoff in 1.7.0
+
+**All chats → Status** displays the active phase and a progress bar beside each planned Mango run on wide boards. The completed count excludes skipped phases. Phase numbers in the activity feed and copied handoff follow the original plan.
+
+Open a native run from **Mango Orchestrators**. Select **Activity** below **Run insights** to see the newest synced events first. Filter by category and team member together. Select **All activity** and **Everyone** to reset. Each tab keeps its own filters. The list scrolls independently and starts collapsed. It works without loaded chats and shows only the history Mango retains.
+
+**Copy handoff** puts this run’s title, ID, status, phase progress, up to four unfinished tasks with owners, issue counts and suggested next steps on the clipboard. Skipped phases do not count toward progress. Check titles and names before sharing. Neither feature includes raw event text, prompts, reports or chat messages. Both work on read-only teams without changing the run and are hidden in status-only privacy mode.
 
 ## Team boards and run insights in 1.5.0
 
@@ -30,9 +38,15 @@ Insights appear when Mango supplies the run. A new run can show its team before 
 - Open **Board options** to group chats, change **Sort**, recall **Views**, adjust **Display** or enter **Dashboard**. Press Escape to close an open panel.
 - Each card puts the status and timer above the chat title. Preview and reply controls sit beside usage at the bottom when available. On narrow screens, use the sliders button for phone filters and display settings.
 
-## Mango Orchestrators
+## Mango Orchestrators in 1.6.0
 
 From **All chats**, select a run in **Mango Orchestrators** to open or focus its Mission Control tab. Scroll the row or use **All** to find more runs. Synced runs appear even before their first chat loads and when their project or worktree is closed.
+
+In **All chats → Status**, each running team has one launcher with its project, status and persona names. The launcher stays available with zero loaded chats. Only real chats contribute to counters and chat-specific filters. Requests, errors and unread results remain visible below the launcher.
+
+The selected run and running teams have direct shortcuts. Open **All** to search by title, project or persona. **Active** includes all unarchived runs. Choose **Archived** for history or filter by a specific status. Numbers distinguish repeated titles in the same project. Star a run to pin it above other matches. Favorites store only run IDs locally and survive renames.
+
+Use ↑ and ↓ to move through results, Enter to open a run and Escape to return to **All**. Tab reaches the status filter and favorite buttons.
 
 The board includes available idle persona chats for that run. Other closed-project history stays out of the board. Environment teams are read-only. You can inspect chat previews and usage, but chat controls such as reply, retry and approval are unavailable.
 

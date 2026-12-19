@@ -624,7 +624,7 @@ export function buildBoard({
   pinned = [],
   sort = 'urgency',
   hiddenGroups = [],
-  teams,
+  teams, runItems = [],
 }) {
   const hidden = new Set(hiddenProjects)
   const visible = (threads ?? []).filter(
@@ -683,6 +683,14 @@ export function buildBoard({
     // real cards in the group so counters, status filters and approvals work.
     const groups = new Map()
     const ordinary = []
+    // A synced run can outlive its worktree. Reserve its row without inventing a chat.
+    const search = query?.trim().toLowerCase()
+    for (const { entry, name, project } of runItems) {
+      if (!entry.run || entry.run.archived || entry.status !== 'running' || hidden.has(entry.project)) continue
+      if (search && ![name, project].some(text => text.toLowerCase().includes(search))) continue
+      const key = 'status:mango:' + entry.id
+      groups.set(key, { key, title:name, team:entry, cards:[] })
+    }
     for (const card of cards) {
       const team = teams?.get(card.thread.id)
       if (!team || team.kind === 'native') {
@@ -2002,6 +2010,17 @@ export function activate(mango) {
         cleanup(() => { live = false; clearTimeout(delay) })
       }, { immediate:true })
       const grouping = computed(() => !phone.value ? view.value.groupBy : mangoBoard ? 'team' : 'status')
+      const selectedRunId = mangoBoard ? target.id : undefined
+      const runItems = computed(() => orchestratorRunItems(catalog.value.entries, selectedRunId))
+      const runLabels = computed(() => new Map(runItems.value.map(item => [item.entry.id, item])))
+      const statusRuns = computed(() => {
+        if (scoped || tagFilter.value || priorityFilter.value ||
+            (windowFilter.value && windowFilter.value !== selfId)) return []
+        // Closed worktrees are outside the project picker. Respect an explicit selection.
+        const paths = new Set(projectPaths.value)
+        return view.value.hiddenProjects.some(path => paths.has(path))
+          ? runItems.value.filter(item => paths.has(item.entry.project)) : runItems.value
+      })
       const columns = computed(() =>
         buildBoard({
           threads: threads().filter(t => filtered(t) && !dismissed.value.has(t.id) && !dismissed.value.has(t.parentId)),
@@ -2012,6 +2031,7 @@ export function activate(mango) {
           notes: notes.value, organizer: organized.value, deep: view.value.deep, waitTime: waitStart, remoteMatches: remoteMatches.value,
           showArchived: view.value.showArchived,
           teams: scoped ? null : catalog.value.byChat,
+          runItems: statusRuns.value,
           showSubagents: scoped ? view.value.showSubagents : Boolean(mango.settings.get('showSubagents')),
           openProjects: windowFilter.value && windowFilter.value !== selfId ? [] : scoped ? projectPaths.value : mango.workspace.openProjects(),
           pinned: pinned.value,
@@ -3073,34 +3093,150 @@ export function activate(mango) {
         }, [h('span', { class: 'mc-pip', 'aria-hidden': 'true' }), label])
       }
 
-      const teamNav = () => {
-        const runs = catalog.value.entries.filter(e => e.kind === 'mango')
-        if (!runs.length) return null
-        const selectedRun = e => target?.kind === 'mango' && target.id === e.id
-        const rank = e => selectedRun(e) ? 0 : e.run?.archived ? 3 : e.status === 'running' ? 1 : 2
-        const copies = new Map()
-        for (const entry of runs) {
-          const key = JSON.stringify([entry.project, entry.name])
-          if (!copies.has(key)) copies.set(key, [])
-          copies.get(key).push(entry)
+      // Each native tab owns its disclosure and filters, independent of synced run updates.
+      const activityOpen = ref(false)
+      const activityFilters = ref({})
+      const runTools = run => h('div', { class:'mc-run-tools-panel' }, [
+        h('button', {
+          type:'button', class:'mc-activity-toggle', 'aria-expanded':String(activityOpen.value),
+          onClick:() => { activityOpen.value = !activityOpen.value },
+        }, 'Activity · ' + (run.events?.length || 0)),
+        h('button', {
+          type:'button', class:'mc-handoff', title:'Copy this run’s progress and next steps',
+          onClick:async () => {
+            try {
+              await copyRunHandoff(run)
+              mango.ui.toast({ title:'Handoff copied', kind:'success', timeout:2500 })
+            } catch {
+              mango.ui.toast({ title:'Could not copy handoff', kind:'error' })
+            }
+          },
+        }, 'Copy handoff'),
+        activityOpen.value && activityTimeline(h, run, activityFilters.value, (key, value) => {
+          activityFilters.value = { ...activityFilters.value, [key]:value }
+        }),
+      ])
+
+      const runQuery = ref(null)
+      const runFilter = ref('all')
+      const favoriteIds = ref(new Set())
+      const favoriteKey = 'orchestratorFavorites'
+      let runTrigger, runPanel
+      const toggleRuns = e => {
+        if (runQuery.value !== null) return closeRuns()
+        try {
+          const saved = mango.storage.get(favoriteKey)
+          if (Array.isArray(saved)) favoriteIds.value = new Set(saved.filter(id => typeof id === 'string'))
+        } catch { /* Keep this board's favorites when storage is unavailable. */ }
+        runTrigger = e.currentTarget
+        runFilter.value = 'all'
+        runQuery.value = ''
+      }
+      const closeRuns = (restore = true) => {
+        runQuery.value = null
+        if (restore) runTrigger?.focus?.()
+        runTrigger = null
+      }
+      const chooseRun = entry => {
+        closeRuns()
+        openDashboard(entry)
+      }
+      const toggleFavorite = (id, button) => {
+        const ids = favoriteIds.value
+        if (!ids.delete(id)) ids.add(id)
+        try { mango.storage.set(favoriteKey, [...ids]) } catch { /* Session only. */ }
+        // Moving a keyed row between groups can drop keyboard focus.
+        queueMicrotask(() => button?.focus?.())
+      }
+      const dismissRuns = e => {
+        if (!runTrigger?.contains(e.target) && !runPanel?.contains(e.target)) closeRuns(false)
+      }
+      const runSwitcher = (selectedId, items) => {
+        const filters = new Set(['all','active','archived','draft','running','paused','done','failed',runFilter.value])
+        for (const { entry } of items) if (!entry.run?.archived) filters.add(entry.status)
+        const rows = orchestratorRunItems(catalog.value.entries, selectedId, runQuery.value, runFilter.value, favoriteIds.value)
+        const navigate = e => {
+          e.stopPropagation()
+          if (e.isComposing) return
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            return closeRuns()
+          }
+          if (e.target.matches('select')) return
+          if (e.key === 'Enter' && e.target.matches('input')) {
+            e.preventDefault()
+            if (rows.length) chooseRun(rows[0].entry)
+          }
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+          e.preventDefault()
+          const buttons = [...e.currentTarget.querySelectorAll('.mc-run-open')]
+          const index = buttons.indexOf(e.target.closest('.mc-run-row')?.querySelector('.mc-run-open'))
+          const next = e.key === 'ArrowDown' ? index + 1 : index < 0 ? buttons.length - 1 : index - 1
+          const button = buttons[next] || e.currentTarget.querySelector('input')
+          button.focus()
         }
-        const projects = projectLabels([...new Set(runs.map(e => e.project))])
-        const items = runs.map(entry => {
-          const state = entry.run?.archived ? 'Archived' : entry.status[0].toUpperCase() + entry.status.slice(1)
-          const status = entry.readOnly ? state + ' · Read-only' : state
-          const summary = status + ' · ' + projects.get(entry.project)
-          const same = copies.get(JSON.stringify([entry.project, entry.name]))
-          const name = same.length > 1 ? (same.indexOf(entry) + 1) + ' · ' + entry.name : entry.name
-          return { entry, name, state, project:projects.get(entry.project), label:name + ' · ' + summary }
-        }).sort((a,b) => rank(a.entry) - rank(b.entry))
+        return h('div', {
+          class:'mc-run-switcher', role:'dialog', 'aria-label':'All Mango Orchestrators', onKeydown:navigate,
+          onVnodeMounted:({ el }) => {
+            runPanel = el
+            document.addEventListener('pointerdown', dismissRuns, true)
+            document.addEventListener('focusin', dismissRuns, true)
+            el.querySelector('input').focus()
+          },
+          onVnodeUnmounted:() => {
+            runPanel = null
+            closeRuns(false)
+            document.removeEventListener('pointerdown', dismissRuns, true)
+            document.removeEventListener('focusin', dismissRuns, true)
+          },
+        }, [
+          h('div', { class:'mc-run-tools' }, [
+            h('input', {
+              class:'mc-run-search', type:'search', autocomplete:'off', value:runQuery.value,
+              placeholder:'Title, project or persona', 'aria-label':'Search runs by title, project or persona',
+              onInput:e => { runQuery.value = e.target.value },
+            }),
+            h('select', {
+              class:'mc-run-filter', 'aria-label':'Filter runs by status', value:runFilter.value,
+              onChange:e => { runFilter.value = e.target.value },
+            }, [...filters].map(value =>
+              h('option', { value }, value === 'all' ? 'All statuses' : value[0].toUpperCase() + value.slice(1)))),
+          ]),
+          h('div', { class:'mc-run-results' }, rows.length ? rows.flatMap(({ entry, name, state, project, label, favorite }, i) => [
+            (!i || favorite !== rows[i-1].favorite) && h('div', { class:'mc-run-group' }, favorite ? 'Favorites' : i ? 'Other runs' : 'Runs'),
+            h('div', { class:'mc-run-row', key:entry.id, 'data-state':entry.run?.archived ? 'archived' : entry.status }, [
+              h('button', {
+                type:'button', class:'mc-run-open', title:label, 'aria-label':label,
+                'aria-current':entry.id === selectedId ? 'page' : undefined, onClick:() => chooseRun(entry),
+              }, [
+                h('span', { class:'mc-run-name' }, name),
+                h('span', { class:'mc-run-meta' }, [
+                  h('span', { class:'mc-run-state' }, state),
+                  entry.readOnly && ' · Read-only', ' · ' + project,
+                ]),
+              ]),
+              h('button', {
+                type:'button', class:'mc-run-favorite', 'aria-pressed':String(favorite), 'aria-label':'Favorite ' + label,
+                title:favorite ? 'Remove from favorites' : 'Add to favorites',
+                onClick:e => toggleFavorite(entry.id, e?.currentTarget),
+              }, favorite ? '★' : '☆'),
+            ]),
+          ]) : [h('div', { class:'mc-run-empty', role:'status' }, 'No matching runs. Try another search or status.')]),
+        ])
+      }
+      const teamNav = () => {
+        const selectedId = selectedRunId
+        const items = runItems.value
+        if (!items.length) return null
+        const direct = items.filter(({ entry }, i) => i < 4 || entry.id === selectedId || (!entry.run?.archived && entry.status === 'running'))
         return h('nav', { class:'mc-team-nav', 'aria-label':'Mango Orchestrators' }, [
           h('div', { class:'mc-team-label' }, [
             h(Icon, { icon:'network' }), 'Mango Orchestrators',
           ]),
-          h('div', { class:'mc-team-runs' }, items.map(({ entry, name, state, project, label }) =>
+          h('div', { class:'mc-team-runs' }, direct.map(({ entry, name, state, project, label }) =>
             h('button', {
               type:'button', class:'mc-team-run', key:entry.id, title:label, 'aria-label':label,
-              'aria-current':selectedRun(entry) ? 'page' : undefined,
+              'aria-current':entry.id === selectedId ? 'page' : undefined,
               'data-state':entry.run?.archived ? 'archived' : entry.status,
               onClick:() => openDashboard(entry),
             }, [
@@ -3111,13 +3247,11 @@ export function activate(mango) {
                 h('span', { class:'mc-heading' }, project),
               ]),
             ]))),
-          items.length > 1 && h('button', {
-            type:'button', class:'mc-action mc-team-all', 'aria-haspopup':'menu',
-            'aria-label':'All Mango Orchestrators (' + items.length + ')',
-            onClick:e => mango.ui.contextMenu(e.currentTarget, items.map(({ entry, label }) => ({
-              label, checked:selectedRun(entry), onSelect:() => openDashboard(entry),
-            }))),
+          h('button', {
+            type:'button', class:'mc-action mc-team-all', 'aria-haspopup':'dialog', 'aria-expanded':String(runQuery.value !== null),
+            'aria-label':'All Mango Orchestrators (' + items.length + ')', onClick:toggleRuns,
           }, 'All ' + items.length + ' ▾'),
+          runQuery.value !== null && runSwitcher(selectedId, items),
         ])
       }
 
@@ -3156,7 +3290,15 @@ export function activate(mango) {
       }
       const teamGroup = col => {
         const entry = col.team
-        const names = col.cards.map(c => c.thread.title).filter(Boolean)
+        const item = entry.kind === 'mango' && runLabels.value.get(entry.id)
+        const title = item?.name || entry.name
+        const names = entry.run?.personas?.length
+          ? entry.run.personas.map(p => p.name || p.role).filter(Boolean)
+          : col.cards.map(c => c.thread.title).filter(Boolean)
+        const progress = phaseProgress(entry.run)
+        const summary = [teamSummary(entry, item?.project, progress), ...names].join(' · ')
+        const { planned:phases, activePhase:active, done:completed } = progress
+        const caption = active?.title || (completed === phases.length ? 'Phases complete' : 'Phase progress')
         const visible = visibleCards(col)
         const ids = visible.map(c => c.thread.id)
         return h('section', { class:'mc-group mc-team', key:col.key }, [
@@ -3164,9 +3306,13 @@ export function activate(mango) {
             h('span', { class:'mc-m-rank' }, h(Icon, { icon:'network' })),
             h('span', { class:'mc-team-description' }, [
               h('span', { class:'mc-team-kind' }, teamType(entry)),
-              h('strong', { class:'mc-heading', title:entry.name }, entry.name),
-              h('span', { class:'mc-heading' }, [teamSummary(entry), ...names].join(' · ')),
+              h('strong', { class:'mc-heading', title }, title),
+              h('span', { class:'mc-heading', title:summary }, summary),
             ]),
+            phases.length ? h('span', { class:'mc-launch-progress', title:caption }, [
+              h('span', { class:'mc-heading' }, caption),
+              h('progress', { class:'mc-insights-progress', max:phases.length, value:completed, 'aria-label':'Completed phases' }),
+            ]) : null,
             h('span', { class:'mc-m-open' }, 'Open Mission Control ↗'),
           ]),
           visible.length ? h('div', { class:'mc-cards' }, visible.map(c => card(c,col,ids))) : null,
@@ -3541,6 +3687,7 @@ export function activate(mango) {
           teamNav(),
           scoped && teamHeader(),
           team.value?.run && runInsights(h, team.value, runRoster(h, team.value, teamChats.value, openPreview)),
+          mangoBoard && team.value?.run?.id && runTools(team.value.run),
           phone.value ? phoneHeader(projects,selected,hasFilters,summary) : h('div', { class: 'mc-top' }, [
             !scoped && h('div', { class: 'mc-title' }, 'Mission Control'),
             summary,
@@ -3669,7 +3816,7 @@ export function activate(mango) {
               ? h('div', { class:'mc-none' }, team.value?.mission
                 ? ['No team chats yet.', action('View mission', () => { detailsOpen.value = true })]
                 : team.value ? 'No team chats yet.' : runtime.loading.value ? 'Loading dashboard…' : 'Dashboard unavailable')
-              : empty
+              : empty && !shown.length
               ? h('div', { class: 'mc-none' }, [
                   h('div', {}, 'No chats yet. Start one and it shows up here.'),
                   h(Button, { variant: 'primary', onClick: () => newChat() }, () => 'New chat'),
@@ -4885,6 +5032,35 @@ function missionEntry(m) {
   return { kind:'mission', id:m.id, name:m.config.name, project:m.config.project, status:m.status, mission:m }
 }
 
+// Assign project labels and copy numbers in catalog order, before narrowing or pinning runs.
+export function orchestratorRunItems(entries, selectedId, query = '', filter = 'all', favoriteIds = new Set()) {
+  const runs = entries.filter(entry => entry.kind === 'mango')
+  const projects = projectLabels([...new Set(runs.map(entry => entry.project))])
+  const copies = new Map()
+  const numbered = runs.map(entry => {
+    const key = JSON.stringify([entry.project, entry.name])
+    const number = (copies.get(key) || 0) + 1
+    copies.set(key,number)
+    return { entry, key, number }
+  })
+  const search = query.trim().toLowerCase()
+  const items = []
+  for (const { entry, key, number } of numbered) {
+    const { run, status } = entry
+    const group = run?.archived ? 'archived' : 'active'
+    if (filter !== 'all' && filter !== group && (run?.archived || filter !== status)) continue
+    const name = copies.get(key) > 1 ? number + ' · ' + entry.name : entry.name
+    const project = projects.get(entry.project)
+    if (search && ![name, run?.title, entry.project, project].some(value => value?.toLowerCase().includes(search)) &&
+        !run?.personas?.some(person => person.name?.toLowerCase().includes(search))) continue
+    const state = run?.archived ? 'Archived' : status[0].toUpperCase() + status.slice(1)
+    const label = [name, state, entry.readOnly && 'Read-only', project].filter(Boolean).join(' · ')
+    items.push({ entry, name, state, project, label, favorite:favoriteIds.has(entry.id) })
+  }
+  const rank = entry => entry.id === selectedId ? 0 : entry.run?.archived ? 3 : entry.status === 'running' ? 1 : 2
+  return items.sort((a,b) => b.favorite - a.favorite || rank(a.entry) - rank(b.entry))
+}
+
 // Index by identity, including earlier attempts. Only inspect full chat histories for the open dashboard.
 export function orchestratorCatalog(missions, chats, runs = [], store) {
   const entries = missions.map(missionEntry)
@@ -4961,14 +5137,93 @@ export function orchestratorCatalog(missions, chats, runs = [], store) {
   return { entries, byChat, children }
 }
 
+const activityKinds = {
+  started:['run','Run started'], planned:['run','Plan created'], checked:['run','Goal checked'],
+  paused:['run','Run paused'], resumed:['run','Run resumed'], stopped:['run','Run stopped'],
+  done:['run','Run completed'], failed:['run','Run failed'],
+  'phase-started':['phase','Phase started'], built:['phase','Build completed'], 'phase-done':['phase','Phase completed'],
+  assigned:['task','Tasks assigned'], 'task-started':['task','Task started'], 'task-done':['task','Task completed'],
+  'task-failed':['task','Task failed'], 'work-stopped':['task','Work stopped'],
+  reviewed:['review','Review recorded'], fixed:['review','Fixes applied'], deferred:['review','Findings deferred'],
+  message:['message','Message received'], steered:['message','Feedback processed'],
+}
+
+function activityPeople(run) {
+  const people = new Map()
+  for (const p of Array.isArray(run?.personas) ? run.personas : []) {
+    if (typeof p?.id === 'string' && p.id) people.set(p.id, typeof p.name === 'string' && p.name.trim() || 'Team member')
+  }
+  return people
+}
+
+// Mango logs titles rather than task IDs. A failure also includes private report text.
+// Only display a title from the referenced phase, never the log line itself.
+function activityTask(phase, event) {
+  if (!Array.isArray(phase?.tasks)) return ''
+  const tasks = phase.tasks.filter(t => typeof t?.title === 'string' && t.title.trim() &&
+    (!event.persona || t.persona === event.persona))
+  const match = tasks.find(t => t.title === event.text) ||
+    (event.kind === 'task-failed' && typeof event.text === 'string' &&
+      tasks.filter(t => event.text.startsWith(t.title + ': ')).sort((a,b) => b.title.length - a.title.length)[0])
+  return match?.title || (!event.text && event.persona && tasks.length === 1 ? tasks[0].title : '')
+}
+
+export function runActivity(run, { category = 'all', persona = 'all' } = {}) {
+  const people = activityPeople(run)
+  const events = Array.isArray(run?.events) ? run.events : []
+  // Events are appended in order. Newer entries win ties within the same engine tick.
+  return events.filter(e => typeof e?.kind === 'string' && e.kind).reverse().flatMap(e => {
+    const [group, action] = Object.hasOwn(activityKinds, e.kind) ? activityKinds[e.kind] : ['run','Run updated']
+    const id = typeof e.persona === 'string' ? e.persona : ''
+    if ((category !== 'all' && group !== category) || (persona !== 'all' && id !== persona)) return []
+    const index = Number.isSafeInteger(e.phase) && e.phase >= 0 ? e.phase : null
+    const phase = index !== null && Array.isArray(run.phases) ? run.phases[index] : null
+    const phaseName = index === null ? '' : ['Phase ' + (index + 1), typeof phase?.title === 'string' && phase.title].filter(Boolean).join(' · ')
+    const task = e.kind.startsWith('task-') && group === 'task' ? activityTask(phase, e) : ''
+    const meta = [id && (people.get(id) || 'Former team member'), phaseName].filter(Boolean).join(' · ')
+    const at = Number.isFinite(e.at) && e.at > 0 && e.at <= 8640000000000000 ? e.at : 0
+    return [{ at, kind:e.kind, category:group, persona:id, label:task ? action + ' · ' + task : action, meta }]
+  }).sort((a,b) => b.at - a.at)
+}
+
+export function activityTimeline(h, run, filters = {}, onFilter) {
+  const rows = runActivity(run, filters)
+  const select = (key, label, options) => h('select', {
+    class:'mc-filter', 'aria-label':label, value:filters[key] || 'all',
+    onChange:e => onFilter(key, e.target.value),
+  }, options.map(([value, name]) => h('option', { value }, name)))
+  const time = new Intl.DateTimeFormat('en', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23' })
+  return h('div', { class:'mc-activity' }, [
+    h('div', { class:'mc-activity-filters' }, [
+      select('category', 'Activity category', [['all','All activity'], ['run','Run'], ['phase','Phases'],
+        ['task','Tasks'], ['review','Reviews'], ['message','Messages']]),
+      select('persona', 'Activity persona', [['all','Everyone'], ...activityPeople(run)]),
+    ]),
+    rows.length ? h('div', { class:'mc-activity-list', tabindex:0, role:'list', 'aria-label':'Recent activity' },
+      rows.map(row => h('div', { class:'mc-activity-row', role:'listitem', 'data-category':row.category, 'data-kind':row.kind }, [
+        h('time', { class:'mc-activity-time', title:row.at ? new Date(row.at).toLocaleString('en') : 'Time unavailable' },
+          row.at ? time.format(row.at) : '—'),
+        h('span', { class:'mc-activity-label' }, row.label),
+        h('span', { class:'mc-activity-meta' }, row.meta),
+      ]))) : h('div', { class:'mc-activity-empty', role:'status' },
+      runActivity(run).length ? 'No activity matches these filters.' : 'No activity yet.'),
+  ])
+}
+
+// Progress excludes skipped work. Keep the original phase list for numbering and event indexes.
+function phaseProgress(run) {
+  const planned = Array.isArray(run?.phases) ? run.phases.filter(p => p && !p.skipped) : []
+  const activePhase = planned.find(p => ['working','reviewing','fixing'].includes(p.status))
+  return { planned, activePhase, done:planned.filter(p => p.status === 'done').length }
+}
+
 function runInsights(h, entry, roster) {
   const run = entry?.run
   if (entry?.kind !== 'mango' || !run?.id) return null
 
   const phases = run.phases || []
-  const planned = phases.filter(p => !p.skipped)
+  const { planned, done, activePhase } = phaseProgress(run)
   const completed = items => items.filter(item => item.status === 'done').length
-  const done = completed(planned)
   const name = id => run.personas?.find(p => p.id === id)?.name || id
   const meta = text => h('span', { class:'mc-insight-meta' }, text)
   const state = status => status ? h('span', { class:'mc-insight-state', 'data-state':status },
@@ -4994,7 +5249,6 @@ function runInsights(h, entry, roster) {
     ]),
     copy('Fixes', round.fixed),
   ]
-  const activePhase = planned.find(p => ['working','reviewing','fixing'].includes(p.status))
   const phaseRow = (phase, index) => {
     const tasks = phase.tasks || []
     return h('details', {
@@ -5038,16 +5292,110 @@ function runInsights(h, entry, roster) {
   ])
 }
 
-function teamSummary(entry) {
-  const phases = entry.run?.phases?.filter(p => !p.skipped)
+// The board's fallback name can contain a goal or project path. Copy only display labels.
+export function runHandoff(run) {
+  const records = items => Array.isArray(items) ? items.filter(item => item && typeof item === 'object') : []
+  const label = (value, fallback, limit = 80) => {
+    if (typeof value !== 'string' || /[\\/]/.test(value)) return fallback
+    return clip(value.split(/[\r\n]/,1)[0],limit) || fallback
+  }
+  const status = ['draft','running','paused','failed','done'].includes(run?.status) ? run.status : 'unknown'
+  const phases = records(run?.phases).filter(p => !p.skipped)
+  const done = phases.filter(p => p.status === 'done').length
+  const current = phases.find(p => p.status !== 'done')
+  const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's')
+  const id = label(run?.id,'',40)
+  const lines = [
+    label(run?.title,'Untitled run') + (id ? ' (' + id + ')' : '') + ' · ' + status + (run?.archived ? ' · archived' : ''),
+    done + '/' + count(phases.length,'phase') + ' complete',
+  ]
+  const tasks = records(current?.tasks)
+  const work = ['working','failed','pending'].flatMap(state => tasks.filter(t => t.status === state))
+  if (current) {
+    const state = ['working','reviewing','fixing','pending'].includes(current.status) ? ' · ' + current.status : ''
+    lines.push('Phase ' + (run.phases.indexOf(current) + 1) + ' — ' + label(current.title,'Untitled phase') + state)
+    const people = records(run.personas)
+    for (const task of work.slice(0,4)) {
+      const owner = people.find(p => p.id && p.id === task.persona)
+      lines.push('- ' + label(task.title,'Untitled task') + ' — ' + label(owner?.name,'Unknown owner',32) + ' (' + task.status + ')')
+    }
+    if (work.length > 4) lines.push('Plus ' + count(work.length - 4,'more task'))
+  }
+  const reviews = phases.flatMap(p => records(p.rounds)).flatMap(r => records(r.reviews))
+  const findings = reviews.flatMap(r => records(r.findings))
+  const open = findings.filter(f => f.status === 'open').length
+  const deferred = findings.filter(f => f.status === 'deferred').length
+  const incomplete = reviews.filter(r => r.verdict === 'incomplete').length
+  const failed = phases.flatMap(p => records(p.tasks)).filter(t => t.status === 'failed').length
+  const counts = [failed && count(failed,'failed task'), open && count(open,'open finding'),
+    deferred && count(deferred,'deferred finding'), incomplete && count(incomplete,'incomplete review')].filter(Boolean)
+  if (counts.length) lines.push(counts.join(' · '))
+
+  let next = 'Check the run status in Mango.'
+  if (status === 'paused') next = 'Check the pause reason in Mango and resume when ready.'
+  if (status === 'failed') next = 'Inspect the failure in Mango, resolve the cause and retry.'
+  if (status === 'draft') next = 'Confirm the team and start the run in Mango.'
+  if (status === 'done') next = counts.length ? 'Review outstanding items before sign-off.' : 'Verify the final result and sign off.'
+  if (status === 'running') {
+    if (!current) next = phases.length || run.planned ? 'Check the final result when ready.' : 'Review the plan when ready.'
+    else if (work.some(t => t.status === 'failed')) next = 'Check failed tasks with their owners before integration.'
+    else if (work.length) next = 'Follow up with task owners before integration.'
+    else if (open || current.status === 'fixing') next = 'Verify fixes and recheck open findings.'
+    else if (current.status === 'reviewing') next = 'Check review outcomes before closing the phase.'
+    else next = 'Check the phase deliverables with the lead.'
+  }
+  lines.push('Next — ' + next)
+  return lines.join('\n')
+}
+
+export async function copyRunHandoff(run) {
+  await navigator.clipboard.writeText(runHandoff(run))
+}
+
+function teamSummary(entry, project = projectLabel(entry.project), { planned, done } = phaseProgress(entry.run)) {
   const state = entry.run?.archived ? 'Archived' : entry.status === 'working' ? 'Idle'
     : entry.status.charAt(0).toUpperCase() + entry.status.slice(1)
-  return [entry.name !== projectLabel(entry.project) && projectLabel(entry.project), state, entry.readOnly && 'Read-only',
-    phases?.length && phases.filter(p => p.status === 'done').length + ' / ' + phases.length + ' phases',
+  return [entry.name !== project && project, state, entry.readOnly && 'Read-only',
+    planned.length && done + ' / ' + planned.length + ' phases',
   ].filter(Boolean).join(' · ')
 }
 
 const MISSION_CSS = `
+.mc-run-tools-panel { --tools-pad:var(--space-6); flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); padding:var(--space-1) var(--tools-pad); border-bottom:1px solid var(--line-soft); background:var(--bg-panel); font-size:var(--text-sm); line-height:1.45; overflow-wrap:anywhere; }
+.mc-run-tools-panel :is(.mc-activity-toggle,.mc-handoff,select) { min-width:0; min-height:30px; border:1px solid transparent; border-radius:var(--radius-sm); padding:var(--space-1) var(--space-2); font:inherit; font-weight:550; color:var(--fg); background:transparent; cursor:pointer; }
+.mc-activity-toggle { display:inline-flex; align-items:center; gap:var(--space-2); margin-inline-start:calc(-1 * var(--space-2)); }
+.mc-activity-toggle::before { content:''; flex:none; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); }
+.mc-activity-toggle[aria-expanded="true"] { color:var(--accent-ink); background:var(--accent-soft); }
+.mc-activity-toggle[aria-expanded="true"]::before { transform:translateY(-2px) rotate(45deg); }
+.mc-run-tools-panel .mc-handoff { margin-inline-start:auto; border-color:var(--line-soft); }
+.mc-run-tools-panel :is(button,select):enabled:hover { background:var(--bg-hover); border-color:var(--accent-line); }
+.mc-run-tools-panel :disabled { color:var(--fg-muted); cursor:default; }
+.mc-run-tools-panel :is(button,select,.mc-activity-list):focus-visible { outline:2px solid var(--accent-ink); outline-offset:1px; }
+.mc-activity { flex:0 0 100%; min-width:0; padding-block-end:var(--space-1); }
+.mc-activity-filters { display:flex; gap:var(--space-2); margin-block:var(--space-1) var(--space-2); }
+.mc-run-tools-panel .mc-activity-filters select { max-width:18rem; border-color:var(--line-soft); background:var(--bg-canvas); text-overflow:ellipsis; }
+.mc-activity-list { max-height:clamp(88px,19vh,200px); overflow:auto; scrollbar-width:thin; margin:0; padding:0; list-style:none; }
+.mc-activity-row { display:grid; grid-template-columns:9em minmax(0,1fr); column-gap:var(--space-3); padding:var(--space-2) var(--space-3); border-inline-start:2px solid var(--line-soft); }
+.mc-activity-row:first-child { border-color:var(--accent); background:var(--bg-canvas); }
+.mc-activity-time, .mc-activity-meta { color:var(--fg-muted); font-size:var(--text-xs); }
+.mc-activity-time { display:flex; align-items:baseline; gap:var(--space-2); font-variant-numeric:tabular-nums; grid-row:1 / span 2; }
+.mc-activity-time::before { content:''; flex:none; width:6px; height:6px; border-radius:50%; background:var(--fg-faint); }
+.mc-activity-row:is([data-kind$="started"],[data-kind="resumed"]) .mc-activity-time::before { background:var(--ripe-running); }
+.mc-activity-row:is([data-kind$="done"],[data-kind="fixed"],[data-kind="built"]) .mc-activity-time::before { background:var(--ripe-done); }
+.mc-activity-row[data-kind$="failed"] .mc-activity-time::before { background:var(--ripe-error); }
+.mc-activity-row:is([data-kind="paused"],[data-kind="stopped"]) .mc-activity-time::before { background:var(--ripe-waiting); }
+.mc-activity-label { font-weight:550; }
+.mc-activity-meta { grid-column:2; }
+.mc-activity-empty { margin:0; padding:var(--space-3); text-align:center; color:var(--fg-muted); background:var(--bg-canvas); }
+@container (max-width:760px) {
+  .mc-run-tools-panel { --tools-pad:var(--space-3); }
+  .mc-activity-list { max-height:clamp(88px,13vh,140px); }
+  .mc-run-tools-panel .mc-activity-filters select { flex:1; max-width:none; }
+  .mc-activity-row { grid-template-columns:6em minmax(0,1fr); column-gap:var(--space-2); padding-inline:var(--space-2); }
+}
+@media (any-pointer:coarse) {
+  .mc-run-tools-panel :is(.mc-activity-toggle,.mc-handoff,select) { min-height:40px; }
+}
 .mc-insights { --insight-pad:var(--space-6); flex:none; background:var(--bg-panel); border-bottom:1px solid var(--line-soft); font-size:var(--text-sm); line-height:1.45; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .mc-insights summary, .mc-insight-person { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); padding:var(--space-2) var(--space-3); }
 .mc-insights summary { list-style:none; cursor:pointer; font-weight:550; }
@@ -5116,16 +5464,58 @@ const MISSION_CSS = `
 .mc .mc-team-run[aria-current] { background:var(--bg-active); border-color:var(--accent-line); color:var(--accent-ink); box-shadow:inset 3px 0 var(--accent); }
 .mc-team-nav button:focus-visible, .mc-team-header button:focus-visible, .mc .mc-team-launch:focus-visible { outline:2px solid var(--accent-ink); outline-offset:1px; }
 .mc .mc-team-all { white-space:nowrap; min-height:32px; border:1px solid var(--line-soft); color:var(--accent-ink); font-weight:600; }
+.mc .mc-team-all[aria-expanded="true"] { border-color:var(--accent-line); background:var(--bg-active); }
+/* Size the popover against the board, including when Mango splits the workspace. */
+.mc:has(> .mc-team-nav) { position:relative; }
+.mc-run-switcher {
+  --run-top:64px;
+  position:absolute; z-index:5; top:var(--run-top); right:var(--space-6);
+  box-sizing:border-box; width:min(460px,calc(100% - 2 * var(--space-6))); max-height:min(480px,calc(100% - var(--run-top) - 8px));
+  display:flex; flex-direction:column; overflow:auto; overscroll-behavior:contain;
+  border:1px solid var(--line); border-radius:var(--radius-lg); background:var(--bg-panel); box-shadow:var(--shadow-pop);
+}
+.mc-run-tools { flex:none; display:flex; gap:8px; padding:10px; border-bottom:1px solid var(--line-soft); }
+.mc-run-search, .mc-run-filter { box-sizing:border-box; min-width:0; min-height:34px; padding:5px 8px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--bg-canvas); color:var(--fg); font:inherit; }
+.mc-run-search { flex:1; }
+.mc-run-search::placeholder { color:var(--fg-muted); }
+.mc-run-filter { max-width:45%; cursor:pointer; }
+.mc-run-results { min-height:68px; overflow:auto; overscroll-behavior:contain; padding:4px 6px 6px; scroll-padding:6px; }
+.mc-run-group { margin:0; padding:8px 10px 5px; font-size:var(--text-xs); font-weight:650; color:var(--fg-muted); }
+.mc-run-row { display:flex; align-items:center; gap:4px; padding-right:4px; border-radius:var(--radius-md); }
+.mc-run-row:hover { background:var(--bg-hover); }
+.mc-run-row:has(.mc-run-open[aria-current="page"]) { background:var(--bg-active); box-shadow:inset 3px 0 var(--accent); }
+.mc .mc-run-open, .mc .mc-run-favorite { border:0; border-radius:var(--radius-md); background:transparent; color:inherit; font:inherit; cursor:pointer; }
+.mc .mc-run-open { flex:1; min-width:0; display:grid; gap:3px; padding:8px 10px; text-align:left; line-height:1.4; white-space:normal; overflow-wrap:anywhere; }
+.mc-run-name { font-weight:600; }
+.mc-run-open[aria-current="page"] .mc-run-name { color:var(--accent-ink); }
+.mc-run-meta, .mc-run-state { font-size:var(--text-xs); color:var(--fg-muted); }
+.mc-run-state { font-weight:600; }
+.mc-run-row[data-state="running"] .mc-run-state { color:var(--ripe-running-fg); }
+.mc-run-row:is([data-state="paused"],[data-state="waiting"]) .mc-run-state { color:var(--ripe-waiting-fg); }
+.mc-run-row[data-state="failed"] .mc-run-state { color:var(--ripe-error-fg); }
+.mc-run-row[data-state="done"] .mc-run-state { color:var(--ripe-done-fg); }
+.mc-run-row[data-state="archived"] .mc-run-name { color:var(--fg-muted); }
+.mc .mc-run-favorite { flex:none; display:grid; place-items:center; width:36px; height:36px; padding:0; font-size:18px; color:var(--fg-muted); }
+.mc .mc-run-favorite[aria-pressed="true"], .mc .mc-run-favorite:hover { color:var(--accent-ink); background:var(--accent-soft); }
+.mc-run-switcher :is(input,select,button):focus-visible { outline:2px solid var(--accent-ink); outline-offset:1px; }
+.mc-run-empty { padding:24px 12px; text-align:center; color:var(--fg-muted); overflow-wrap:anywhere; }
 @container (max-width:860px) {
   .mc-team-nav { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 6px; padding:4px 12px; }
   .mc-team-runs { grid-row:2; grid-column:1/-1; }
-  .mc-team-label { min-height:28px; }
+  .mc-team-label { min-height:28px; white-space:normal; overflow-wrap:anywhere; }
+  .mc-run-switcher { --run-top:48px; right:8px; width:min(460px,100% - 16px); }
 }
 @container (max-width:570px) {
   .mc .mc-team-run { min-width:min(100%,max(98px,calc((100% - 12px)/3))); grid-template-columns:100%; align-content:start; padding:6px; }
   .mc-team-access { grid-row:3; }
   .mc-team-context { display:grid; grid-template-columns:7px minmax(0,1fr); gap:3px 5px; }
   .mc-team-context .mc-heading { grid-column:1/-1; grid-row:1; padding:0; border:0; }
+  .mc-run-search, .mc-run-filter, .mc .mc-team-all { min-height:40px; }
+  .mc .mc-run-favorite { width:42px; height:42px; }
+}
+@container (max-width:380px) {
+  .mc-run-tools { flex-direction:column; gap:6px; padding:8px; }
+  .mc-run-filter { max-width:100%; }
 }
 .mc-team-header, .mc .mc-team-launch { display:flex; align-items:center; gap:var(--space-3); font-size:var(--text-sm); }
 .mc-team-header { flex:none; flex-wrap:wrap; padding:10px var(--space-6); border-bottom:1px solid var(--line-soft); background:var(--bg-panel); }
@@ -5138,6 +5528,11 @@ const MISSION_CSS = `
 .mc .mc-team-launch { min-width:0; text-align:left; font-family:inherit; border:1px solid var(--line-soft); background:var(--bg-panel); color:inherit; border-radius:var(--radius-lg); padding:14px; cursor:pointer; }
 .mc-team-launch:is(:hover,:focus-visible) { border-color:var(--accent-line); background:var(--bg-hover); }
 .mc-team-description { display:grid; min-width:0; gap:5px; flex:1; color:var(--fg-muted); }
+.mc-launch-progress { display:grid; gap:7px; grid-template-columns:minmax(0,1fr); flex:0 0 clamp(146px,18cqw,260px); margin-inline:var(--space-4); color:var(--fg-subtle); font-size:var(--text-xs); }
+.mc-launch-progress progress { display:block; width:100%; }
+@container (max-width:850px) {
+  .mc-launch-progress { display:none; }
+}
 .mc-team-description strong { font-size:var(--text-md); color:var(--fg); }
 .mc-team-kind { color:var(--accent-ink); font-size:var(--text-xs); font-weight:550; }
 @container (max-width:680px) {

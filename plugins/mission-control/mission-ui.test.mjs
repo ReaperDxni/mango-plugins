@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { missionPanel, orchestratorCatalog, missionConfig, MISSION_PRESETS } from './main.js'
+import { missionPanel, orchestratorCatalog, orchestratorRunItems, missionConfig, MISSION_PRESETS } from './main.js'
 
 function panel(missions = []) {
   const calls = []
@@ -202,6 +202,7 @@ test('matching IDs and titles keep missions, Mango runs and provider groups dist
     chat('outside',{ projectPath:'/elsewhere', parentId:'child' }), chat('ordinary'),
   ], [run])
   assert.deepEqual(entries.map(e => e.kind + ':' + e.id).sort(), ['mango:mission','mission:mission','native:mission'])
+  assert.deepEqual(orchestratorRunItems(entries,run.id).map(item => item.entry.run),[run])
   assert.equal(byChat.get('task').mission,m)
   assert.equal(byChat.get('provider').kind,'native')
   assert.equal(byChat.get('mission'),byChat.get('provider'))
@@ -210,6 +211,43 @@ test('matching IDs and titles keep missions, Mango runs and provider groups dist
   assert.equal(team.chatCount,5)
   for (const id of ['mapped','prior','child','nested']) assert.equal(byChat.get(id),team)
   assert.ok(!byChat.has('outside') && !byChat.has('ordinary'))
+})
+
+test('run search preserves duplicate names and project labels when narrowed to a single match', () => {
+  const run = (id, projectPath, name) => ({
+    id, projectPath, title:'Deployment', status:'paused', chats:{}, personas:[{ id:'worker', name }],
+  })
+  const runs = [run('a','/North/shop','Analyst'), run('b','/North/shop','Reviewer'),
+    run('c','/South/shop','Designer')]
+  const { entries } = orchestratorCatalog([],[],runs,{ elsewhere:{ b:true } })
+  const rows = query => orchestratorRunItems(entries,null,query)
+  const all = rows('dEpLoY')
+  assert.equal(all.length,3)
+  assert.equal(new Set(all.map(row => row.label)).size,3)
+  const [a,b,c] = runs.map(run => all.find(row => row.entry.id === run.id))
+  assert.notEqual(a.name,b.name)
+  assert.equal(a.project,b.project)
+  assert.notEqual(a.project,c.project)
+  assert.match(b.label,/Read-only/i)
+  assert.deepEqual(rows('rEVieWer'),[b])
+  assert.deepEqual(rows('sOuTh'),[c])
+  assert.deepEqual(rows('absent'),[])
+})
+
+test('archived runs stay distinct from every active status even when their last status was running', () => {
+  const statuses = ['draft','running','paused','done','failed']
+  const runs = statuses.map(status => ({ id:status, status, title:'Build', projectPath:'/repo', chats:{} }))
+  runs.push({ ...runs[1], id:'old', archived:true })
+  const { entries } = orchestratorCatalog([],[],runs)
+  const rows = filter => orchestratorRunItems(entries,'old','',filter,new Set(['paused']))
+  const ids = filter => rows(filter).map(row => row.entry.id).sort()
+  assert.deepEqual(ids('all'),[...statuses,'old'].sort())
+  assert.deepEqual(ids('active'),[...statuses].sort())
+  assert.deepEqual(ids('archived'),['old'])
+  assert.match(rows('archived')[0].label,/Archived/i)
+  for (const status of statuses) assert.deepEqual(ids(status),[status])
+  assert.equal(rows('active')[0].entry.id,'paused')
+  assert.deepEqual(rows('all').filter(row => row.favorite).map(row => row.entry.id),['paused'])
 })
 
 test('environment settings and coordinator ownership make only their own teams read-only', () => {
