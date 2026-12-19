@@ -188,3 +188,50 @@ test('Mango teams use explicit run IDs even without the store and retain provide
   assert.notEqual(byChat.get('other'),byChat.get('lead'))
   assert.ok(!byChat.has('ordinary'))
 })
+
+test('matching IDs and titles keep missions, Mango runs and provider groups distinct', () => {
+  const m = mission('paused')
+  m.tasks.push({ chatId:'task' })
+  const run = { id:m.id, title:m.config.name, projectPath:'/repo', status:'running', chats:{ lead:'current', worker:'mapped' } }
+  const chat = (id, props) => ({ id, projectPath:'/repo', title:run.title, status:'working', ...props })
+  const { entries, byChat } = orchestratorCatalog([m], [
+    chat('task'), chat('mission'), chat('provider',{ parentId:'mission' }),
+    chat('nested',{ parentId:'child' }), chat('child',{ parentId:'mapped' }),
+    chat('mapped'), chat('current',{ team:{ run:run.id, persona:'lead' } }),
+    chat('prior',{ team:{ run:run.id, persona:'lead' } }),
+    chat('outside',{ projectPath:'/elsewhere', parentId:'child' }), chat('ordinary'),
+  ], [run])
+  assert.deepEqual(entries.map(e => e.kind + ':' + e.id).sort(), ['mango:mission','mission:mission','native:mission'])
+  assert.equal(byChat.get('task').mission,m)
+  assert.equal(byChat.get('provider').kind,'native')
+  assert.equal(byChat.get('mission'),byChat.get('provider'))
+  const team = byChat.get('current')
+  assert.equal(team.run,run)
+  assert.equal(team.chatCount,5)
+  for (const id of ['mapped','prior','child','nested']) assert.equal(byChat.get(id),team)
+  assert.ok(!byChat.has('outside') && !byChat.has('ordinary'))
+})
+
+test('environment settings and coordinator ownership make only their own teams read-only', () => {
+  const projectPath = 'env://dev/one/shop'
+  const runs = ['local','remote','synced','elsewhere'].map(id => ({
+    id, projectPath, status:'running', settings:{ where:id === 'remote' ? 'environment' : 'here' },
+    chats:{ lead:id },
+  }))
+  const store = { inEnvironment:{ synced:true }, elsewhere:{ elsewhere:true } }
+  const { byChat } = orchestratorCatalog([],runs.map(({ id }) => ({ id, projectPath })),runs,store)
+  assert.equal(byChat.get('local').readOnly,false)
+  for (const id of ['remote','synced','elsewhere']) assert.equal(byChat.get(id).readOnly,true)
+})
+
+test('descendants of missing current chats stay with the run without counting absent parents', () => {
+  const run = { id:'build', projectPath:'/repo', chats:{ lead:'missing' } }
+  const { entries, byChat } = orchestratorCatalog([],[
+    { id:'child', projectPath:'/repo', parentId:'missing' },
+    { id:'unrelated', projectPath:'/other', parentId:'missing' },
+  ],[run])
+  assert.equal(entries.length,1)
+  assert.equal(entries[0].chatCount,1)
+  assert.equal(byChat.get('child'),entries[0])
+  assert.ok(!byChat.has('unrelated'))
+})

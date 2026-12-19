@@ -6,7 +6,7 @@ import { activate } from './main.js'
 function board(state, projects = ['/a', '/b']) {
   const noop = () => {}
   const registry = { register: noop }
-  const views = new Map(), opened = []
+  const views = new Map(), opened = [], tabs = new Map()
   let menu, agentEvent, statusEvent, endEvent
   const warnings = []
   activate({
@@ -16,15 +16,19 @@ function board(state, projects = ['/a', '/b']) {
     },
     settings: { get: key => key === 'showUsage', onChange: noop }, theme: { addStyles: noop },
     storage: { get: key => state[key], set: (key, value) => { state[key] = structuredClone(value) } },
-    workspace: { activeProject: () => projects[0], openProjects: () => projects }, stores: { threads: state.store ?? {}, byId: id => id === 'orchestrator' ? state.orchestrator : undefined },
+    workspace: { activeProject: () => projects[0], openProjects: () => projects }, stores: { workspace:state.workspace, threads: state.store ?? {}, byId: id => id === 'orchestrator' ? state.orchestrator : undefined },
     data: state.data, commands: registry, shortcuts: registry, onDispose: state.onDispose ?? noop, onBeforeClose: noop,
-    chat: { get: id => state.threads?.find(t => t.id === id), list: () => state.threads ?? [], onAgentEvent: fn => { agentEvent = fn }, slashCommands: registry, onStatusChange: fn => { statusEvent = fn }, onTurnEnd: fn => { endEvent = fn }, send: state.send },
+    chat: { get: id => state.threads?.find(t => t.id === id), list: () => state.threads ?? [], onAgentEvent: fn => { agentEvent = fn }, slashCommands: registry, onStatusChange: fn => { statusEvent = fn }, onTurnEnd: fn => { endEvent = fn }, send: state.send, show: state.show },
     ui: {
       components: {}, tabs: {
         register: tab => views.set(tab.id,tab),
         open: (id,options) => {
           opened.push({ id,...options })
-          render = views.get(id).view.component.setup({ ctx:options })
+          // Exercise both host behaviors, focusing a mounted tab and restoring its view.
+          if (!state.keepTabs || !tabs.has(options.key)) {
+            tabs.set(options.key, views.get(id).view.component.setup({ ctx:options }))
+          }
+          render = tabs.get(options.key)
         },
       },
       navItems: registry, statusItems: registry, contextMenu: (_, items) => { menu = items },
@@ -32,6 +36,7 @@ function board(state, projects = ['/a', '/b']) {
     },
   })
   let render = views.get('board').view.component.setup()
+  tabs.set('main',render)
   function* walk(node) {
     if (Array.isArray(node)) { for (const child of node) yield* walk(child); return }
     if (!node || typeof node !== 'object') return
@@ -47,7 +52,7 @@ function board(state, projects = ['/a', '/b']) {
   const query = () => find(n => n.props?.class === 'mc-search').props
   const fromDirectory = name => find(n => n.type === 'button' && n.props.class === 'mc-m-box' &&
     n.children.some(c => c.type === 'strong' && c.children === name)).props.onClick()
-  return { select, click, query, warnings, opened, views, fromDirectory, menu: () => menu, find, agentEvent, statusEvent, endEvent }
+  return { select, click, query, warnings, opened, views, tabs, fromDirectory, menu: () => menu, find, agentEvent, statusEvent, endEvent }
 }
 
 test('a folded project links to its running missions and keeps the original chat count', async t => {
@@ -488,7 +493,7 @@ test('provider teams have independent tabs and unavailable tabs never switch to 
     data: { list:async () => [], get:async () => null, write:async () => [] },
   })
   await new Promise(resolve => setImmediate(resolve))
-  b.click('Orchestrator dashboard')
+  b.click('Provider-managed team')
   const first = b.opened.at(-1)
   assert.deepEqual(first, { id:'orchestrator', key:'native:a', title:'Plan', state:{ kind:'native', id:'a' } })
   assert.ok(b.find(n => n.props?.class === 'mc-card-title' && n.children === 'Read sources'))
@@ -564,4 +569,157 @@ test('Mango persona chats open a full Mission Control for exactly one run, inclu
   assert.ok(card('Personal'))
   assert.equal(b.query().value,'')
   assert.ok(b.find(n => n.props?.key === 'status:recent'))
+})
+
+function mangoRun(id, title, chats, projectPath = '/b', where = 'here') {
+  return {
+    id, title, goal:'Ship ' + title, projectPath, chats, status:'running',
+    settings:{ where, parallel:2, reviewRounds:1, commit:false, mode:'ask' },
+    personas:['lead','worker'].map(role => ({ id:role, role, name:role, agent:'codex', model:'test', focus:role, brief:role })),
+    phases:[], events:[], checks:0, createdAt:100, updatedAt:200, activeMs:100,
+  }
+}
+
+async function runBoards(t, runs, threads) {
+  const calls = []
+  const b = board({
+    keepTabs:true, show:id => calls.push(['show',id]),
+    threads:threads.map(c => ({ title:c.id, status:'working', agent:'codex', messages:[], projectPath:'/b', ...c })),
+    orchestrator:{ runs, current:path => runs.find(r => r.projectPath === path && !r.archived) },
+    store:{ setStatus:(...args) => calls.push(args) },
+    onDispose:fn => t.after(fn),
+    data:{ list:async () => [], get:async () => null, write:async () => [] },
+  }, [...new Set(['/a',...runs.map(r => r.projectPath)])])
+  await new Promise(resolve => setImmediate(resolve))
+  const card = id => b.find(n => n.props?.role === 'button' && n.props.key === id)
+  const menu = id => {
+    card(id).props.onContextmenu({ preventDefault() {}, stopPropagation() {} })
+    return b.menu()
+  }
+  const openRun = id => {
+    const button = b.find(n => n.type === 'button' && n.props?.key === id && n.props.onClick)
+    assert.ok(button, 'Direct navigation to ' + id)
+    button.props.onClick({ stopPropagation() {} })
+    assert.equal(b.find(n => n.props?.['aria-current'] === 'page')?.props.key,id)
+    assert.deepEqual(b.opened.at(-1), {
+      id:'orchestrator', key:'mango:' + id, title:runs.find(r => r.id === id).title, state:{ kind:'mango',id },
+    })
+  }
+  return { ...b, card, menu, calls, openRun }
+}
+
+test('direct navigation focuses concurrent boards by run ID and preserves All chats search', async t => {
+  const runs = [mangoRun('one','Build',{ lead:'alpha' }), mangoRun('two','Build',{ lead:'beta' })]
+  const usage = input => [{ role:'agent', usage:{ input, output:0 }, parts:[] }]
+  const b = await runBoards(t,runs,[
+    { id:'alpha', messages:usage(100) }, { id:'beta', messages:usage(200) }, { id:'personal', messages:usage(300) },
+    { id:'sibling', team:{ run:'one', persona:'worker' } }, { id:'child', parentId:'sibling', messages:usage(7) },
+  ])
+  const search = value => b.query().onInput({ target:{ value } })
+  search('personal')
+  b.openRun('one')
+  assert.equal(b.query().value,'')
+  assert.ok(b.card('alpha') && b.card('sibling') && b.card('child'))
+  assert.ok(!b.card('personal') && !b.card('beta'))
+  assert.match(b.find(n => n.props?.class === 'mc-sum').props.title,/107 tokens/)
+  b.menu('alpha').find(x => x.label === 'Settle').onSelect()
+  search('sibling')
+  b.openRun('two')
+  assert.equal(b.query().value,'')
+  assert.ok(b.card('beta') && !b.card('alpha') && !b.card('child'))
+  b.menu('beta').find(x => x.label === 'Settle').onSelect()
+  assert.deepEqual(b.calls,[['alpha','done'],['beta','done']])
+  search('beta')
+  b.openRun('one')
+  assert.equal(b.tabs.size,3)
+  assert.equal(b.query().value,'sibling')
+  assert.ok(b.card('sibling') && !b.card('alpha'))
+  b.openRun('two')
+  assert.equal(b.query().value,'beta')
+  b.click('← All chats')
+  assert.equal(b.query().value,'personal')
+  assert.ok(b.card('personal'))
+})
+
+test('an empty run opens a full board and cannot fall through to a same-name run after removal', async t => {
+  const runs = [mangoRun('empty','Build',{}), mangoRun('other','Build',{ lead:'existing' })]
+  const b = await runBoards(t,runs,[{ id:'existing' }])
+  b.openRun('empty')
+  assert.equal(b.query().value,'')
+  assert.ok(b.find(n => typeof n.children === 'string' && /no .*chats/i.test(n.children)))
+  assert.ok(!b.card('existing'))
+  runs.shift()
+  assert.ok(b.find(n => typeof n.children === 'string' && /unavailable/i.test(n.children)))
+  assert.ok(!b.card('existing'))
+  b.openRun('other')
+  assert.ok(b.card('existing'))
+})
+
+test('environment-run cards and their descendants allow inspection without chat mutations', async t => {
+  const projectPath = 'env://dev/one/shop'
+  const run = mangoRun('remote','Release',{ lead:'lead' },projectPath,'environment')
+  const b = await runBoards(t,[run],[{ id:'lead', projectPath }, { id:'sub', projectPath, parentId:'lead' }])
+  b.openRun('remote')
+  for (const id of ['lead','sub']) {
+    const actions = b.menu(id)
+    const labels = actions.map(item => item.label)
+    await actions.find(item => item.label === 'Open chat').onSelect()
+    assert.ok(!labels.some(label => /settle|reply|settings|select|archive|stop/i.test(label)))
+  }
+  assert.ok(!b.find(n => n.props?.label === 'Settle'))
+  await b.menu('lead').find(item => item.label === 'Quick preview').onSelect()
+  assert.ok(b.find(n => n.children === 'Refresh'))
+  assert.ok(!b.find(n => n.props?.class === 'mc-field' && n.children[0] === 'Reply'))
+  assert.deepEqual(b.calls,[['show','lead'],['show','sub']])
+})
+
+test('All chats discovers a third synced worktree before its chats load and isolates idle personas', async t => {
+  const path = '/work/release'
+  const projects = ['/a','/b']
+  const runs = [mangoRun('one','Build',{},'/a'), mangoRun('two','Test',{}),
+    mangoRun('three','Ship',{lead:'lead'},path,'environment')]
+  const calls = []
+  const store = { threads:[], show:id => calls.push(['show',id]), setStatus:assert.fail }
+  const workspace = {
+    openProject:async p => { calls.push(['open',p]); projects.push(p) },
+    setActiveProject:p => calls.push(['active',p]),
+  }
+  const b = board({ store, workspace, threads:[], onDispose:fn => t.after(fn),
+    orchestrator:{ runs, current:p => runs.find(r => r.projectPath === p) },
+  },projects)
+  const nav = () => b.find(n => n.props?.class === 'mc-team-runs').children
+  assert.deepEqual(nav().map(n => n.props.key),['one','two','three'])
+  nav()[2].props.onClick()
+  assert.ok(b.find(n => n.children === 'No team chats yet.'))
+  const idle = (id,run) => ({ id, title:id, projectPath:path, status:'working', agent:'codex',
+    team:run && { run }, messages:[{role:'agent',parts:[],usage:{input:10,output:0}}] })
+  store.threads.push(idle('lead'),idle('reviewer','three'),idle('private'),idle('old','unknown'))
+  const card = id => b.find(n => n.props?.role === 'button' && n.props.key === id)
+  assert.ok(card('lead') && card('reviewer') && !card('private') && !card('old'))
+  assert.match(b.find(n => n.props?.class === 'mc-sum').props.title,/20 tokens/)
+  assert.ok(!b.find(n => n.children === 'Reply' || n.props?.label === 'Settle'))
+  b.click('← All chats')
+  assert.ok(!card('lead') && !card('reviewer') && !card('private'))
+  nav()[2].props.onClick()
+  b.click('Open in Mango')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls,[['open',path],['active',path],['show','orchestrator\u0001'+path]])
+})
+
+test('Open in Mango checks local project membership and current run after opening', async t => {
+  const projects = ['/a']
+  const run = mangoRun('third','Ship',{},'/closed','environment')
+  let current = run
+  const calls = []
+  const workspace = { openProject:async () => ({path:'/closed'}), setActiveProject:p => calls.push(p) }
+  const b = board({ threads:[], store:{show:id => calls.push(id)}, workspace,
+    orchestrator:{runs:[run],current:()=>current}, onDispose:fn=>t.after(fn) },projects)
+  b.find(n=>n.props?.key==='third').props.onClick()
+  b.click('Open in Mango')
+  await new Promise(resolve => setImmediate(resolve))
+  workspace.openProject = async p => { projects.push(p); current = {id:'replacement'} }
+  b.click('Open in Mango')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(b.warnings.length,2)
+  assert.deepEqual(calls,[])
 })

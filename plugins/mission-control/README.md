@@ -11,6 +11,14 @@ A board of every agent chat in every open project. Each card is one chat and sho
 
 *Sample chats in Mango's browser preview.*
 
+## Mango Orchestrators in 1.3.0
+
+From **All chats**, select a run in **Mango Orchestrators** to open or focus its Mission Control tab. Scroll the row or use **All** to find more runs. Synced runs appear even before their first chat loads and when their project or worktree is closed.
+
+The board includes available idle persona chats for that run. Other closed-project history stays out of the board. Environment teams are read-only. You can inspect chat previews and usage, but chat controls such as reply, retry and approval are unavailable.
+
+**Open in Mango** opens the current run in Mango’s native view, including for read-only teams. If needed, Mission Control asks Mango to open the project first. It checks that the project opened in this window and the same run is still current before switching.
+
 ## Missions
 
 Open a project in Mango desktop with a configured provider. Choose **Missions → New mission** on the board. If there are no teams yet, the form opens directly. Execution requires Mango's chat, permission and document storage APIs and is unavailable in the browser preview.
@@ -26,7 +34,7 @@ In **Status**, select an orchestrator row to open its own Mission Control tab. M
 
 - **Missions** lists Mango orchestrators, Mission Control missions and provider-managed teams separately. Select any team to open its board. **← All chats** returns to the main board.
 - Each team board shows only that team's chats, including sub-agents and earlier mission attempts. Search, status counts, usage, groupings and bulk actions work within that team. Clearing filters stays on the team. Each board remembers its filters and grouping during the session.
-- **Open in Mango** opens the built-in controls for the project's current Mango run when available. **Team details** opens a plugin mission's controls or the hierarchy for a provider-managed team. The provider controls delegation and stopping.
+- **Team details** opens a plugin mission's controls or the hierarchy for a provider-managed team. The provider controls delegation and stopping.
 - Opening the same team again in the active project focuses its existing tab. Mango can restore tabs with the main window. An unavailable team stays empty. Closing a tab leaves scheduling unchanged.
 
 ### Supervising a mission
