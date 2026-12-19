@@ -4,7 +4,7 @@ export interface Draft { settings: Community; source?: string }
 </script>
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
-import { ChevronRight, RefreshCw, FlaskConical, Clock3, CircleCheck, TriangleAlert, Users, Hash, Shield, ArrowRight } from '@lucide/vue'
+import { PauseCircle, ChevronRight, RefreshCw, FlaskConical, Clock3, CircleCheck, TriangleAlert, Users, Hash, Shield, ArrowRight } from '@lucide/vue'
 import { botModuleIds, type BotConfig } from '../engine/core/bot.ts'
 import { modules, type Module } from './navigation'
 import Banner from './Banner.vue'
@@ -46,18 +46,21 @@ const step = ref(10)
 const revision = ref(0)
 const reset = ref(0)
 const generation = ref(0)
-const rosterFailed = ref(false)
+const rosterWarning = ref('')
+// The audit and onboarding always use the latest samples. Only the recorded
+// exercise stays on its original roster until reset or recovery.
+const paused = shallowRef<{ exercise: Session; samples: Samples }>()
 const confirmReload = ref(false)
 const scroll = ref<HTMLElement>()
 // A stable policy keeps existing exercise records readable when a switch changes.
 const policy = {} as BotConfig['modules']
-watch([() => props.switches, () => props.blockedReason], () => {
-  for (const id of botModuleIds) policy[id] = !props.blockedReason && (props.switches?.[id] ?? true)
+watch([() => props.switches, () => props.blockedReason, paused], () => {
+  for (const id of botModuleIds) policy[id] = !paused.value && !props.blockedReason && (props.switches?.[id] ?? true)
 }, { immediate: true, flush: 'sync' })
 const sessionState = computed(() => {
   reset.value
   try {
-    if (rosterFailed.value) return { error: 'Fix the profile files and reload.' }
+    if (rosterWarning.value) return { error: 'Fix the profile files and reload.' }
     const data = samples.value ?? demo(props.config)
     const { findings, newcomer } = inspectSecurity(props.config, data.fixture, data.threads)
     return { session: simulation(props.config, data, undefined, policy), findings: securityReport(findings), newcomer }
@@ -72,20 +75,32 @@ watch(sessionState, () => {
   progressOpen.value = false
 }, { flush: 'sync' })
 const session = computed(() => restored.value ?? sessionState.value.session)
-// A file event can refresh Bot Management while this view stays mounted.
-const stale = ref(false)
+const exercise = computed(() => paused.value?.exercise ?? session.value)
 watch(() => props.botSamples, next => {
   if (!next) return
-  const changed = JSON.stringify(next) !== JSON.stringify(samples.value)
-  // Never silently discard an exercise when a profile or permission changes.
-  stale.value = changed && !!session.value?.progress.count
-  if (stale.value) progressOpen.value = false
-  else if (changed) {
-    rosterFailed.value = false
-    samples.value = next
+  rosterWarning.value = ''
+  const incoming = JSON.stringify(next)
+  if (incoming === JSON.stringify(samples.value)) return
+  confirmReload.value = false
+  const frozen = paused.value
+  if (!frozen && samples.value && session.value?.progress.count)
+    paused.value = { exercise: session.value, samples: samples.value }
+  samples.value = next
+  if (frozen && incoming === JSON.stringify(frozen.samples)) {
+    restored.value = frozen.exercise
+    paused.value = undefined
   }
 })
+function restart() {
+  // A fresh session for the latest samples is already serving the read-only audit.
+  confirmReload.value = false
+  progressOpen.value = false
+  paused.value = undefined
+  generation.value++
+}
 function restore(next: Session) {
+  if (paused.value) return
+  generation.value++
   progressOpen.value = false
   restored.value = next
   scroll.value?.scrollTo(0,0)
@@ -100,6 +115,16 @@ const muted = computed(() => {
   revision.value
   return session.value?.cases.muted(actor.value)
 })
+const backupProfiles = computed(() => {
+  revision.value
+  const current = session.value
+  if (!current || (paused.value && (!props.botSamples || props.blockedReason))) return []
+  const prior = paused.value?.exercise
+  return current.profiles.filter(p => p.staff && !current.cases.muted(p.id) &&
+    (!prior || (prior.profiles.some(old => old.id === p.id && old.staff) && !prior.cases.muted(p.id))))
+})
+const canBackUp = computed(() => backupProfiles.value.some(p => p.id === actor.value))
+watch(canBackUp, allowed => { if (!allowed) progressOpen.value = false })
 const verificationIssue = computed(() => {
   const id = draft.value.settings.verification?.roleId
   if (!id) return ''
@@ -127,14 +152,14 @@ const checks = computed(() => {
   return issues
 })
 watch(session, s => {
-  generation.value++
-  if (!restored.value) actor.value = s?.profiles[0]?.id ?? ''
+  if (!s?.profiles.some(p => p.id === actor.value)) actor.value = s?.profiles[0]?.id ?? ''
   revision.value++
 }, { immediate: true })
-watch([page, confirmReload], () => { scroll.value?.scrollTo(0, 0) })
+watch(() => props.config, () => { generation.value++ })
+watch([page, confirmReload, paused], () => { scroll.value?.scrollTo(0, 0) })
 const staff = computed(() => session.value?.profiles.find(p => p.staff && !session.value?.cases.muted(p.id)))
 const hint = computed(() => {
-  if (props.blockedReason || botModuleIds.some(id => page.value.toLowerCase() === id && props.switches?.[id] === false)) return ''
+  if (paused.value || props.blockedReason || botModuleIds.some(id => page.value.toLowerCase() === id && props.switches?.[id] === false)) return ''
   if (!profile.value || profile.value.staff && !muted.value) return ''
   switch (page.value) {
     case 'Events': return 'To schedule events, switch to a staff profile.'
@@ -147,15 +172,17 @@ const hint = computed(() => {
 })
 async function load(discard = false) {
   confirmReload.value = false
-  if (discard) emit('refresh')
-  if (discard) draft.value = { settings: defaults(props.config) }
+  if (discard) {
+    generation.value++
+    emit('refresh')
+    draft.value = { settings: defaults(props.config) }
+  }
   if (prefix === undefined || !props.workspace) { reset.value++; return }
   const atStart = props.botSamples
-  stale.value = false
   loading.value = true
   warning.value = ''
   samples.value = undefined
-  rosterFailed.value = false
+  rosterWarning.value = ''
   try {
     const { community, samples: roster } = await readAdministration(props.workspace, prefix)
     if (community.status === 'fulfilled') {
@@ -165,8 +192,7 @@ async function load(discard = false) {
     if (props.botSamples && atStart !== props.botSamples) samples.value = props.botSamples
     else if (roster.status === 'fulfilled') samples.value = roster.value
     else {
-      rosterFailed.value = true
-      warning.value += ' Check config/permissions.json and config/threads.json. ' + problem(roster.reason)
+      rosterWarning.value = 'Check config/permissions.json and config/threads.json. ' + problem(roster.reason)
     }
   } catch (e) {
     warning.value = problem(e)
@@ -174,7 +200,7 @@ async function load(discard = false) {
 }
 onMounted(() => load())
 function advance() {
-  if (!session.value || !Number.isInteger(step.value) || step.value < 1 || step.value > 1440) return
+  if (paused.value || !session.value || !Number.isInteger(step.value) || step.value < 1 || step.value > 1440) return
   try {
     session.value.cases.advance(actor.value, step.value)
     revision.value++
@@ -186,36 +212,52 @@ function advance() {
   <div class="admin">
     <div class="admin-view">
       <div class="admin-tools line">
-        <small class="line"><FlaskConical />{{ stale || sessionState.error ? 'Simulation paused' : samples ? 'Offline simulation' : 'Demo profiles' }}</small>
-        <label v-if="profile && !stale" class="line">Act as
+        <small class="line"><FlaskConical />{{ paused || sessionState.error ? 'Simulation paused' : samples ? 'Offline simulation' : 'Demo profiles' }}</small>
+        <label v-if="profile" class="line">Act as
           <select v-model="actor" aria-label="Act as">
             <option v-for="p in session?.profiles" :key="p.id" :value="p.id">{{ p.id }}{{ p.staff ? ' · Staff' : '' }}</option>
           </select>
         </label>
         <small v-if="muted" class="warn">Timed out</small>
         <span class="space" />
-        <small v-if="session" class="line"><Clock3 />{{ session.cases.minute }} min</small>
-        <template v-if="profile?.staff && !muted && !stale">
-          <button :disabled="loading" @click="progressOpen=true">Progress</button>
+        <small v-if="exercise" class="line"><Clock3 />{{ exercise.cases.minute }} min</small>
+        <button v-if="canBackUp" :disabled="loading" @click="progressOpen=true">Progress</button>
+        <template v-if="profile?.staff && !muted && !paused">
           <input v-model.number="step" type="number" min="1" max="1440" aria-label="Minutes to advance">
           <button :disabled="!Number.isInteger(step) || step<1 || step>1440" @click="advance">Advance</button>
         </template>
-        <button title="Reload settings and reset simulation" :disabled="loading" @click="confirmReload=!confirmReload"><RefreshCw />Reload</button>
+        <button v-if="paused" @click="confirmReload=!confirmReload"><RefreshCw />Restart exercise</button>
+        <button v-else title="Reload settings and reset simulation" :disabled="loading" @click="confirmReload=!confirmReload"><RefreshCw />Reload</button>
       </div>
-      <ProgressPanel :policy="policy" :key="JSON.stringify([switches,blockedReason])" v-if="progressOpen && session && profile?.staff && !muted" :session="session" :identity="identity"
+      <ProgressPanel :policy="policy" :backup-only="!!paused" :key="JSON.stringify([switches,blockedReason,!!paused])"
+        v-if="progressOpen && exercise && canBackUp" :session="exercise" :identity="identity"
         :store="progressStore" :config="config" :samples="samples" @restore="restore" @close="progressOpen=false"/>
       <div ref="scroll" class="scroll admin-body">
         <div class="admin-stack">
-          <div v-if="confirmReload" class="admin-box">
+          <div v-if="paused && confirmReload" class="admin-box">
+            <b>Restart with the current permissions?</b>
+            <p>This clears the paused exercise and unfinished practice forms. Your onboarding draft and saved backups stay intact.</p>
+            <div class="line"><button class="outline" @click="confirmReload=false">Cancel</button>
+              <button class="primary" @click="restart">Confirm restart</button></div>
+          </div>
+          <div v-else-if="confirmReload" class="admin-box">
             <b>Discard community edits and reset this simulation?</b>
             <div class="line"><button class="outline" @click="confirmReload=false">Cancel</button>
               <button class="primary" @click="load(true)">Discard and reload</button></div>
           </div>
           <p v-if="loading">Reading project settings…</p>
-          <p v-else-if="stale" role="alert" class="warn">
-            Project permissions changed. Simulation paused to preserve your exercise. Reload to reset it and use the new permissions.
-          </p>
           <template v-else>
+            <div v-if="paused" role="alert" class="admin-box exercise-paused">
+              <PauseCircle />
+              <div>
+                <b>Project permissions changed. Exercise paused.</b>
+                <p>Onboarding and Permissions use the latest settings. Restart the exercise to continue.</p>
+                <p v-if="canBackUp">Use Progress to back up the paused exercise first.</p>
+                <p v-else-if="backupProfiles.length">Choose a staff profile active in both versions to back up progress.</p>
+                <p v-else>No staff profile is eligible to back up this exercise with the current permissions.</p>
+              </div>
+            </div>
+            <p v-if="rosterWarning" class="warn" role="alert">{{ rosterWarning }}</p>
             <p v-if="warning" class="warn" role="alert">{{ warning }}</p>
             <p v-if="sessionState.error" role="alert" class="warn">Simulation unavailable. {{ sessionState.error }}</p>
             <template v-if="page==='Administration'">
@@ -261,22 +303,28 @@ function advance() {
                 <button v-if="staff" class="outline" @click="actor=staff.id">Act as {{ staff.id }}<ArrowRight/></button>
                 <small v-else>No active staff profile available.</small>
               </div>
-              <Onboarding :modules="switches" :blocked-reason="blockedReason" v-if="page==='Onboarding'" :settings="draft.settings" :source="draft.source" :dirty="dirty" :samples="samples" :verification-issue="verificationIssue"
+              <Onboarding :modules="switches" :paused="!!paused" :blocked-reason="blockedReason" v-if="page==='Onboarding'" :settings="draft.settings" :source="draft.source" :dirty="dirty" :samples="samples" :verification-issue="verificationIssue"
                 :workspace="workspace" :link="link" :config="config" :checks="checks" :actor="actor"
                 :roles="report?.members.find(m=>m.id===actor)?.roleIds ?? []" @saved="draft.source=$event; emit('refresh')" />
               <AccessReport v-else-if="page==='Permissions' && session && report" :report="report" :actor="actor"
                 :config="config" :session="session" :findings="sessionState.findings!.findings" />
-              <Practice :modules="switches" :blocked-reason="blockedReason" v-else-if="session && profile && page!=='Permissions'" :key="actor + ':' + generation" :session="session"
+              <p v-else-if="!paused && (!session || !profile)">Check the sample members in config/permissions.json and reload.</p>
+            </template>
+            <KeepAlive :key="actor + ':' + generation">
+              <Practice v-if="!paused && session && profile && page!=='Administration' && page!=='Onboarding' && page!=='Permissions'"
+                :modules="switches" :blocked-reason="blockedReason" :session="session"
                 :actor="actor" :staff="profile.staff" :muted="!!muted" :page="page" :revision="revision"
                 :config="config" @changed="revision++"/>
-              <p v-else>Check the sample members in config/permissions.json and reload.</p>
-            </template>
+            </KeepAlive>
           </template>
         </div>
       </div>
       <footer class="line">Offline only
         <button v-if="dirty && page!=='Onboarding'" @click="page='Onboarding'">Unsaved onboarding draft <ArrowRight/></button>
-        <span v-else>{{ dirty ? 'Community edits unsaved' : 'Save via Progress as staff before leaving or editing the layout.' }}</span>
+        <span v-else-if="dirty">Community edits unsaved</span>
+        <span v-else-if="canBackUp">{{ paused ? 'Progress can save or export the paused exercise.' : 'Save via Progress before leaving or editing the layout.' }}</span>
+        <span v-else-if="backupProfiles.length">Choose an eligible staff profile to back up progress.</span>
+        <span v-else-if="session">No eligible staff profile for backups.</span>
       </footer>
     </div>
   </div>

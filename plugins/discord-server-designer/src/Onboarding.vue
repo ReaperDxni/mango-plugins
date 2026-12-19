@@ -9,7 +9,7 @@ import type { Config } from './model'
 import type { Workspace, Link } from './workspace'
 
 const props = defineProps<{
-  modules?: BotConfig['modules']; blockedReason?: string
+  paused?: boolean; modules?: BotConfig['modules']; blockedReason?: string
   settings: Community; config: Config; actor: string; roles: string[]; workspace?: Workspace; link?: Link
   source?: string; dirty: boolean; checks: string[]; samples?: Samples; verificationIssue: string
 }>()
@@ -65,7 +65,7 @@ const preview = computed(() => {
 })
 const verification = computed(() => {
   try {
-    if (props.blockedReason || props.verificationIssue) return
+    if (props.paused || props.blockedReason || props.verificationIssue) return
     return planVerification(props.config, props.settings, { accepted: accepted.value, bot: false, roleIds: props.roles }, props.modules)
   } catch { return undefined }
 })
@@ -77,7 +77,7 @@ watch([() => props.settings, () => props.config, ruleRequired, () => props.block
   error.value = status.value = ''
 }, { deep: true })
 watch([() => props.actor, () => props.settings.verification, () => props.modules?.verification,
-  () => props.blockedReason, () => props.verificationIssue], () => { accepted.value = false }, { deep: true })
+  () => props.paused, () => props.blockedReason, () => props.verificationIssue], () => { accepted.value = false }, { deep: true })
 function restricted(id: string) {
   return restrictedRole(props.config, id) || !!(props.samples && privilegedRole(props.samples, id))
 }
@@ -132,7 +132,7 @@ function download() {
     <div class="admin-box">
       <h3><Bot />Message preview</h3>
       <p v-if="modules?.welcome===false" role="status">Welcome is disabled in Bot Management. You can edit the template, but simulated joins skip this message.</p>
-      <p v-else-if="blockedReason">Template preview only. Simulated joins are paused.</p>
+      <p v-else-if="blockedReason || paused">Template preview only. Simulated joins are paused.</p>
       <template v-if="preview?.status==='preview'">
         <small>#{{ preview.channelName }}</small><div class="admin-message">{{ preview.content }}</div>
         <p v-if="preview.warning">{{ preview.warning }}</p>
@@ -159,7 +159,7 @@ function download() {
     </div>
     <div class="admin-box">
       <h3>Verification preview</h3>
-      <p v-if="blockedReason">Rule acceptance is paused.</p>
+      <p v-if="blockedReason || paused">Rule acceptance is paused.</p>
       <p v-else-if="modules?.verification===false" role="status">Verification is disabled in Bot Management. Members cannot accept rules or receive the role in this simulation.</p>
       <p v-else-if="verificationIssue" class="warn">Role assignment blocked in this simulation.</p>
       <template v-else-if="verification && verification.status!=='disabled'">

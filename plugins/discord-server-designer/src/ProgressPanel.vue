@@ -10,7 +10,7 @@ import type { Config } from './model'
 import type { ProgressStore } from './projects'
 
 const props = defineProps<{
-  policy: BotConfig['modules']; config: Config; identity: string; session: Session; samples?: Samples; store?: ProgressStore
+  backupOnly?: boolean; policy: BotConfig['modules']; config: Config; identity: string; session: Session; samples?: Samples; store?: ProgressStore
 }>()
 const emit = defineEmits<{ close: []; restore: [session: Session] }>()
 const dialog = ref<HTMLDialogElement>()
@@ -33,7 +33,7 @@ onMounted(async () => {
 })
 
 async function write(remove = false) {
-  if (busy.value || !props.store || saved.value === undefined) return
+  if ((props.backupOnly && remove) || busy.value || !props.store || saved.value === undefined) return
   busy.value = true
   status.value = error.value = confirmation.value = ''
   try {
@@ -46,6 +46,7 @@ async function write(remove = false) {
   } finally { busy.value = false }
 }
 function review(source: string) {
+  if (props.backupOnly) return
   status.value = error.value = ''
   try { candidate.value = simulation(props.config, props.samples ?? demo(props.config), source, props.policy) }
   catch (e) { error.value = problem(e) }
@@ -68,6 +69,7 @@ async function loadFile() {
     <div class="line"><h2>Simulation progress</h2><span class="space"/>
       <button title="Close progress" :disabled="busy" @click="emit('close')"><X/></button>
     </div>
+    <p v-if="backupOnly">Backup only. This exercise uses the previous profiles. Restoring it requires a matching roster.</p>
     <p>Includes all profiles, private tickets, cases, signups, votes and applications. Keep backups private.</p>
     <div v-if="candidate" class="admin-box">
       <h3>Replace the current exercise?</h3>
@@ -92,16 +94,16 @@ async function loadFile() {
         <p>{{ session.progress.count }} actions · Clock +{{ session.cases.minute }} min</p>
         <div v-if="store && saved!==undefined" class="line admin-actions">
           <button class="primary" :disabled="busy" @click="saved ? confirmation='replace' : write()"><Save/>Save locally</button>
-          <button v-if="saved" class="outline" :disabled="busy" @click="review(saved.source)"><History/>Resume saved</button>
+          <button v-if="saved && !backupOnly" class="outline" :disabled="busy" @click="review(saved.source)"><History/>Resume saved</button>
         </div>
         <small v-if="store">One manual save per linked or local project on this device.</small>
       </div>
       <div class="line admin-actions">
         <button class="outline" :disabled="busy" @click="downloadJson('simulation.json',session.progress.serialize())"><Download/>Export simulation</button>
-        <button class="outline" :disabled="busy" @click="picker?.click()"><Upload/>Import simulation</button>
-        <input ref="picker" hidden type="file" accept=".json,application/json" @change="loadFile"/>
+        <button v-if="!backupOnly" class="outline" :disabled="busy" @click="picker?.click()"><Upload/>Import simulation</button>
+        <input v-if="!backupOnly" ref="picker" hidden type="file" accept=".json,application/json" @change="loadFile"/>
       </div>
-      <button v-if="saved" class="danger" :disabled="busy" @click="confirmation='remove'">Remove local save</button>
+      <button v-if="saved && !backupOnly" class="danger" :disabled="busy" @click="confirmation='remove'">Remove local save</button>
     </template>
     <p v-if="status" role="status" class="valid">{{ status }}</p>
     <p v-if="error" role="alert" class="warn">{{ error }}</p>

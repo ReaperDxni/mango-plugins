@@ -181,6 +181,136 @@ async function changeBotAccess(page: Page, manageRoles: boolean, conflict = fals
   await page.locator('.bot-management').getByRole('button',{name:'Reload'}).click()
 }
 
+async function pauseExercise(page:Page) {
+  await openManagement(page)
+  await button(page,'Onboarding').click()
+  await page.getByLabel('Message template').fill('Welcome to Orbit, {member}!')
+  await page.getByLabel('Act as',{exact:true}).selectOption('guide')
+  await button(page,'Advance').click()
+  await button(page,'Bot Management').click()
+  await changeBotAccess(page,false)
+  await expect(page.locator('.bot-delivery')).toContainText('No server grant for ManageRoles')
+  await button(page,'Check permissions').click()
+  await expect(page.getByRole('alert')).toContainText('Project permissions changed')
+}
+
+test('permission refresh keeps onboarding available through a confirmed exercise restart', async ({page}) => {
+  await pauseExercise(page)
+  await button(page,'Unsaved onboarding draft').click()
+  const template = page.getByLabel('Message template')
+  await expect(template).toHaveValue('Welcome to Orbit, {member}!')
+  await expect(page.getByLabel(/Accept #rules/)).toHaveCount(0)
+  await template.fill('Revised greeting for {member}')
+  const download = page.waitForEvent('download')
+  await button(page,'Export community.json').click()
+  const exported = JSON.parse(await readFile(await (await download).path(),'utf8'))
+  expect(exported.welcome.template).toBe('Revised greeting for {member}')
+  await button(page,'Restart exercise').click()
+  await button(page,'Cancel').click()
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
+  await button(page,'Restart exercise').click()
+  await button(page,'Confirm restart').click()
+  await expect(page.locator('.admin-tools')).toContainText('0 min')
+  await expect(button(page,'Advance')).toBeVisible()
+  await expect(template).toHaveValue('Revised greeting for {member}')
+  await expect(page.getByText('Role assignment blocked in this simulation.')).toBeVisible()
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+test('permission refresh exposes the current audit and only authorized backups of paused actions', async ({page}) => {
+  await pauseExercise(page)
+  const actor = page.getByLabel('Act as',{exact:true})
+  await expect(actor).toHaveValue('guide')
+  await expect(button(page,'Advance')).toHaveCount(0)
+  await page.getByLabel('Preview adding a role').selectOption('member')
+  await expect(page.getByText('Bot blocked · No server grant for ManageRoles')).toBeVisible()
+  await button(page,'Compare profiles').click()
+  await expect(page.getByRole('table',{name:'View channel'})).toBeVisible()
+  await button(page,'Progress').click()
+  const dialog = page.getByRole('dialog',{name:'Simulation progress'})
+  await expect(dialog).toContainText('Clock +10 min')
+  await button(page,'Save locally').click()
+  await expect(dialog).toContainText('Progress saved in Mango.')
+  for (const action of ['Resume saved','Import simulation','Remove local save'])
+    await expect(button(page,action)).toHaveCount(0)
+  const download = page.waitForEvent('download')
+  await button(page,'Export simulation').click()
+  const saved = JSON.parse(await readFile(await (await download).path(),'utf8'))
+  expect(saved.actions).toEqual([['clock.advance','guide',10]])
+  await page.keyboard.press('Escape')
+  await actor.selectOption('visitor')
+  await expect(button(page,'Progress')).toHaveCount(0)
+  await actor.selectOption('guide')
+  await expect(button(page,'Progress')).toBeVisible()
+  await page.evaluate(() => {
+    const h = (window as any).host
+    const path = h.root + '/config/permissions.json'
+    const fixture = JSON.parse(h.files[path])
+    fixture.members[1].roleIds = []
+    fixture.members[0].roleIds = ['guides']
+    h.files[path] = JSON.stringify(fixture)
+    h.change(h.root)
+  })
+  await expect(button(page,'Progress')).toHaveCount(0)
+  await actor.selectOption('visitor')
+  await expect(button(page,'Progress')).toHaveCount(0)
+  await button(page,'Playtesting').click()
+  await expect(button(page,'Apply to playtest')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+test('permission refresh preserves eligible forms on the current profile and submits to the new session', async ({page}) => {
+  await openManagement(page)
+  await button(page,'Playtesting').click()
+  const motivation = page.getByLabel('Motivation')
+  await motivation.fill('Test flight controls')
+  await page.getByLabel('Availability').fill('Saturday')
+  await page.evaluate(() => {
+    const h = (window as any).host
+    const path = h.root + '/config/permissions.json'
+    const fixture = JSON.parse(h.files[path])
+    fixture.roles[0].permissions = []
+    fixture.members.reverse()
+    fixture.members.push({id:'newcomer',roleIds:[]})
+    h.files[path] = JSON.stringify(fixture)
+    h.change(h.root)
+  })
+  const actor = page.getByLabel('Act as',{exact:true})
+  await expect(actor.locator('option[value=newcomer]')).toHaveCount(1)
+  await expect(actor).toHaveValue('visitor')
+  await expect(motivation).toHaveValue('Test flight controls')
+  await expect(page.getByLabel('Availability')).toHaveValue('Saturday')
+  await button(page,'Apply to playtest').click()
+  await actor.selectOption('guide')
+  await expect(page.getByText('Test flight controls',{exact:true})).toBeVisible()
+})
+
+test('permission refresh clears the repaired JSON error and leaves independent checks visible', async ({page}) => {
+  await openManagement(page)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    const path = h.root + '/config/permissions.json'
+    h.valid = h.files[path]
+    h.files[path] = '{'
+    h.change(h.root)
+  })
+  await button(page,'Onboarding').click()
+  await expect(page.getByText(/Invalid JSON/)).toBeVisible()
+  await button(page,'Bot Management').click()
+  await expect(page.locator('.bot-management')).toContainText('config/permissions.json')
+  await page.evaluate(() => {
+    const h = (window as any).host
+    h.files[h.root+'/config/permissions.json'] = h.valid
+  })
+  await page.locator('.bot-management').getByRole('button',{name:'Reload'}).click()
+  await expect(page.getByRole('switch')).toHaveCount(7)
+  await button(page,'Onboarding').click()
+  await expect(page.getByText(/Invalid JSON/)).toHaveCount(0)
+  await expect(page.getByText(/The bot cannot post in #lobby/)).toBeVisible()
+  await page.getByLabel(/Accept #rules/).check()
+  await expect(page.getByText('Member · assigned')).toBeVisible()
+})
+
 test('Bot Management reload updates mounted Onboarding without replacing its draft', async ({page}) => {
   await openManagement(page)
   await button(page,'Onboarding').click()

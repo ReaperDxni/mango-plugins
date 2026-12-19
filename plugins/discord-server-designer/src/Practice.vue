@@ -11,7 +11,6 @@ const props = defineProps<{
   session: Session; actor: string; staff: boolean; muted: boolean; page: string; revision: number; config: Config
 }>()
 const emit = defineEmits<{ changed: [] }>()
-const { tickets, cases, activities, applications } = props.session
 const error = ref('')
 const category = ref<Ticket['category']>('Support')
 const subject = ref('')
@@ -38,16 +37,16 @@ const blocked = computed(() => {
   return ''
 })
 const activeStaff = computed(() => props.staff && !props.muted)
-const targets = computed(() => activeStaff.value ? cases.targets(props.actor) : [])
+const targets = computed(() => activeStaff.value ? props.session.cases.targets(props.actor) : [])
 const requests = computed(() => {
   props.revision
-  return applications.list(props.actor)
+  return props.session.applications.list(props.actor)
 })
 const eligible = computed(() => !props.staff && !props.session.profiles.find(p => p.id===props.actor)?.enrolled &&
   !requests.value.some(r => r.status==='Approved' || r.status==='Pending'))
 const threads = computed(() => {
   props.revision
-  return tickets.list(props.actor).map(t => tickets.transcript(props.actor,t.id))
+  return props.session.tickets.list(props.actor).map(t => props.session.tickets.transcript(props.actor,t.id))
 })
 watch([() => props.page, blocked], () => { error.value = '' })
 function run(action: () => void) {
@@ -56,48 +55,48 @@ function run(action: () => void) {
   try { action(); emit('changed') } catch (e) { error.value = problem(e) }
 }
 function exportTicket(id: number) {
-  const ticket = tickets.transcript(props.actor, id)
+  const ticket = props.session.tickets.transcript(props.actor, id)
   downloadJson('ticket-' + id + '.json', JSON.stringify({ offline: true, ticket }, null, 2) + '\n')
 }
 function open() {
   run(() => {
-    tickets.open(props.actor, { category: category.value, subject: subject.value, message: message.value })
+    props.session.tickets.open(props.actor, { category: category.value, subject: subject.value, message: message.value })
     subject.value = message.value = ''
   })
 }
 function answer(id: number, type: 'reply' | 'close') {
   run(() => {
-    tickets.act(props.actor, id, { type, message: reply.value[id] ?? '' })
+    props.session.tickets.act(props.actor, id, { type, message: reply.value[id] ?? '' })
     delete reply.value[id]
   })
 }
 function issue(timeout: boolean) {
   run(() => {
-    cases.issue(props.actor, target.value, timeout ? { type: 'timeout', minutes: minutes.value, reason: reason.value }
+    props.session.cases.issue(props.actor, target.value, timeout ? { type: 'timeout', minutes: minutes.value, reason: reason.value }
       : { type: 'warning', reason: reason.value })
     reason.value = ''
   })
 }
 function schedule() {
   run(() => {
-    activities.schedule(props.actor, { title: title.value, capacity: capacity.value, startsIn: startsIn.value })
+    props.session.activities.schedule(props.actor, { title: title.value, capacity: capacity.value, startsIn: startsIn.value })
     title.value = ''
   })
 }
 function ask() {
   run(() => {
-    activities.ask(props.actor, { question: question.value, options: options.value.trim().split('\n'), closesIn: closesIn.value })
+    props.session.activities.ask(props.actor, { question: question.value, options: options.value.trim().split('\n'), closesIn: closesIn.value })
     question.value = options.value = ''
   })
 }
 function submit() {
   run(() => {
-    applications.submit(props.actor, { availability: availability.value, motivation: motivation.value })
+    props.session.applications.submit(props.actor, { availability: availability.value, motivation: motivation.value })
     availability.value = motivation.value = ''
   })
 }
 function review(id: number, status: 'Approved' | 'Declined') {
-  run(() => applications.review(props.actor, id, { status, reason: reviews.value[id] ?? '' }))
+  run(() => props.session.applications.review(props.actor, id, { status, reason: reviews.value[id] ?? '' }))
 }
 function impact(member: string) {
   const role = props.config.roles.find(r => r.id===props.session.testerRoleId)
@@ -128,9 +127,9 @@ function impact(member: string) {
       </div>
       <button class="outline" @click="exportTicket(t.id)">Export transcript</button>
       <template v-if="!blocked && activeStaff && actor!==t.requester">
-        <button v-if="t.closed" class="outline" @click="run(()=>tickets.act(actor,t.id,{type:'reopen'}))">Reopen ticket</button>
-        <button v-else-if="!t.assigned" class="outline" @click="run(()=>tickets.act(actor,t.id,{type:'claim'}))">Claim ticket</button>
-        <button v-else-if="t.assigned===actor" @click="run(()=>tickets.act(actor,t.id,{type:'release'}))">Release ticket</button>
+        <button v-if="t.closed" class="outline" @click="run(()=>session.tickets.act(actor,t.id,{type:'reopen'}))">Reopen ticket</button>
+        <button v-else-if="!t.assigned" class="outline" @click="run(()=>session.tickets.act(actor,t.id,{type:'claim'}))">Claim ticket</button>
+        <button v-else-if="t.assigned===actor" @click="run(()=>session.tickets.act(actor,t.id,{type:'release'}))">Release ticket</button>
       </template>
       <template v-if="!blocked && !muted && !t.closed && (t.requester===actor || t.assigned===actor)">
         <label>Reply or closing reason<textarea v-model="reply[t.id]" maxlength="1500" /></label>
@@ -152,13 +151,13 @@ function impact(member: string) {
           <button class="primary" @click="issue(true)">Start timeout</button>
         </div>
       </div>
-      <div v-for="c in cases.history(actor)" :key="c.id" class="admin-box">
+      <div v-for="c in session.cases.history(actor)" :key="c.id" class="admin-box">
         <h3>#{{ c.id }} · {{ c.target }} · {{ c.type }} · {{ c.status }}</h3>
         <p>{{ c.actor }} · {{ c.at }} min{{ c.expires ? ' until '+c.expires+' min' : '' }} · {{ c.reason }}</p>
         <p v-if="c.reversal">Revoked by {{ c.reversal.actor }} · {{ c.reversal.reason }}</p>
         <template v-if="!blocked && c.status==='active'">
           <label>Revocation reason<input v-model="explanations[c.id]" maxlength="500"></label>
-          <button class="outline" @click="run(()=>cases.revoke(actor,c.id,explanations[c.id] ?? ''))">Revoke</button>
+          <button class="outline" @click="run(()=>session.cases.revoke(actor,c.id,explanations[c.id] ?? ''))">Revoke</button>
         </template>
       </div>
     </template>
@@ -172,14 +171,14 @@ function impact(member: string) {
       </div>
       <button class="primary" @click="schedule">Schedule event</button>
     </div>
-    <div v-for="event in activities.events(actor)" :key="event.id" class="admin-box">
+    <div v-for="event in session.activities.events(actor)" :key="event.id" class="admin-box">
       <h3>{{ event.title }} · {{ event.status }}</h3>
       <p>Start at {{ event.startsAt }} min · {{ event.attending }}/{{ event.capacity }} going · {{ event.waiting }} waiting · {{ event.place }}</p>
       <p v-if="event.roster?.length">Queue · {{ event.roster.join(', ') }}</p>
       <div v-if="!blocked && !muted && event.status==='Upcoming'" class="line admin-actions">
-        <button v-if="event.place" class="outline" @click="run(()=>activities.leave(actor,event.id))">Leave event</button>
-        <button v-else class="primary" @click="run(()=>activities.register(actor,event.id))">Register</button>
-        <button v-if="staff" @click="run(()=>activities.cancel(actor,event.id))">Cancel event</button>
+        <button v-if="event.place" class="outline" @click="run(()=>session.activities.leave(actor,event.id))">Leave event</button>
+        <button v-else class="primary" @click="run(()=>session.activities.register(actor,event.id))">Register</button>
+        <button v-if="staff" @click="run(()=>session.activities.cancel(actor,event.id))">Cancel event</button>
       </div>
     </div>
   </template>
@@ -190,16 +189,16 @@ function impact(member: string) {
       <label>Closes in (minutes)<input type="number" v-model.number="closesIn" min="1" max="1440"></label>
       <button class="primary" @click="ask">Create poll</button>
     </div>
-    <div v-for="poll in activities.polls(actor)" :key="poll.id" class="admin-box">
+    <div v-for="poll in session.activities.polls(actor)" :key="poll.id" class="admin-box">
       <h3>{{ poll.question }}</h3>
       <small>{{ poll.closed?'Closed':'Closes at '+poll.closesAt+' min' }} · Votes {{ poll.total }}</small>
       <button v-for="(o,i) in poll.options" :key="i" :class="poll.selected===i?'primary':'outline'"
-        :aria-pressed="poll.selected===i" :disabled="!!blocked || muted || poll.closed" @click="run(()=>activities.vote(actor,poll.id,i))">
+        :aria-pressed="poll.selected===i" :disabled="!!blocked || muted || poll.closed" @click="run(()=>session.activities.vote(actor,poll.id,i))">
         {{ o.label }} · {{ o.count }}<span aria-hidden="true">{{ poll.total ? Math.round(o.count * 100 / poll.total) : 0 }}%</span>
       </button>
       <div v-if="!blocked && !poll.closed && !muted" class="line admin-actions">
-        <button v-if="poll.selected!==null" @click="run(()=>activities.vote(actor,poll.id,null))">Remove vote</button>
-        <button v-if="staff" @click="run(()=>activities.close(actor,poll.id))">Close poll</button>
+        <button v-if="poll.selected!==null" @click="run(()=>session.activities.vote(actor,poll.id,null))">Remove vote</button>
+        <button v-if="staff" @click="run(()=>session.activities.close(actor,poll.id))">Close poll</button>
       </div>
     </div>
   </template>
@@ -223,7 +222,7 @@ function impact(member: string) {
             <button class="outline" @click="review(r.id,'Declined')">Decline</button></div>
         </template>
       </template>
-      <button v-else-if="!blocked && !muted && r.status==='Pending'" @click="run(()=>applications.withdraw(actor,r.id))">Withdraw</button>
+      <button v-else-if="!blocked && !muted && r.status==='Pending'" @click="run(()=>session.applications.withdraw(actor,r.id))">Withdraw</button>
     </div>
   </template>
 </template>

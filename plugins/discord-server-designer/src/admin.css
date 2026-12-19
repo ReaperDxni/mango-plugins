@@ -23,6 +23,9 @@
 .dsd .admin-grid {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .dsd .admin-box,.dsd button.admin-tile {background:var(--surface);border-radius:12px;border:1px solid var(--edge);padding:18px}
 .dsd .admin-box {display:flex;flex-direction:column;gap:12px;min-width:0}
+.dsd .admin-box.exercise-paused {flex-direction:row;align-items:flex-start;border-color:color-mix(in srgb,#e9a964 50%,var(--edge));background:color-mix(in srgb,#e9a964 6%,var(--surface))}
+.dsd .exercise-paused>svg {flex-shrink:0;color:#e9a964;margin-top:2px}
+.dsd .exercise-paused p {margin-top:4px}
 .dsd .admin-box button {align-self:flex-start;max-width:100%;text-align:left}
 .dsd .admin-box details {border-top:1px solid var(--edge);padding-top:10px}
 .dsd .admin-box summary {cursor:pointer;font-size:13px}
