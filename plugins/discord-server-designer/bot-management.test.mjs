@@ -892,6 +892,56 @@ test('withdrawn opt-in rechecks Administration independently and never falls bac
   assert.ok(!project.calls.some(([, name]) => name.endsWith(bot)))
 })
 
+for (const state of ['missing-config', 'invalid-config']) {
+  test('a verified write followed by ' + state + ' preserves the original and requires a new review', async t => {
+    const project = writable()
+    const { view } = await management(t, project, async (...args) => {
+      await project.save(...args)
+      if (project.writes.length !== 1) return
+      if (state === 'missing-config') project.files.delete(bot)
+      else project.files.set(bot, '{')
+    })
+    const review = useBotReview(reactive(view))
+    view.edit(edited)
+    review.review()
+    assert.ok(review.confirm())
+    await view.save()
+    for (const background of [true, false]) {
+      await view.refresh(background)
+      assert.equal(view.result.value.state, state)
+      assert.equal(view.saveStatus.value, '')
+      assert.match(view.saveError.value, /after verification/)
+      assert.deepEqual(view.draft.value, edited)
+      assert.deepEqual(view.original.value, settings)
+      assert.equal(view.switches.value, undefined)
+      review.review()
+      assert.equal(review.confirm(), false)
+      await view.save()
+    }
+    project.files.set(bot, source + ' ')
+    await view.refresh()
+    assert.match(view.validation.value, /module file changed/)
+    await view.save()
+    assert.deepEqual(project.writes, [[bot, change]])
+    project.files.set(bot, source)
+    await view.refresh()
+    assert.equal(view.saveError.value, '')
+    assert.equal(view.validation.value, '')
+    assert.equal(review.confirm(), false)
+    review.review()
+    assert.equal(review.reviewed.value.expected, source)
+    assert.equal(review.reviewed.value.value, change)
+    assert.ok(review.confirm())
+    await view.save()
+    assert.equal(view.draft.value, undefined)
+    assert.equal(view.saveStatus.value, 'Saved and verified config/bot.json.')
+    assert.deepEqual(project.writes, [[bot, change], [bot, change]])
+    project.files.delete(bot)
+    await view.refresh(true)
+    assert.equal(view.saveStatus.value, '')
+  })
+}
+
 test('verified writes clear the draft even when access disappears before the refresh', async t => {
   const project = writable('Example/')
   const { view, identity } = await management(t, project, async (...args) => {

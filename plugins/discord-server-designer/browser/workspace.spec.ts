@@ -102,7 +102,14 @@ test.beforeEach(async ({ page }) => {
               await new Promise(resolve => { host.resume = resolve })
             }
             if (!Object.hasOwn(host.files, path)) throw Error('Missing')
-            return host.files[path]
+            const text = host.files[path]
+            // Return the bytes just written, then change the file before the final project read.
+            if (host.afterVerification && path === host.root + '/config/bot.json' && host.writes.includes(path)) {
+              if (host.afterVerification === 'missing') delete host.files[path]
+              else host.files[path] = '{'
+              host.afterVerification = null
+            }
+            return text
           },
           async write(path, value) {
             host.writes.push(path)
@@ -1392,6 +1399,111 @@ async function reviewTickets(page: Page) {
   await button(page,'Review changes').press('Enter')
   await expect(button(page,'Save reviewed changes')).toBeEnabled()
 }
+
+async function interruptBotReload(page: Page, problem: 'missing' | 'invalid') {
+  await page.evaluate(problem => {
+    const h = (window as any).host
+    h.reads = []
+    h.afterVerification = problem
+    h.originalBot = h.files[h.root + '/config/bot.json']
+  }, problem)
+  await button(page,'Save reviewed changes').press('Enter')
+  // Finish the preflight, final reload and debounced write notification before another review.
+  await page.waitForFunction(() => {
+    const h = (window as any).host
+    return h.reads.filter((path:string) => path === h.root + '/config/permissions.json').length >= 3
+  })
+  const alert = page.locator('.bot-management [role=alert]')
+  await expect(alert).toContainText(problem === 'missing' ? 'Add a version 1 config/bot.json' : 'Check config/bot.json')
+  await expect(alert).toContainText('after verification')
+  await expect(page.getByText(/Saved and verified|Could not verify the save/)).toHaveCount(0)
+  await expect(page.getByRole('heading',{name:'Bot settings unavailable'})).toBeFocused()
+  await expect(page.locator('.bot-change')).toContainText('Tickets')
+  await expect(page.locator('.bot-change')).toContainText('Draft Enabled')
+  await expect(button(page,'Save reviewed changes')).toHaveCount(0)
+  await expect(button(page,'Review changes')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual(['/projects/Orbit/config/bot.json'])
+}
+
+for (const [problem, width] of [['missing',320], ['invalid',375]] as const) {
+  test('Bot Management retains the draft when the file is ' + problem + ' after verification at ' + width + 'px', async ({page}) => {
+    await openManagement(page)
+    await page.addStyleTag({content:'body > main { height: 100dvh }'})
+    await page.setViewportSize({width,height:700})
+    const fits = async () => {
+      expect(await page.locator('.bot-management .admin-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    await button(page,'Menu').press('Enter')
+    await page.keyboard.type('bot management')
+    await page.keyboard.press('Enter')
+    const tickets = page.getByRole('switch',{name:'Tickets'})
+    await tickets.press('Space')
+    await expect(tickets).toBeInViewport({ratio:1})
+    await button(page,'Review changes').press('Enter')
+    await expect(page.getByRole('heading',{name:'Review changes'})).toBeFocused()
+    await fits()
+    await interruptBotReload(page,problem)
+    await fits()
+    await page.keyboard.press('Shift+Tab')
+    const reload = page.locator('.bot-heading button')
+    await expect(reload).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('alert')).toContainText('after verification')
+    await expect(button(page,'Cancel changes')).toBeEnabled()
+    await page.evaluate(() => {
+      const h = (window as any).host
+      h.files[h.root + '/config/bot.json'] = h.originalBot
+    })
+    await reload.press('Enter')
+    await expect(tickets).toBeChecked()
+    await expect(page.locator('.bot-status h3')).toHaveText('1 pending change')
+    await expect(button(page,'Save reviewed changes')).toHaveCount(0)
+    await expect(button(page,'Review changes')).toBeEnabled()
+    await fits()
+    await button(page,'Review changes').press('Space')
+    await button(page,'Save reviewed changes').press('Enter')
+    await expect(page.getByText('Saved and verified config/bot.json.')).toBeVisible()
+    await reload.press('Enter')
+    await expect(tickets).toBeChecked()
+    expect(await page.evaluate(() => (window as any).host.writes)).toEqual(Array(2).fill('/projects/Orbit/config/bot.json'))
+  })
+}
+
+test('Bot Management cancels recovery without another write', async ({page}) => {
+  await openManagement(page)
+  await reviewTickets(page)
+  await interruptBotReload(page,'missing')
+  await button(page,'Cancel changes').press('Enter')
+  await expect(page.locator('.bot-change')).toHaveCount(0)
+  await expect(page.getByText(/after verification/)).toHaveCount(0)
+  await expect(button(page,'Cancel changes')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).host.writes)).toHaveLength(1)
+})
+
+test('Bot Management isolates a failed final reload when switching projects', async ({page}) => {
+  await openManagement(page)
+  await reviewTickets(page)
+  await interruptBotReload(page,'invalid')
+  await page.evaluate(() => {
+    const h = (window as any).host
+    h.root = '/projects/Tulip'
+    h.projectChanged(h.root)
+  })
+  await expect(page.getByText('This project is inactive')).toBeVisible()
+  await expect(page.locator('.bot-change')).toHaveCount(0)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    h.root = '/projects/Orbit'
+    h.files[h.root + '/config/bot.json'] = h.originalBot
+    h.projectChanged(h.root)
+  })
+  await button(page,'Bot Management').press('Enter')
+  await expect(page.getByRole('switch',{name:'Tickets'})).not.toBeChecked()
+  await expect(page.locator('.bot-status h3')).toHaveText('Saved settings')
+  await expect(page.getByText(/after verification/)).toHaveCount(0)
+  await expect(button(page,'Review changes')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).host.writes)).toHaveLength(1)
+})
 
 for (const pending of [false, true]) {
   test('Bot Management isolates the active Mango project without a remount during ' + (pending ? 'save' : 'review'), async ({page}) => {

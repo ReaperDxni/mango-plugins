@@ -30,7 +30,7 @@ async function showReview() {
 const statusHeading = ref<HTMLElement>()
 const focusRequested = ref(false)
 watchPostEffect(() => {
-  if (!focusRequested.value || props.saving) return
+  if (!focusRequested.value || props.saving || props.loading) return
   focusRequested.value = false
   // Only restore focus lost with the action button. Respect navigation during a save.
   if (document.activeElement === document.body) statusHeading.value?.focus()
@@ -39,6 +39,10 @@ function save() {
   if (!confirm()) return
   focusRequested.value = true
   emit('save')
+}
+function reload() {
+  focusRequested.value = true
+  emit('reload')
 }
 function cancel() {
   focusRequested.value = true
@@ -97,27 +101,33 @@ async function toggle(id: BotModuleId, event: Event) {
             <small class="line"><FlaskConical />Offline simulation</small>
             <h1>Bot Management</h1>
           </div>
-          <button class="outline" :disabled="loading || saving" @click="emit('reload')"><RefreshCw />Reload</button>
+          <button class="outline" :disabled="loading || saving" @click="reload"><RefreshCw />Reload</button>
         </div>
         <p v-if="loading && !result" role="status">Reading bot settings from the linked project…</p>
         <div v-else-if="!result || result.state==='not-enabled'" class="admin-box">
           <h3>No bot configuration linked</h3>
           <p>Link a version 1 config/server.json and enable botManagement in discord-designer.json, then reload.</p>
         </div>
-        <div v-else-if="result.state!=='ready'" class="admin-box" role="alert">
-          <h3 ref="statusHeading" tabindex="-1"><TriangleAlert />Bot settings unavailable</h3>
-          <p v-if="saveStatus" class="valid" role="status">{{ saveStatus }}</p>
-          <p class="warn">{{ result.message }}</p>
-          <p>Correct the linked project files and reload to try again.</p>
-          <template v-if="draft">
-            <p>Your pending changes are preserved. Delivery checks are unavailable.</p>
-            <p v-if="saveError" class="warn">{{ saveError }}</p>
-            <button class="outline" :disabled="saving" @click="cancel">Cancel changes</button>
-          </template>
-          <div v-if="result.state==='invalid-dependency'" class="line admin-actions">
-            <button class="outline" @click="emit('navigate','Onboarding')">Onboarding <ArrowRight /></button>
-            <button class="outline" @click="emit('navigate','Permissions')">Permissions <ArrowRight /></button>
-          </div>
+        <div v-else-if="result.state!=='ready'" :class="{ 'bot-grid': draft }">
+          <section class="admin-box" role="alert">
+            <h3 ref="statusHeading" tabindex="-1"><TriangleAlert />Bot settings unavailable</h3>
+            <p class="warn">{{ result.message }}</p>
+            <p v-if="saveError && saveError!==result.message">{{ saveError }}</p>
+            <p>Correct the linked project files and choose <b>Reload</b> to check again.</p>
+            <div v-if="result.state==='invalid-dependency'" class="line admin-actions">
+              <button class="outline" @click="emit('navigate','Onboarding')">Onboarding <ArrowRight /></button>
+              <button class="outline" @click="emit('navigate','Permissions')">Permissions <ArrowRight /></button>
+            </div>
+          </section>
+          <section v-if="draft" class="admin-box bot-status">
+            <h3><FileJson />Draft preserved</h3>
+            <div v-for="id in changes" :key="id" class="line bot-change">
+              <b>{{ details[id].name }}</b>
+              <span><span class="sr-only">Draft </span>{{ draft.modules[id] ? 'Enabled' : 'Disabled' }}</span>
+            </div>
+            <p>Review your changes again after recovery. Switching projects or closing the tab clears this draft.</p>
+            <button class="outline" :disabled="saving || loading" @click="cancel">Cancel changes</button>
+          </section>
         </div>
         <div v-else-if="current" class="bot-grid">
           <section class="admin-box bot-status" :class="{ reviewing: reviewed }">

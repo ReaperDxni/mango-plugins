@@ -19,7 +19,7 @@ The sidebar groups the layout editor, community settings and simulations. Choose
 - **Administration** shows setup checks. Select a check to open its settings. In **Onboarding**, insert member, server and channel placeholders at the cursor. Review a summary of your edits alongside both JSON versions before saving.
 - In an exercise, the **Act as** shortcut switches to an available staff profile. Use the profile selector to switch back. A profile change clears unfinished forms for that profile. Submitted exercises stay available according to each profile’s access.
 
-## Bot Management (0.9.2)
+## Bot Management (0.9.3)
 
 Open an [opted-in project](CONFIGURATION.md#bot-management-files) and choose **Community → Bot Management**. In narrow tabs use **Menu**. You can also press `/`, type `bot management` and press Enter.
 
@@ -28,6 +28,7 @@ Open an [opted-in project](CONFIGURATION.md#bot-management-files) and choose **C
 - Switching the active Mango project clears the module draft and its confirmation. The original tab stays inactive until you return to its project.
 - If the project disables Bot Management before a write, your draft stays in this tab. Choose **Discard bot draft** or restore the opt-in and choose **Recheck access**. Failed access checks keep both actions available. Administration rechecks the permission profiles separately before allowing staff actions.
 - A verified save remains confirmed if access is withdrawn afterward. If the Designer cannot verify a write, check `config/bot.json` and the Git diff before retrying. Discarding a draft never undoes a write.
+- If the final reload finds a missing or invalid module file after verification, the Designer keeps your draft and blocks saving. Check the Git diff. Restore the original file and choose **Reload** to review again, or choose **Cancel changes** to discard the draft.
 - Choose **Review changes** to check the destination, affected actions and optional JSON comparison. **Save reviewed changes** replaces only the linked `config/bot.json`. The Designer reads it back before confirming success. Editing the draft or reloading requires a new review. Simulations then use the saved switches.
 - If someone edits the file, the Designer blocks a stale save. **Reload** keeps the draft. Note your intended changes before using **Cancel changes** to adopt the latest file, then reapply and review them. If verification fails, inspect the Git diff before retrying. Avoid concurrent writes.
 - **Onboarding** edits the separate welcome template and verification rule. Save a valid rule before enabling verification. Disable verification in the module file before removing its rule.

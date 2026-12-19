@@ -46,12 +46,14 @@ export function useBotManagement(
   // A later marker check describes access, not whether the reviewed bytes reached disk.
   const verified = shallowRef<{ path: string; text: string }>()
   const saveStatus = computed(() => verified.value ? 'Saved and verified ' + verified.value.path + '.' : '')
-  const uncertain = ref(false)
+  // Both cases require a file check if access is withdrawn while the draft is pending.
+  const writeIssue = ref<'unverified' | 'reload-failed'>()
+  const uncertain = computed(() => !!writeIssue.value)
 
   function clearFeedback() {
     verified.value = undefined
     saveError.value = ''
-    uncertain.value = false
+    writeIssue.value = undefined
   }
   let request = 0
   function scope() {
@@ -114,7 +116,12 @@ export function useBotManagement(
     if (sequence !== request) return
     loading.value = false
     // A delayed workspace notification after our write must not erase the confirmation.
-    if (result?.state === 'ready' && result.text !== verified.value?.text) verified.value = undefined
+    if (result?.state === 'ready') {
+      if (result.text !== verified.value?.text) verified.value = undefined
+      if (writeIssue.value === 'reload-failed') clearFeedback()
+    } else if (result?.state === 'missing-config' || result?.state === 'invalid-config') {
+      verified.value = undefined
+    }
     if (!background && !uncertain.value) saveError.value = ''
   }
 
@@ -173,7 +180,7 @@ export function useBotManagement(
       await saveBot(snapshot, next.text, baseline.value.text, current)
     } catch (error) {
       if (sequence !== request) return
-      uncertain.value = error instanceof UnverifiedBotWrite
+      if (error instanceof UnverifiedBotWrite) writeIssue.value = 'unverified'
       saveError.value = problem(error)
     }
     if (sequence !== request) return
@@ -182,7 +189,14 @@ export function useBotManagement(
     if (!current()) return
     saving.value = false
     if (saveError.value) return
-    if (result?.state === 'ready' && result.text !== next.text) {
+    // A withdrawn opt-in prevents further reads but does not contradict a verified write.
+    // Keep the original baseline for every failed reload so a replacement cannot be overwritten.
+    if (result?.state !== 'ready' && result?.state !== 'not-enabled') {
+      writeIssue.value = 'reload-failed'
+      saveError.value = 'The Designer could not reload the settings after verification. Check config/bot.json and the Git diff.'
+      return
+    }
+    if (result.state === 'ready' && result.text !== next.text) {
       saveError.value = 'The file changed after verification. Check config/bot.json before retrying.'
       return
     }
