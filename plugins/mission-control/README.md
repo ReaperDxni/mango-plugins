@@ -17,21 +17,22 @@ Open a project in Mango desktop with a configured provider. Choose **Missions �
 
 1. Name the mission, choose the project, orchestrator and model, and describe the outcome. Under **Completion, permissions and limits**, include the checks you expect the lead to run.
 2. Choose **Automatic team** to let the lead assign roles, or **Custom team** for a lead and 1–15 specialists. Copy Game Development, Full Stack Development, Bug Investigation, Code Review or Feature Development. Expand roles to edit instructions and specialist providers or models. Add or remove specialists, then **Save as preset** under a new name to keep a copy.
-3. **Create mission** saves a local draft and opens its dashboard in a new tab. **Start mission** sends the planning request and may incur charges. Keep secrets out of instructions, messages and reports. Mango stores them locally and shares mission context with the providers you select.
+3. **Create mission** saves a local draft and opens its dashboard in a new tab. Under **Team details**, **Start mission** sends the planning request and may incur charges. Keep secrets out of instructions, messages and reports. Mango stores them locally and shares mission context with the providers you select.
 4. By default, inspect the proposed assignments, dependencies and file ownership before **Approve plan**. The lead reviews completed work and can request corrections. **Approve integration** lets the lead combine results and validate the outcome. Each approval is optional at setup. **Reject** cancels the mission.
 
-### Orchestrator dashboards
+### Mission Control for one orchestrator
 
-Choose **Missions** to see a card for every mission and independent provider-managed team in this window. Each card opens its own Mango tab. Use **← Missions** to open another dashboard, or choose **Orchestrator dashboard** on a local chat card. Opening the same team again in the active project focuses its existing tab. The team hierarchy and assignment list keep their display settings separately for each dashboard during the session.
+In **Status**, select an orchestrator row to open its own Mission Control tab. Mango groups persona chats such as Lead, Backend and Frontend by run ID. Mission Control also recognizes its own missions. The main board keeps requests, errors and unread results visible under the team row.
 
-Provider-managed dashboards show the parent chat, nested agents, activity, reported usage and files. Use **Open chat** to respond. The provider controls delegation and stopping. Child chats created within a mission stay with the assignment that owns them, including earlier attempts.
-
-Mango can restore dashboard tabs with the main window. If the team is unavailable, the tab says so. Closing a dashboard leaves scheduling unchanged.
+- **Missions** lists Mango orchestrators, Mission Control missions and provider-managed teams separately. Select any team to open its board. **← All chats** returns to the main board.
+- Each team board shows only that team's chats, including sub-agents and earlier mission attempts. Search, status counts, usage, groupings and bulk actions work within that team. Clearing filters stays on the team. Each board remembers its filters and grouping during the session.
+- **Open in Mango** opens the built-in controls for the project's current Mango run when available. **Team details** opens a plugin mission's controls or the hierarchy for a provider-managed team. The provider controls delegation and stopping.
+- Opening the same team again in the active project focuses its existing tab. Mango can restore tabs with the main window. An unavailable team stays empty. Closing a tab leaves scheduling unchanged.
 
 ### Supervising a mission
 
 - In **Project** view, **Orchestrator running** appears beside the chat count for running teams. Click it to open a dashboard or choose among several running teams. The button stays visible when the project is collapsed. Pausing scheduling removes that mission from the count even if individual chats are still working.
-- **Orchestrator** shows the lead’s planning, review, integration and message chats above the specialists. Provider-managed child chats appear under their parent. The connecting lines show who reports to whom. **Depends on** lists prerequisites for each assignment.
+- Under **Team details**, **Orchestrator** shows the lead’s planning, review, integration and message chats above the specialists. Provider-managed child chats appear under their parent. The connecting lines show who reports to whom. **Depends on** lists prerequisites for each assignment.
 - Choose **Open chat** on a card to inspect the conversation. Dashed cards are queued assignments without a new chat yet. Find earlier attempts under **Previous chats**. Use **Hide team** to collapse the specialists or **Assignments** to switch to the detailed list.
 - **Message orchestrator** queues a planning turn. Once active chats finish, the lead handles the message before scheduling more work, even while scheduling is paused. Future turns receive your instructions. Messages are unavailable during final integration. Answer tool requests in Mango. Sending extra prompts directly to an assignment chat can invalidate its report.
 - **Pause scheduling** leaves active turns running. Adjust parallelism (1–8) and budgets in **Brief and execution settings**. Sequential execution uses one slot. Token and USD limits use reported usage. Missing readings after a turn or a reached limit block new turns. Active turns can exceed the budget.
@@ -163,7 +164,7 @@ Scheduling runs in the owning window while the plugin is active, even with the b
 
 ### Display → Permissions
 
-Auto-accept edits switches all eligible chats across open projects between Ask and Accept edits, including hidden chats. A dash indicates mixed modes. Turning it off sets all eligible chats to Ask. Archived chats, sub-agents, Plan and Full auto are excluded. Changes apply on the next run and leave pending requests untouched.
+On the main board, Auto-accept edits switches all eligible chats across open projects between Ask and Accept edits, including hidden chats. On a team board it applies only to eligible local chats in that team. A dash indicates mixed modes. Turning it off sets all eligible chats to Ask. Archived chats, sub-agents, Plan and Full auto are excluded. Changes apply on the next run and leave pending requests untouched.
 
 The separate new-chat option switches newly created Ask chats to Accept edits while the plugin is active. Turning it off leaves existing chats unchanged. Enable Show permission mode on cards to see each chat's configured mode.
 

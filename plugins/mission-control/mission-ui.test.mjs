@@ -171,3 +171,20 @@ test('same names, historical attempts and nested provider chats resolve to the r
   assert.equal(byChat.get('reader'),entries[2])
   assert.equal(entries[2].status,'running')
 })
+
+test('Mango teams use explicit run IDs even without the store and retain provider descendants', () => {
+  const { entries, byChat } = orchestratorCatalog([], [
+    { id:'lead', title:'Lead', status:'working', projectPath:'/repo', team:{ run:'r1', persona:'a' } },
+    { id:'worker', title:'Backend', status:'running', projectPath:'/repo', team:{ run:'r1', persona:'b' } },
+    { id:'child', parentId:'worker', status:'working', projectPath:'/repo' },
+    { id:'other', title:'Lead', status:'working', projectPath:'/repo', team:{ run:'r2', persona:'a' } },
+    { id:'ordinary', title:'Lead', status:'working', projectPath:'/repo' },
+  ])
+  assert.equal(entries.length,2)
+  assert.equal(byChat.get('lead').kind,'mango')
+  assert.equal(byChat.get('worker').status,'running')
+  assert.equal(byChat.get('worker').chatCount,3)
+  assert.equal(byChat.get('lead'),byChat.get('child'))
+  assert.notEqual(byChat.get('other'),byChat.get('lead'))
+  assert.ok(!byChat.has('ordinary'))
+})
