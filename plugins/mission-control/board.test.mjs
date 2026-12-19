@@ -6,7 +6,8 @@ import { activate } from './main.js'
 function board(state, projects = ['/a', '/b']) {
   const noop = () => {}
   const registry = { register: noop }
-  let component, menu, agentEvent, statusEvent, endEvent
+  const views = new Map(), opened = []
+  let menu, agentEvent, statusEvent, endEvent
   const warnings = []
   activate({
     vue: {
@@ -15,16 +16,22 @@ function board(state, projects = ['/a', '/b']) {
     },
     settings: { get: key => key === 'showUsage', onChange: noop }, theme: { addStyles: noop },
     storage: { get: key => state[key], set: (key, value) => { state[key] = structuredClone(value) } },
-    workspace: { openProjects: () => projects }, stores: { threads: state.store ?? {}, byId: () => undefined },
+    workspace: { activeProject: () => projects[0], openProjects: () => projects }, stores: { threads: state.store ?? {}, byId: () => undefined },
     data: state.data, commands: registry, shortcuts: registry, onDispose: state.onDispose ?? noop, onBeforeClose: noop,
     chat: { get: id => state.threads?.find(t => t.id === id), list: () => state.threads ?? [], onAgentEvent: fn => { agentEvent = fn }, slashCommands: registry, onStatusChange: fn => { statusEvent = fn }, onTurnEnd: fn => { endEvent = fn }, send: state.send },
     ui: {
-      components: {}, tabs: { register: tab => { component = tab.view.component } },
+      components: {}, tabs: {
+        register: tab => views.set(tab.id,tab),
+        open: (id,options) => {
+          opened.push({ id,...options })
+          render = views.get(id).view.component.setup({ ctx:options })
+        },
+      },
       navItems: registry, statusItems: registry, contextMenu: (_, items) => { menu = items },
       prompt: async () => state.name, confirm: async () => state.confirm, toast: note => warnings.push(note),
     },
   })
-  const render = component.setup()
+  let render = views.get('board').view.component.setup()
   function* walk(node) {
     if (Array.isArray(node)) { for (const child of node) yield* walk(child); return }
     if (!node || typeof node !== 'object') return
@@ -38,7 +45,9 @@ function board(state, projects = ['/a', '/b']) {
     return menu.find(item => item.label === label).onSelect()
   }
   const query = () => find(n => n.props?.class === 'mc-search').props
-  return { select, click, query, warnings, menu: () => menu, find, agentEvent, statusEvent, endEvent }
+  const fromDirectory = name => find(n => n.type === 'button' && n.props.class === 'mc-m-box' &&
+    n.children.some(c => c.type === 'strong' && c.children === name)).props.onClick()
+  return { select, click, query, warnings, opened, views, fromDirectory, menu: () => menu, find, agentEvent, statusEvent, endEvent }
 }
 
 test('a folded project links to its running missions and keeps the original chat count', async t => {
@@ -62,7 +71,12 @@ test('a folded project links to its running missions and keeps the original chat
   const resume = () => b.find(n => typeof n.children === 'function' && n.children() === 'Resume scheduling').props.onClick()
   assert.equal(badge(), undefined)
   b.click('Missions')
+  assert.ok(!b.find(n => n.children === 'Pause scheduling'))
+  b.fromDirectory('North')
+  assert.equal(b.views.get('orchestrator').restore, true)
+  assert.deepEqual(b.opened.at(-1), { id:'orchestrator', key:'mission:North', title:'North', state:{ kind:'mission',id:'North' } })
   await resume()
+  await b.click('← Missions')
   await b.click('← Chats')
   const project = b.find(n => n.props?.key === 'project:/b')
   const header = project.children[0].children
@@ -71,17 +85,25 @@ test('a folded project links to its running missions and keeps the original chat
   assert.equal(project.children[1], null)
   badge().props.onClick()
   assert.equal(b.find(n => n.type === 'h2').children, 'North')
-  b.find(n => n.props?.['aria-label'] === 'Select mission').props.onChange({ target: { value: 'South' } })
+  assert.deepEqual(b.opened.at(-1), b.opened[0])
+  b.click('Assignments')
+  await b.click('← Missions')
+  b.fromDirectory('South')
+  assert.equal(b.opened.at(-1).key, 'mission:South')
+  assert.equal(b.find(n => n.children === 'Orchestrator').props['aria-pressed'], 'true')
   await resume()
+  await b.click('← Missions')
   await b.click('← Chats')
   assert.equal(badge().children[1], '2 orchestrators running')
   badge().props.onClick({ currentTarget: {} })
   assert.deepEqual(b.menu().map(item => item.label), ['North', 'South'])
   b.menu()[0].onSelect()
   assert.equal(b.find(n => n.type === 'h2').children, 'North')
+  assert.equal(b.find(n => n.children === 'Assignments').props['aria-pressed'], 'true')
   await b.click('Pause scheduling')
+  await b.click('← Missions')
   await b.click('← Chats')
-  assert.equal(badge().props.title, 'Open mission · South')
+  assert.equal(badge().props.title, 'Open dashboard · South')
 })
 
 test('saved filters restore a specific project and search without changing sensitive settings', async () => {
@@ -444,4 +466,38 @@ test('phone actions and approvals target the selected card without opening deskt
   b.find(n=>n.props?.class==='mc-sum').props.onClick()
   assert.ok(b.find(n=>n.props?.class==='mc-breakdown'))
   assert.equal(b.find(n=>n.type==='table'),undefined)
+})
+
+test('provider teams have independent tabs and unavailable tabs never switch to a different team', async t => {
+  const thread = (id, title, parentId, status = 'working') => ({
+    id, title, parentId, status, projectPath:'/a', agent:'codex', messages:[],
+  })
+  const threads = [
+    thread('a','Plan'), thread('a1','Research','a','running'), thread('a2','Read sources','a1'),
+    thread('b','Audit'), thread('b1','Check facts','b','waiting'),
+  ]
+  const b = board({
+    threads, onDispose: fn => t.after(fn),
+    data: { list:async () => [], get:async () => null, write:async () => [] },
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  b.click('Orchestrator dashboard')
+  const first = b.opened.at(-1)
+  assert.deepEqual(first, { id:'orchestrator', key:'native:a', title:'Plan', state:{ kind:'native', id:'a' } })
+  assert.ok(b.find(n => n.props?.['data-chat'] === 'a2'))
+  assert.ok(!b.find(n => n.children === 'Check facts' || n.children === 'Pause scheduling'))
+  await b.click('← Missions')
+  b.fromDirectory('Audit')
+  assert.equal(b.opened.at(-1).key,'native:b')
+  assert.ok(b.find(n => n.children === 'Check facts'))
+  assert.ok(!b.find(n => n.children === 'Research' || n.children === 'Cancel mission'))
+  const component = b.views.get('orchestrator').view.component
+  const other = component.setup({ ctx:first })
+  assert.ok(JSON.stringify(other()).includes('Read sources'))
+  b.click('▾ Hide team · 1')
+  assert.ok(!b.find(n => n.children === 'Check facts'))
+  assert.ok(JSON.stringify(other()).includes('Read sources'))
+  threads[3].archived = true
+  assert.ok(b.find(n => n.children === 'Dashboard unavailable'))
+  assert.ok(!b.find(n => n.children === 'Plan'))
 })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { missionPanel, missionConfig, MISSION_PRESETS } from './main.js'
+import { missionPanel, orchestratorCatalog, missionConfig, MISSION_PRESETS } from './main.js'
 
 function panel(missions = []) {
   const calls = []
@@ -17,7 +17,7 @@ function panel(missions = []) {
   const runtime = {
     error:ref(''), missions:ref(missions), presets:ref([]), canStop:false,
     providers:() => [{ id:'codex', label:'Codex', models:['Model'] }], canWorktree:() => false,
-    native:() => [], snapshot:() => null,
+    chats:[], snapshot:() => null,
     act:async (...args) => calls.push(args),
     create:async config => {
       const m = mission('draft',config)
@@ -26,7 +26,12 @@ function panel(missions = []) {
     },
     savePreset:async p => runtime.presets.value.push(p),
   }
-  const render = missionPanel(mango,runtime,ref(2000),() => {})
+  const catalog = { get value() { return orchestratorCatalog(missions,runtime.chats) } }
+  const openDashboard = target => {
+    render = missionPanel(mango,runtime,ref(2000),() => {},{ catalog, target, display:ref({}) })
+  }
+  let render = missionPanel(mango,runtime,ref(2000),() => {},{ catalog, openDashboard })
+  if (missions.length) openDashboard(catalog.value.entries[0])
   const visit = x => x?.children ? [x,...x.children.flatMap(visit)] : [x]
   const nodes = () => visit(render())
   const label = name => nodes().find(x => x.tag === 'label' && x.children[0] === name).children[1].attrs
@@ -105,9 +110,10 @@ test('the orchestrator groups lead chats above peers, with native children under
   m.runs = m.tasks.filter(t => t.chatId).map(t => ({ taskId:t.id,chatId:t.chatId,role:t.role,
     agent:t.agent,endedAt:t.status === 'completed' ? 1000 : null,files:[] }))
   const { runtime, calls, nodes, click, visit } = panel([m])
-  runtime.native = () => [{ id:'map-chat', children:[
+  runtime.chats = [{ id:'child', parentId:'map-chat' }]
+  runtime.snapshot = id => id === 'map-chat' ? { id, children:[
     { id:'child', title:'Terrain study', children:[{ id:'inner', title:'Check slopes' }] },
-  ] }]
+  ] } : null
   const card = id => nodes().find(n => n.attrs?.['data-chat'] === id)
   const reports = () => nodes().find(n => n.attrs?.['aria-label'] === 'Reports to Lead Developer')
   const ids = node => visit(node).map(n => n.attrs?.['data-chat']).filter(Boolean)
@@ -144,4 +150,24 @@ test('queued reassignments keep previous chats and their original roles separate
   assert.ok(nodes().some(n => n.attrs?.['aria-label'] === 'Designer' && !n.attrs['data-chat']))
   await click('Open chat')
   assert.deepEqual(calls,[['show','prior']])
+})
+
+test('same names, historical attempts and nested provider chats resolve to the right owner', () => {
+  const a = mission('completed')
+  a.runs = [{ chatId:'earlier' }, { chatId:'last' }]
+  const b = { ...mission('paused'), id:'second', tasks:[{ chatId:'other' }] }
+  const { entries, byChat } = orchestratorCatalog([a,b],[
+    { id:'earlier' }, { id:'last' }, { id:'other' },
+    { id:'child', parentId:'earlier' }, { id:'nested', parentId:'child' },
+    { id:'third', parentId:'other' },
+    { id:'mission', title:'Work', status:'working' }, { id:'reader', parentId:'mission', status:'running' },
+  ])
+  assert.deepEqual(entries.map(e => [e.kind,e.id,e.name]),[
+    ['mission','mission','Work'],['mission','second','Work'],['native','mission','Work'],
+  ])
+  assert.equal(byChat.get('nested').mission,a)
+  assert.equal(byChat.get('last').mission,a)
+  assert.equal(byChat.get('third').mission,b)
+  assert.equal(byChat.get('reader'),entries[2])
+  assert.equal(entries[2].status,'running')
 })

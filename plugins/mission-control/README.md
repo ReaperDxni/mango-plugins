@@ -13,16 +13,24 @@ A board of every agent chat in every open project. Each card is one chat and sho
 
 ## Missions
 
-Open a project in Mango desktop with a configured provider. Choose **Missions → New mission** on the board. The first mission opens directly in the form. Execution requires Mango's chat, permission and document storage APIs and is unavailable in the browser preview.
+Open a project in Mango desktop with a configured provider. Choose **Missions → New mission** on the board. If there are no teams yet, the form opens directly. Execution requires Mango's chat, permission and document storage APIs and is unavailable in the browser preview.
 
 1. Name the mission, choose the project, orchestrator and model, and describe the outcome. Under **Completion, permissions and limits**, include the checks you expect the lead to run.
 2. Choose **Automatic team** to let the lead assign roles, or **Custom team** for a lead and 1–15 specialists. Copy Game Development, Full Stack Development, Bug Investigation, Code Review or Feature Development. Expand roles to edit instructions and specialist providers or models. Add or remove specialists, then **Save as preset** under a new name to keep a copy.
-3. **Create mission** saves a local draft. **Start mission** sends the planning request and may incur charges. Keep secrets out of instructions, messages and reports. Mango stores them locally and shares mission context with the providers you select.
+3. **Create mission** saves a local draft and opens its dashboard in a new tab. **Start mission** sends the planning request and may incur charges. Keep secrets out of instructions, messages and reports. Mango stores them locally and shares mission context with the providers you select.
 4. By default, inspect the proposed assignments, dependencies and file ownership before **Approve plan**. The lead reviews completed work and can request corrections. **Approve integration** lets the lead combine results and validate the outcome. Each approval is optional at setup. **Reject** cancels the mission.
+
+### Orchestrator dashboards
+
+Choose **Missions** to see a card for every mission and independent provider-managed team in this window. Each card opens its own Mango tab. Use **← Missions** to open another dashboard, or choose **Orchestrator dashboard** on a local chat card. Opening the same team again in the active project focuses its existing tab. The team hierarchy and assignment list keep their display settings separately for each dashboard during the session.
+
+Provider-managed dashboards show the parent chat, nested agents, activity, reported usage and files. Use **Open chat** to respond. The provider controls delegation and stopping. Child chats created within a mission stay with the assignment that owns them, including earlier attempts.
+
+Mango can restore dashboard tabs with the main window. If the team is unavailable, the tab says so. Closing a dashboard leaves scheduling unchanged.
 
 ### Supervising a mission
 
-- In **Project** view, **Orchestrator running** appears beside the chat count while a mission runs in this window. Click it to open the mission or choose among several running missions. The button stays visible when the project is collapsed. Pausing scheduling hides it even if individual chats are still working.
+- In **Project** view, **Orchestrator running** appears beside the chat count for running teams. Click it to open a dashboard or choose among several running teams. The button stays visible when the project is collapsed. Pausing scheduling removes that mission from the count even if individual chats are still working.
 - **Orchestrator** shows the lead’s planning, review, integration and message chats above the specialists. Provider-managed child chats appear under their parent. The connecting lines show who reports to whom. **Depends on** lists prerequisites for each assignment.
 - Choose **Open chat** on a card to inspect the conversation. Dashed cards are queued assignments without a new chat yet. Find earlier attempts under **Previous chats**. Use **Hide team** to collapse the specialists or **Assignments** to switch to the detailed list.
 - **Message orchestrator** queues a planning turn. Once active chats finish, the lead handles the message before scheduling more work, even while scheduling is paused. Future turns receive your instructions. Messages are unavailable during final integration. Answer tool requests in Mango. Sending extra prompts directly to an assignment chat can invalidate its report.
