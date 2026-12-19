@@ -719,7 +719,7 @@ async function runBoards(t, runs, threads) {
     return b.menu()
   }
   const openRun = id => {
-    const button = b.find(n => n.type === 'button' && n.props?.key === id && n.props.onClick)
+    const button = b.find(n => hasClass('mc-team-run')(n) && n.props.key === id)
     assert.ok(button, 'Direct navigation to ' + id)
     button.props.onClick({ stopPropagation() {} })
     assert.equal(b.find(n => n.props?.['aria-current'] === 'page')?.props.key,id)
@@ -729,6 +729,113 @@ async function runBoards(t, runs, threads) {
   }
   return { ...b, card, menu, calls, openRun }
 }
+
+function openSwitcher(b, trigger) {
+  const control = name => b.find(hasClass(name)).props
+  control('mc-team-all').onClick({ currentTarget:trigger })
+  assert.equal(control('mc-team-all')['aria-expanded'],'true')
+  const rows = () => b.all(hasClass('mc-run-row'))
+  return {
+    ids:() => rows().map(row => row.props.key),
+    search:value => control('mc-run-search').onInput({ target:{ value } }),
+    filter:value => {
+      const select = b.find(hasClass('mc-run-filter'))
+      assert.ok(b.find(n => n.type === 'option' && n.props.value === value,select),value)
+      select.props.onChange({ target:{ value } })
+    },
+    favorite:id => {
+      const row = rows().find(row => row.props.key === id)
+      assert.ok(row,id)
+      return b.find(hasClass('mc-run-favorite'),row).props
+    },
+  }
+}
+
+test('a chatless archive in a closed worktree opens alongside every live shortcut', t => {
+  const live = ['one','two','three','four','five'].map(id => mangoRun(id,'Build',{}))
+  const archived = { ...mangoRun('old','Build',{},'/closed/shop','environment'), archived:true }
+  archived.personas[1].name = 'Reviewer'
+  const runs = [archived,...live]
+  const b = board({ threads:[], orchestrator:{ runs }, onDispose:fn => t.after(fn) })
+  const quick = () => b.all(hasClass('mc-team-run')).map(n => n.props.key)
+  const ids = live.map(run => run.id)
+  assert.deepEqual(quick().sort(),[...ids].sort())
+  const menu = openSwitcher(b)
+  assert.deepEqual(menu.ids().sort(),[...ids,'old'].sort())
+  menu.filter('running')
+  assert.deepEqual(menu.ids().sort(),[...ids].sort())
+  for (const status of ['paused','done','failed','draft']) {
+    menu.filter(status)
+    assert.deepEqual(menu.ids(),[])
+  }
+  menu.filter('active')
+  assert.deepEqual(menu.ids().sort(),[...ids].sort())
+  menu.search('reVIEWer')
+  assert.deepEqual(menu.ids(),[])
+  menu.filter('archived')
+  assert.deepEqual(menu.ids(),['old'])
+  const open = b.find(hasClass('mc-run-open'))
+  assert.match(renderedText(open),/Archived.*Read-only.*shop/)
+  open.props.onClick()
+  assert.deepEqual(b.opened,[{ id:'orchestrator', key:'mango:old', title:'Build', state:{ kind:'mango', id:'old' } }])
+  assert.ok(b.find(n => n.children === 'No team chats yet.'))
+  assert.deepEqual(quick().sort(),[...ids,'old'].sort())
+  const current = b.find(n => hasClass('mc-team-run')(n) && n.props['aria-current'] === 'page')
+  assert.equal(current.props.key,'old')
+  assert.match(renderedText(current),/Archived/)
+})
+
+test('favorites pin only the chosen run ID and survive a rename and board remount', t => {
+  const runs = [mangoRun('one','Build',{}), mangoRun('two','Build',{})]
+  const state = { threads:[], orchestrator:{ runs }, onDispose:fn => t.after(fn) }
+  const first = board(state)
+  const menu = openSwitcher(first)
+  menu.favorite('two').onClick()
+  assert.deepEqual(menu.ids(),['two','one'])
+  assert.deepEqual(first.opened,[])
+  runs[1].title = 'Release'
+  runs.push(mangoRun('three','Build',{}))
+  const restored = openSwitcher(board(state))
+  assert.deepEqual(restored.ids(),['two','one','three'])
+  for (const id of restored.ids()) assert.equal(restored.favorite(id)['aria-pressed'],String(id === 'two'))
+  restored.favorite('two').onClick()
+  assert.equal(openSwitcher(board(state)).favorite('two')['aria-pressed'],'false')
+})
+
+test('switcher arrows move focus, Escape returns to the trigger and Enter opens only a matching run', async t => {
+  const b = await runBoards(t,[mangoRun('one','Build',{}),mangoRun('two','Test',{})],[])
+  let focused
+  const trigger = { focus() { focused = trigger } }
+  const menu = openSwitcher(b,trigger)
+  const input = { matches:selector => selector === 'input', closest:() => null, focus() { focused = input } }
+  const buttons = b.all(hasClass('mc-run-open')).map(node => ({
+    label:renderedText(node), matches:() => false, focus() { focused = this },
+    closest() { return { querySelector:() => this } },
+  }))
+  const press = (key,target = input) => b.find(hasClass('mc-run-switcher')).props.onKeydown({
+    key, target, preventDefault() {}, stopPropagation() {},
+    currentTarget:{ querySelectorAll:() => buttons, querySelector:() => input },
+  })
+  press('ArrowDown')
+  assert.match(focused.label,/Build/)
+  press('ArrowDown',focused)
+  assert.match(focused.label,/Test/)
+  press('ArrowUp',focused)
+  assert.match(focused.label,/Build/)
+  menu.search('absent')
+  assert.equal(b.all(hasClass('mc-run-open')).length,0)
+  assert.match(renderedText(b.find(hasClass('mc-run-switcher'))),/No matching runs/i)
+  press('Enter')
+  assert.deepEqual(b.opened,[])
+  press('Escape')
+  assert.equal(focused,trigger)
+  assert.equal(b.find(hasClass('mc-run-switcher')),undefined)
+  openSwitcher(b).search('teST')
+  press('Enter')
+  assert.deepEqual(b.opened.map(tab => tab.key),['mango:two'])
+  b.click('← All chats')
+  assert.equal(b.find(hasClass('mc-run-switcher')),undefined)
+})
 
 test('direct navigation focuses concurrent boards by run ID and preserves All chats search', async t => {
   const runs = [mangoRun('one','Build',{ lead:'alpha' }), mangoRun('two','Build',{ lead:'beta' })]
@@ -815,9 +922,10 @@ test('All chats discovers a third synced worktree before its chats load and isol
   const b = board({ store, workspace, threads:[], onDispose:fn => t.after(fn),
     orchestrator:{ runs, current:p => runs.find(r => r.projectPath === p) },
   },projects)
-  const nav = () => b.find(n => n.props?.class === 'mc-team-runs').children
-  assert.deepEqual(nav().map(n => n.props.key),['one','two','three'])
-  nav()[2].props.onClick()
+  const nav = () => b.all(hasClass('mc-team-run'))
+  assert.deepEqual(nav().map(n => n.props.key).sort(),['one','three','two'])
+  const openThird = () => nav().find(n => n.props.key === 'three').props.onClick()
+  openThird()
   assert.ok(b.find(n => n.children === 'No team chats yet.'))
   const panel = () => b.find(hasClass('mc-insights'))
   assert.match(renderedText(panel()),/Planning/)
@@ -838,7 +946,7 @@ test('All chats discovers a third synced worktree before its chats load and isol
   assert.ok(!b.find(n => n.children === 'Reply' || n.props?.label === 'Settle'))
   b.click('← All chats')
   assert.ok(!card('lead') && !card('reviewer') && !card('private'))
-  nav()[2].props.onClick()
+  openThird()
   b.click('Open in Mango')
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(calls,[['open',path],['active',path],['show','orchestrator\u0001'+path]])
@@ -1010,4 +1118,40 @@ test('Mango boards start with one team grid and keep grouping changes per run', 
   b.options()
   b.click('Team')
   assert.ok(group('team:chats'))
+})
+
+test('Status shows one launcher per synced running team even without loaded worktree chats', () => {
+  const runs = [
+    mangoRun('first','Release',{lead:'a'}),
+    mangoRun('second','Release',{lead:'b'}),
+    mangoRun('third','Design',{},'/closed/site','environment'),
+    {...mangoRun('old','History',{}), archived:true},
+    {...mangoRun('later','Later',{}), status:'paused'},
+  ]
+  const threads = ['a','b'].map(id => ({
+    id, title:'Chat ' + id, projectPath:'/b', agent:'codex', messages:[],
+    status:id === 'a' ? 'error' : 'running',
+  }))
+  const state = {threads, orchestrator:{runs}}
+  const launchers = b => b.all(hasClass('mc-team-launch'))
+  const b = board(state)
+  const rows = launchers(b)
+  assert.equal(rows.length,3)
+  for (const [i,row] of rows.entries()) {
+    const direct = b.find(n => hasClass('mc-team-run')(n) && n.props.key === runs[i].id)
+    assert.equal(b.find(n => n.type === 'strong',row).children,direct.children[0].children)
+    assert.match(row.children[1].children[2].children,/lead · worker/)
+  }
+  assert.match(rows[2].children[1].children[2].children,/Read-only/)
+  assert.equal(b.find(n => n.props?.class === 'mc-meter' && n.props.key === 'all').children[1].children,'2')
+  assert.ok(b.find(n => n.props?.role === 'button' && n.props.key === 'a'))
+  b.query().onInput({target:{value:'Design'}})
+  assert.equal(launchers(b).length,1)
+  launchers(b)[0].props.onClick()
+  assert.equal(b.opened.at(-1).key,'mango:third')
+  assert.equal(launchers(b).length,0)
+  assert.equal(launchers(board({...state,threads:[]})).length,3)
+  assert.equal(launchers(board({...state,view:{privacy:true}})).length,0)
+  assert.equal(launchers(board({...state,view:{hiddenProjects:['/a']}})).length,2)
+  assert.equal(launchers(board({...state,view:{groupBy:'project'}})).length,0)
 })
