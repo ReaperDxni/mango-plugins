@@ -106,6 +106,7 @@ async function toggle(id: BotModuleId, event: Event) {
         </div>
         <div v-else-if="result.state!=='ready'" class="admin-box" role="alert">
           <h3 ref="statusHeading" tabindex="-1"><TriangleAlert />Bot settings unavailable</h3>
+          <p v-if="saveStatus" class="valid" role="status">{{ saveStatus }}</p>
           <p class="warn">{{ result.message }}</p>
           <p>Correct the linked project files and reload to try again.</p>
           <template v-if="draft">

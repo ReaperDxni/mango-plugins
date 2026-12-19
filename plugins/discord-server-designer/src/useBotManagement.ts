@@ -1,6 +1,6 @@
 import { computed, shallowRef, ref, watch, type Ref } from 'vue'
 import { botModuleIds, type BotConfig } from '../engine/core/bot.ts'
-import { readBotManagement, validateBotDraft, type BotManagement, type ReadyBotManagement } from './bot-management.ts'
+import { readBotManagement, UnverifiedBotWrite, validateBotDraft, type BotManagement, type ReadyBotManagement } from './bot-management.ts'
 import { destination, problem, readAdministrationSamples, type Samples } from './administration.ts'
 import type { Link, Workspace } from './workspace'
 
@@ -43,7 +43,16 @@ export function useBotManagement(
   const visible = ref(false)
   const saving = ref(false)
   const saveError = ref('')
-  const saveStatus = ref('')
+  // A later marker check describes access, not whether the reviewed bytes reached disk.
+  const verified = shallowRef<{ path: string; text: string }>()
+  const saveStatus = computed(() => verified.value ? 'Saved and verified ' + verified.value.path + '.' : '')
+  const uncertain = ref(false)
+
+  function clearFeedback() {
+    verified.value = undefined
+    saveError.value = ''
+    uncertain.value = false
+  }
   let request = 0
   function scope() {
     const active = link()
@@ -55,13 +64,13 @@ export function useBotManagement(
     if (saving.value) return
     baseline.value = undefined
     draft.value = undefined
-    saveError.value = saveStatus.value = ''
+    clearFeedback()
   }
 
   function edit(next: BotConfig) {
     if (saving.value || loading.value || saved.value?.state !== 'ready') return
     baseline.value ??= saved.value
-    saveError.value = saveStatus.value = ''
+    clearFeedback()
     const before = baseline.value.config.modules
     if (botModuleIds.every(id => before[id] === next.modules[id])) cancel()
     else draft.value = snapshotConfig(next)
@@ -88,7 +97,7 @@ export function useBotManagement(
         if (sequence !== request) return
         if (scope() !== project) return reset()
       }
-    } else if (result.state !== 'invalid-marker' && (result.state !== 'read-error' || result.optedIn)) {
+    } else if (result.state !== 'invalid-marker' && (result.state !== 'read-error' || (result.optedIn && !withdrawn.value))) {
       withdrawn.value = false
       visible.value = true
     }
@@ -101,14 +110,12 @@ export function useBotManagement(
     if (saving.value || workspace?.active === false) return
     const sequence = ++request
     loading.value = true
-    const previous = saved.value
     const result = await load(sequence)
     if (sequence !== request) return
     loading.value = false
     // A delayed workspace notification after our write must not erase the confirmation.
-    if (result?.state !== 'ready' || previous?.state !== 'ready' || result.text !== previous.text)
-      saveStatus.value = ''
-    if (!background) saveError.value = ''
+    if (result?.state === 'ready' && result.text !== verified.value?.text) verified.value = undefined
+    if (!background && !uncertain.value) saveError.value = ''
   }
 
   function reset() {
@@ -161,30 +168,32 @@ export function useBotManagement(
     const sequence = ++request
     const current = () => saving.value && sequence === request && scope() === project
     saving.value = true
-    saveError.value = saveStatus.value = ''
-    let failure = ''
+    clearFeedback()
     try {
       await saveBot(snapshot, next.text, baseline.value.text, current)
     } catch (error) {
-      failure = problem(error)
+      if (sequence !== request) return
+      uncertain.value = error instanceof UnverifiedBotWrite
+      saveError.value = problem(error)
     }
     if (sequence !== request) return
     if (!current()) return reset()
     const result = await load(sequence)
     if (!current()) return
     saving.value = false
-    if (failure || result?.state !== 'ready' || result.text !== next.text) {
-      saveError.value = failure || 'Could not verify the saved settings. Check the file and reload.'
+    if (saveError.value) return
+    if (result?.state === 'ready' && result.text !== next.text) {
+      saveError.value = 'The file changed after verification. Check config/bot.json before retrying.'
       return
     }
     cancel()
-    saveStatus.value = 'Saved and verified ' + result.path + '.'
+    verified.value = { path: next.path, text: next.text }
   }
 
   // The baseline is only for comparing edits. Delivery always describes the latest read.
   const original = computed(() => baseline.value?.config)
   return {
     visible, result: saved, original, botSamples, draft, loading, switches, blocked, validation,
-    saving, saveError, saveStatus, save, edit, cancel, refresh,
+    saving, saveError, saveStatus, uncertain, save, edit, cancel, refresh,
   }
 }

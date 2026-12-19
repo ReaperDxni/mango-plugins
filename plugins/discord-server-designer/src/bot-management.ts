@@ -128,6 +128,13 @@ export async function readBotManagement(
   }
 }
 
+// Once the host write starts, a rejection cannot prove that the file stayed unchanged.
+export class UnverifiedBotWrite extends SetupError {
+  constructor() {
+    super('Could not verify the save. Check config/bot.json and the Git diff before retrying.')
+  }
+}
+
 export async function saveBotManagement(
   workspace: Workspace, link: Link, value: string, expected: string, current: () => boolean,
   write: (path: string, value: string) => Promise<void>,
@@ -158,13 +165,14 @@ export async function saveBotManagement(
   }
   if (await read() !== expected) throw new SetupError(conflict)
   checkLink()
+  let written: string
   try {
     await write(path, value)
+    checkLink()
+    written = await read()
+    checkLink()
   } catch {
-    throw new SetupError('Could not save config/bot.json. Check file access and reload.')
+    throw new UnverifiedBotWrite()
   }
-  checkLink()
-  if (await read() !== value)
-    throw new SetupError('Could not verify the saved config/bot.json. Check the file and reload.')
-  checkLink()
+  if (written !== value) throw new UnverifiedBotWrite()
 }

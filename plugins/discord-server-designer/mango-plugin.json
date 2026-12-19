@@ -1,7 +1,7 @@
 {
   "id": "discord-server-designer",
   "name": "Discord Server Designer",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Design servers, configure onboarding and simulate community management offline.",
   "icon": "layers",
   "tags": ["discord", "design", "offline"],

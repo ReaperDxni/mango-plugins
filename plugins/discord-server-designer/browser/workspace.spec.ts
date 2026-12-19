@@ -96,6 +96,7 @@ test.beforeEach(async ({ page }) => {
           },
           async read(path) {
             host.reads.push(path)
+            if (path === host.unreadable) throw Error('Synthetic host error')
             if (host.hold === path) {
               host.hold = null
               await new Promise(resolve => { host.resume = resolve })
@@ -106,6 +107,11 @@ test.beforeEach(async ({ page }) => {
           async write(path, value) {
             host.writes.push(path)
             host.files[path] = value
+            if (host.withdrawOnWrite && path === host.root + '/config/bot.json') {
+              const marker = host.root + '/discord-designer.json'
+              host.files[marker] = JSON.stringify({...JSON.parse(host.files[marker]),botManagement:false})
+              if (host.withdrawOnWrite === 'unverified') host.unreadable = path
+            }
             host.change(host.root)
           },
         },
@@ -1497,3 +1503,79 @@ test('Bot Management withdrawal freezes stale staff actions until the independen
   await expect(button(page,'Advance')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
 })
+
+for (const outcome of ['verified', 'unverified']) {
+  test('Bot Management reports the write as ' + outcome + ' when access is withdrawn immediately afterward', async ({page}) => {
+    await openManagement(page)
+    await reviewTickets(page)
+    await page.evaluate(outcome => { (window as any).host.withdrawOnWrite = outcome }, outcome)
+    await button(page,'Save reviewed changes').press('Enter')
+    const alert = page.locator('.bot-withdrawn')
+    await expect(alert).toContainText('Bot Management was disabled')
+    await expect(button(page,'Recheck access')).toBeEnabled()
+    const expected = outcome === 'verified' ? 'Saved and verified config/bot.json.' : 'Could not verify the save. Check config/bot.json'
+    await expect(alert).toContainText(expected)
+    await expect(alert).not.toContainText('were not saved')
+    await expect(button(page,'Discard bot draft')).toHaveCount(outcome === 'verified' ? 0 : 1)
+    await button(page,'Recheck access').click()
+    await expect(button(page,'Recheck access')).toBeEnabled()
+    await expect(alert).toContainText(expected)
+    await button(page,outcome === 'verified' ? 'Dismiss' : 'Discard bot draft').click()
+    await expect(alert).toHaveCount(0)
+    expect(await page.evaluate(() => {
+      const h = (window as any).host
+      const path = h.root + '/config/bot.json'
+      return {writes:h.writes,enabled:JSON.parse(h.files[path]).modules.tickets}
+    })).toEqual({writes:['/projects/Orbit/config/bot.json'],enabled:true})
+  })
+}
+
+for (const action of ['Discard bot draft', 'Recheck access']) {
+  test('Bot Management retains recovery after marker and read errors and restores focus at 320px after ' + action, async ({page}) => {
+    await openManagement(page)
+    await reviewTickets(page)
+    await page.setViewportSize({width:320,height:680})
+    await withdrawManagement(page)
+    await button(page,'Save reviewed changes').press('Enter')
+    const alert = page.locator('.bot-withdrawn')
+    await expect(alert).toContainText('Bot settings were not saved')
+    for (const [problem, message] of [
+      ['invalid','Check discord-designer.json'],
+      ['marker','Could not read the linked project'],
+      ['module','Could not read the linked project'],
+    ]) {
+      await page.evaluate(problem => {
+        const h = (window as any).host
+        const marker = h.root + '/discord-designer.json'
+        h.files[marker] = problem === 'invalid' ? '{' :
+          JSON.stringify({autoLink:true,botManagement:true,administration:{staffRoleIds:['guides']}})
+        h.unreadable = problem === 'marker' ? marker : problem === 'module' ? h.root + '/config/bot.json' : null
+      },problem)
+      await button(page,'Recheck access').press('Enter')
+      await expect(alert).toContainText(message)
+      await expect(alert).not.toContainText('Synthetic host error')
+      await expect(alert).toContainText('Your draft stays in this tab')
+      await expect(button(page,'Discard bot draft')).toBeEnabled()
+      await expect(button(page,'Recheck access')).toBeEnabled()
+      expect(await alert.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    await page.evaluate(() => { (window as any).host.unreadable = null })
+    await button(page,action).press('Enter')
+    await expect(alert).toHaveCount(0)
+    await expect(button(page,'Menu')).toBeFocused()
+    await page.keyboard.press('/')
+    await expect(page.getByLabel('Search tasks, channels and roles')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({width:1440,height:950})
+    if (action === 'Discard bot draft') {
+      await page.evaluate(() => {
+        const h = (window as any).host
+        h.change(h.root)
+      })
+    }
+    await button(page,'Bot Management').click()
+    await expect(page.getByRole('switch',{name:'Tickets'})).toBeChecked({checked:action === 'Recheck access'})
+    await expect(button(page,'Save reviewed changes')).toHaveCount(0)
+    expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+  })
+}

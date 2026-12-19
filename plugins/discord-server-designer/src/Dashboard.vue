@@ -116,10 +116,26 @@ const visited = ref(false)
 const drafts = new Map<string, import('./Administration.vue').Draft>()
 const adminKey = computed(() => JSON.stringify([current.value?.id, current.value?.link?.root, current.value?.link?.path, current.value?.link?.legacy]))
 const { visible: botVisible, result: botResult, original, botSamples, draft: botDraft, loading: botLoading, switches, blocked,
-  validation, edit, cancel, refresh, saving: botSaving, saveError: botError, saveStatus: botStatus, save: saveBot,
+  validation, edit, cancel, refresh, saving: botSaving, saveError: botError, saveStatus: botStatus, uncertain: botUncertain, save: saveBot,
 } = useBotManagement(adminKey, props.workspace, () => current.value?.link, props.workspace?.saveBot.bind(props.workspace))
-const withdrawnDraft = computed(() => botResult.value?.state === 'not-enabled' && !!botDraft.value)
-watch(withdrawnDraft, withdrawn => {
+const accessNotice = computed(() => {
+  const result = botResult.value
+  if (botVisible.value || !result || result.state === 'ready' || (!botDraft.value && !botStatus.value)) return ''
+  return result.state === 'not-enabled' ? 'Bot Management was disabled for this project.' : result.message
+})
+async function resolveAccess(action: 'recheck' | 'dismiss') {
+  const designer = root.value
+  const project = adminKey.value
+  if (action === 'recheck') await refresh()
+  else cancel()
+  await nextTick()
+  if (!designer || designer !== root.value || project !== adminKey.value || document.activeElement !== document.body) return
+  const notice = designer.querySelector<HTMLElement>('.bot-withdrawn')
+  const controls = designer.querySelectorAll<HTMLButtonElement>('.open-menu, .open-finder')
+  const target = notice ?? Array.from(controls).find(button => button.getClientRects().length)
+  target?.focus()
+}
+watch(accessNotice, withdrawn => {
   if (withdrawn && managing.value)
     nextTick(() => root.value?.querySelector<HTMLElement>('.bot-withdrawn')?.focus())
 })
@@ -489,16 +505,23 @@ watch(root, (el, _, onCleanup) => {
       </header>
       <Finder v-if="finder" :config="config" :workspace="!!workspace" :current="location" :bot="botVisible" @close="finder=false"
         @page="navigate" @select="choose($event,true)" @action="task"/>
-      <div v-if="withdrawnDraft" class="line alert bot-withdrawn" role="alert" tabindex="-1">
-        <TriangleAlert />
+      <div v-if="accessNotice" class="line alert bot-withdrawn" :class="{ verified: botStatus }" role="alert" tabindex="-1">
+        <CircleCheck v-if="botStatus" />
+        <TriangleAlert v-else />
         <div>
-          <b>Bot settings were not saved. Bot Management was disabled for this project.</b>
-          <p>Your draft stays in this tab until you switch projects or close the tab.
-            Restore access in discord-designer.json and recheck to review it again.</p>
+          <b v-if="botSaving">Checking save result…</b>
+          <b v-else-if="botStatus">{{ botStatus }}</b>
+          <b v-else-if="botUncertain">{{ botError }}</b>
+          <b v-else>Bot settings were not saved.</b>
+          <p>{{ accessNotice }}</p>
+          <p v-if="botDraft && !botSaving">Your draft stays in this tab until you switch projects or close the tab.</p>
+          <p v-if="botResult?.state==='not-enabled'">Restore access in discord-designer.json, then recheck.</p>
         </div>
         <div class="line">
-          <button class="outline" :disabled="botLoading || botSaving" @click="refresh()">Recheck access</button>
-          <button class="outline" :disabled="botLoading || botSaving" @click="cancel">Discard bot draft</button>
+          <button class="outline" :disabled="botLoading || botSaving" @click="resolveAccess('recheck')">Recheck access</button>
+          <button class="outline" :disabled="botLoading || botSaving" @click="resolveAccess('dismiss')">
+            {{ botDraft ? 'Discard bot draft' : 'Dismiss' }}
+          </button>
         </div>
       </div>
       <div v-if="error && !modal" class="line alert" role="alert">
@@ -712,7 +735,7 @@ watch(root, (el, _, onCleanup) => {
         />
       </main>
       <footer v-if="!admin" class="line">
-        <WifiOff />Offline mode<span class="vline" /><HardDrive /><span role="status">{{ withdrawnDraft && saving==='Saved locally' ? 'Layout saved locally' : saving }}</span>
+        <WifiOff />Offline mode<span class="vline" /><HardDrive /><span role="status">{{ accessNotice && saving==='Saved locally' ? 'Layout saved locally' : saving }}</span>
         <span class="space" /><FileJson />Schema v1
       </footer>
         </div>
