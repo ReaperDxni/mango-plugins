@@ -22142,7 +22142,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			async function resolveAccess(action) {
 				const designer = root.value;
 				const project = adminKey.value;
-				if (action === "recheck") await refresh();
+				if (action === "withdraw") navigate("Server design");
+				else if (action === "recheck") await refresh();
 				else cancel();
 				await (0, vue.nextTick)();
 				if (!designer || designer !== root.value || project !== adminKey.value || document.activeElement !== document.body) return;
@@ -22150,11 +22151,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				const controls = designer.querySelectorAll(".open-menu, .open-finder");
 				(notice ?? Array.from(controls).find((button) => button.getClientRects().length))?.focus();
 			}
-			(0, vue.watch)(accessNotice, (withdrawn) => {
-				if (withdrawn && managing.value) (0, vue.nextTick)(() => root.value?.querySelector(".bot-withdrawn")?.focus());
-			});
 			(0, vue.watch)(botVisible, (visible) => {
-				if (!visible && managing.value && admin.value) navigate("Server design");
+				if (!visible && managing.value && admin.value) resolveAccess("withdraw");
 			});
 			function pending(name) {
 				return name === "Onboarding" && communityDirty.value || name === "Bot Management" && !!botDraft.value;

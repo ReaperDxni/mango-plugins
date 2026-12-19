@@ -130,11 +130,13 @@ const accessNotice = computed(() => {
   if (botVisible.value || !result || result.state === 'ready' || (!botDraft.value && !botStatus.value)) return ''
   return result.state === 'not-enabled' ? 'Bot Management was disabled for this project.' : result.message
 })
-async function resolveAccess(action: 'recheck' | 'dismiss') {
+async function resolveAccess(action: 'withdraw' | 'recheck' | 'dismiss') {
   const designer = root.value
   const project = adminKey.value
-  if (action === 'recheck') await refresh()
+  if (action === 'withdraw') navigate('Server design')
+  else if (action === 'recheck') await refresh()
   else cancel()
+  // Only replace focus lost with the old view or its disabled controls.
   await nextTick()
   if (!designer || designer !== root.value || project !== adminKey.value || document.activeElement !== document.body) return
   const notice = designer.querySelector<HTMLElement>('.bot-withdrawn')
@@ -142,12 +144,8 @@ async function resolveAccess(action: 'recheck' | 'dismiss') {
   const target = notice ?? Array.from(controls).find(button => button.getClientRects().length)
   target?.focus()
 }
-watch(accessNotice, withdrawn => {
-  if (withdrawn && managing.value)
-    nextTick(() => root.value?.querySelector<HTMLElement>('.bot-withdrawn')?.focus())
-})
 watch(botVisible, visible => {
-  if (!visible && managing.value && admin.value) navigate('Server design')
+  if (!visible && managing.value && admin.value) void resolveAccess('withdraw')
 })
 function pending(name: Page) {
   return name === 'Onboarding' && communityDirty.value || name === 'Bot Management' && !!botDraft.value

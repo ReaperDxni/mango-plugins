@@ -1637,6 +1637,53 @@ async function withdrawManagement(page: Page, delay = false) {
   },delay)
 }
 
+for (const width of [320,1350]) {
+  for (const draft of [false,true]) {
+    const scenario = draft ? 'preserves chosen toolbar focus with a draft' : 'recovers lost switch focus without a draft'
+    test('External Bot Management withdrawal ' + scenario + ' at ' + width + 'px', async ({page}) => {
+      await openManagement(page)
+      await page.addStyleTag({content:'body > main { height: 100dvh }'})
+      await page.setViewportSize({width,height:720})
+      const toolbar = button(page,width === 320 ? 'Menu' : 'Find a task')
+      const search = page.getByLabel('Search tasks, channels and roles')
+      await toolbar.press('Enter')
+      await search.fill('Bot Management')
+      await page.keyboard.press('Enter')
+      const tickets = page.getByRole('switch',{name:'Tickets'})
+      if (draft) await tickets.press('Space')
+      else await tickets.focus()
+      await expect(tickets).toBeFocused()
+
+      await page.evaluate(() => {
+        const h = (window as any).host
+        h.hold = h.root + '/discord-designer.json'
+        h.change(h.root)
+      })
+      await expect(tickets).toBeDisabled()
+      await page.waitForFunction(() => !!(window as any).host.resume)
+      await withdrawManagement(page)
+      if (draft) {
+        await toolbar.focus()
+        await expect(toolbar).toBeFocused()
+      }
+      await releaseRead(page)
+      await expect(page.locator('.bot-management')).toHaveCount(0)
+      await expect(page.locator('.design-view')).toBeVisible()
+      await expect(page.locator('.bot-withdrawn')).toHaveCount(draft ? 1 : 0)
+      if (draft) await expect(button(page,'Discard bot draft')).toBeEnabled()
+      await expect(toolbar).toBeFocused()
+      await expect(toolbar).toBeInViewport({ratio:1})
+      await page.keyboard.press('/')
+      await expect(search).toBeFocused()
+      await search.fill('Bot Management')
+      await expect(button(page,'Bot Management')).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(toolbar).toBeFocused()
+      expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+    })
+  }
+}
+
 test('Bot Management shows a withdrawn save outside the page and requires a new review after recovery', async ({page}) => {
   await openManagement(page)
   await reviewTickets(page)
