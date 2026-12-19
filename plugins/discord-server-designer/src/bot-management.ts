@@ -1,4 +1,6 @@
-import { parseBotConfig, parseBotMarker, serializeBotConfig, type BotConfig } from '../engine/core/bot.ts'
+import { parseBotConfig, parseBotMarker, serializeBotConfig, validateBotRoles, type BotConfig } from '../engine/core/bot.ts'
+import { readJson, SetupError, v1Schema } from '../engine/core/index.ts'
+import { auditPermissions } from '../engine/core/permissions.ts'
 import { checkBotDependencies } from '../engine/community/bot.ts'
 import { destination, parseSamples, problem, type Samples } from './administration.ts'
 import { resolvePath, type Link, type Workspace } from './workspace.ts'
@@ -6,6 +8,7 @@ import { resolvePath, type Link, type Workspace } from './workspace.ts'
 export interface ReadyBotManagement {
   state: 'ready'
   config: BotConfig
+  path: string
   text: string
   warnings: ReturnType<typeof checkBotDependencies>
   verificationIssue?: string
@@ -75,15 +78,33 @@ export async function readBotManagement(
     }
     const text = await read('bot.json')
     if (!current()) return disabled
-    if (text === undefined)
-      return { state: 'missing-config', message: 'Add a version 1 config/bot.json to the linked project.' }
-    try {
-      config = parseBotConfig(text)
-    } catch (error) {
-      return { state: 'invalid-config', message: 'Check config/bot.json. ' + problem(error) }
+    let invalid: BotManagement | undefined
+    if (text === undefined) {
+      invalid = { state: 'missing-config', message: 'Add a version 1 config/bot.json to the linked project.' }
+    } else {
+      try { config = parseBotConfig(text) }
+      catch (error) { invalid = { state: 'invalid-config', message: 'Check config/bot.json. ' + problem(error) } }
     }
-    const [server, community, permissions, threads, messages] = await Promise.all([
-      read('server.json'), read('community.json'), read('permissions.json'), read('threads.json'), read('messages.json'),
+    if (invalid && !onSamples) return invalid
+    // Permission checks remain available independently of module and message errors.
+    const [server, permissions, threads] = await Promise.all([
+      read('server.json'), read('permissions.json'), read('threads.json'),
+    ])
+    if (!current()) return disabled
+    if (permissions !== undefined && server !== undefined && onSamples) {
+      try {
+        const layout = v1Schema.parse(readJson(server, 1500000, 'JSON exceeds 1.5 MB.'))
+        validateBotRoles(layout, options)
+        const samples = parseSamples(options, permissions, threads)
+        auditPermissions(layout, samples.fixture, samples.threads)
+        onSamples(samples)
+      } catch {
+        // Withhold invalid profiles. The dependency check below supplies the safe diagnostic.
+      }
+    }
+    if (!config || text === undefined) return invalid ?? inaccessible()
+    const [community, messages] = await Promise.all([
+      read('community.json'), read('messages.json'),
     ])
     if (!current()) return disabled
     try {
@@ -98,13 +119,52 @@ export async function readBotManagement(
         warnings = checkBotDependencies(config, options, inputs)
         verificationIssue = problem(error)
       }
-      // Share the audited permission inputs without adding profiles to diagnostics.
-      if (permissions !== undefined) onSamples?.(parseSamples(options, permissions, threads))
-      return { state: 'ready', config, text, warnings, ...(verificationIssue && { verificationIssue }) }
+      return { state: 'ready', path: prefix + 'config/bot.json', config, text, warnings, ...(verificationIssue && { verificationIssue }) }
     } catch (error) {
       return { state: 'invalid-dependency', message: problem(error), config }
     }
   } catch {
     return current() ? inaccessible() : disabled
   }
+}
+
+export async function saveBotManagement(
+  workspace: Workspace, link: Link, value: string, expected: string, current: () => boolean,
+  write: (path: string, value: string) => Promise<void>,
+): Promise<void> {
+  const root = workspace.root
+  const prefix = destination(workspace, link)
+  function checkLink() {
+    if (prefix === undefined || workspace.root !== root || link.legacy !== false ||
+      destination(workspace, link) !== prefix || !current())
+      throw new SetupError('The linked project changed. Reload before reviewing again.')
+  }
+  checkLink()
+  const saved = await readBotManagement(workspace, link)
+  checkLink()
+  if (saved.state !== 'ready') throw new SetupError(saved.message)
+  const conflict = 'The module file changed. Reload and compare before saving.'
+  if (saved.text !== expected) throw new SetupError(conflict)
+  const draft = validateBotDraft(saved, value)
+  if (draft.state !== 'ready') throw new SetupError(draft.message)
+  if (draft.text !== value || serializeBotConfig(saved.config) === value)
+    throw new SetupError('Review a changed, canonical version 1 module file before saving.')
+
+  const path = saved.path
+  // The host has no atomic compare-and-swap. Check the original bytes last.
+  async function read() {
+    try { return await workspace.read(path) }
+    catch { throw new SetupError('Could not read config/bot.json. Check file access and reload.') }
+  }
+  if (await read() !== expected) throw new SetupError(conflict)
+  checkLink()
+  try {
+    await write(path, value)
+  } catch {
+    throw new SetupError('Could not save config/bot.json. Check file access and reload.')
+  }
+  checkLink()
+  if (await read() !== value)
+    throw new SetupError('Could not verify the saved config/bot.json. Check the file and reload.')
+  checkLink()
 }

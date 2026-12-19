@@ -50,3 +50,9 @@
   .dsd .bot-grid .admin-box {gap:9px}
   .dsd .bot-delivery>small {margin-top:-4px}
 }
+.dsd .bot-status.reviewing {border-color:var(--lav)}
+.dsd .bot-status .admin-actions {gap:8px}
+.dsd .bot-status .admin-actions button {flex:1 1 auto;justify-content:center}
+.dsd .bot-status .bot-impact p {margin-top:4px}
+.dsd .bot-status .bot-impact+.bot-impact {padding-top:10px;border-top:1px solid var(--edge)}
+.dsd .bot-status pre {margin:0;padding:10px;background:var(--base);border-radius:8px;font-size:12px;white-space:pre-wrap;user-select:text}

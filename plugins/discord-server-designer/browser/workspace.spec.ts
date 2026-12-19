@@ -1175,3 +1175,105 @@ test('linked environments browse captures on demand and never change the workspa
   await expect(page.locator('.comparison')).toContainText('Differences · 2')
   expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
 })
+
+test('Bot Management saves only the current review, verifies it and reopens the linked file', async ({page}) => {
+  await page.setViewportSize({width:1440,height:950})
+  await openManagement(page)
+  await button(page,'Bot Management').click()
+  const disk = () => page.evaluate(() => (window as any).host.files)
+  const before = await disk()
+  const path = '/projects/Orbit/config/bot.json'
+  const tickets = page.getByRole('switch',{name:'Tickets'})
+  const review = button(page,'Review changes')
+  const save = button(page,'Save reviewed changes')
+  await tickets.press('Space')
+  await review.press('Enter')
+  await expect(page.getByRole('heading',{name:'Review changes'})).toBeFocused()
+  await expect(page.locator('.bot-impact')).toContainText('allow new tickets')
+  await page.getByRole('switch',{name:'Polls'}).press('Enter')
+  await expect(save).toHaveCount(0)
+  await review.click()
+  await expect(page.locator('.bot-impact')).toHaveCount(2)
+  await page.setViewportSize({width:375,height:760})
+  await page.getByText('Compare JSON',{exact:true}).click()
+  expect(await page.locator('.bot-management .admin-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await button(page,'Cancel changes').click()
+  await expect(tickets).not.toBeChecked()
+  expect(await disk()).toEqual(before)
+  await tickets.press('Enter')
+  await review.press('Space')
+  await save.press('Enter')
+  await expect(page.getByText('Saved and verified config/bot.json.')).toBeVisible()
+  const expected = JSON.parse(before[path])
+  expected.modules.tickets = true
+  expect(await disk()).toEqual({...before,[path]:JSON.stringify(expected,null,2)+'\n'})
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([path])
+  await button(page,'Open Tickets exercise').click()
+  await expect(button(page,'Open ticket')).toBeVisible()
+  await page.setViewportSize({width:1440,height:950})
+  await page.evaluate(() => (window as any).host.mount())
+  await button(page,'Bot Management').click()
+  await expect(tickets).toBeChecked()
+  await expect(page.getByText('Saved settings',{exact:true})).toBeVisible()
+})
+
+test('Bot Management refuses an unseen external edit on confirmation and preserves the draft on reload', async ({page}) => {
+  await openManagement(page)
+  await button(page,'Bot Management').click()
+  const tickets = page.getByRole('switch',{name:'Tickets'})
+  await tickets.check()
+  await button(page,'Review changes').click()
+  await page.evaluate(() => {
+    const h = (window as any).host
+    const path = h.root + '/config/bot.json'
+    const external = JSON.parse(h.files[path])
+    external.modules.polls = false
+    h.files[path] = JSON.stringify(external)
+  })
+  await button(page,'Save reviewed changes').click()
+  await expect(page.getByRole('alert')).toContainText('module file changed')
+  await button(page,'Reload').click()
+  await expect(tickets).toBeChecked()
+  await expect(button(page,'Review changes')).toBeDisabled()
+  await page.getByText('Compare with saved settings').click()
+  await expect(page.locator('.bot-status details .bot-change').filter({hasText:'Polls'})).toContainText('Saved off')
+  await button(page,'Cancel changes').click()
+  await expect(tickets).not.toBeChecked()
+  await expect(page.getByRole('switch',{name:'Polls'})).not.toBeChecked()
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+test('Bot Management refresh revokes staff access even with broken messages and preserves the exercise', async ({page}) => {
+  await openManagement(page)
+  await button(page,'Events').click()
+  const actor = page.getByLabel('Act as',{exact:true})
+  await actor.selectOption('guide')
+  await button(page,'Advance').click()
+  await button(page,'Progress').click()
+  await expect(page.getByRole('dialog')).toContainText('1 action · Clock +10 min')
+  await button(page,'Close progress').click()
+  await button(page,'Bot Management').click()
+  await page.evaluate(() => {
+    const h = (window as any).host
+    const path = h.root + '/config/permissions.json'
+    h.originalRoster = h.files[path]
+    const permissions = JSON.parse(h.files[path])
+    permissions.members[1].roleIds = []
+    h.files[path] = JSON.stringify(permissions)
+    h.files[h.root+'/config/messages.json'] = '{'
+  })
+  await page.locator('.bot-heading button').click()
+  await expect(page.getByRole('alert')).toContainText('config/messages.json')
+  await button(page,'Events').click()
+  await expect(actor).not.toContainText('Staff')
+  await expect(button(page,'Progress')).toHaveCount(0)
+  await expect(button(page,'Advance')).toHaveCount(0)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    delete h.files[h.root+'/config/messages.json']
+    h.files[h.root+'/config/permissions.json'] = h.originalRoster
+    h.change(h.root)
+  })
+  await expect(button(page,'Progress')).toBeVisible()
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
+})

@@ -73,7 +73,7 @@ async function loadFile() {
     <p>Includes all profiles, private tickets, cases, signups, votes and applications. Keep backups private.</p>
     <div v-if="candidate" class="admin-box">
       <h3>Replace the current exercise?</h3>
-      <p>{{ candidate.progress.count }} saved actions · Clock +{{ candidate.cases.minute }} min</p>
+      <p>{{ candidate.progress.count }} saved {{ candidate.progress.count===1 ? 'action' : 'actions' }} · Clock +{{ candidate.cases.minute }} min</p>
       <p>Unsaved activity and unfinished exercise forms will be lost. The local save stays unchanged.</p>
       <div class="line admin-actions">
         <button class="outline" @click="candidate=undefined">Cancel</button>
@@ -91,7 +91,7 @@ async function loadFile() {
     <template v-else>
       <div class="admin-box">
         <h3>{{ config.server.name }}</h3>
-        <p>{{ session.progress.count }} actions · Clock +{{ session.cases.minute }} min</p>
+        <p>{{ session.progress.count }} {{ session.progress.count===1 ? 'action' : 'actions' }} · Clock +{{ session.cases.minute }} min</p>
         <div v-if="store && saved!==undefined" class="line admin-actions">
           <button class="primary" :disabled="busy" @click="saved ? confirmation='replace' : write()"><Save/>Save locally</button>
           <button v-if="saved && !backupOnly" class="outline" :disabled="busy" @click="review(saved.source)"><History/>Resume saved</button>

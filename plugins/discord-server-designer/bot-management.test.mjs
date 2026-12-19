@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { effectScope, ref, watch } from 'vue'
-import { readBotManagement, validateBotDraft } from './src/bot-management.ts'
-import { useBotManagement } from './src/useBotManagement.ts'
+import { effectScope, reactive, ref, watch } from 'vue'
+import { readBotManagement, saveBotManagement, validateBotDraft } from './src/bot-management.ts'
+import { useBotManagement, useBotReview } from './src/useBotManagement.ts'
 import { readAdministration, saveCommunity, simulation } from './src/administration.ts'
 import { auditPermissions } from './engine/core/permissions.ts'
 import { planVerification, planWelcome, previewWelcomeTemplate } from './engine/community/index.ts'
@@ -74,10 +74,10 @@ function fixture(prefix = '', root = '/work/Example') {
 test('reads only fixed files from a matching V1 link and preserves exact bot text, including in a wrapper', async () => {
   for (const prefix of ['', 'Example/']) {
     const { load, calls } = fixture(prefix, 'env://host/dev/work/Example')
-    assert.deepEqual(await load(), { state: 'ready', config: settings, text: source, warnings: [] })
+    assert.deepEqual(await load(), { state: 'ready', path: prefix + bot, config: settings, text: source, warnings: [] })
     assert.deepEqual(calls, [
       ['list', prefix ? 'Example' : ''], ['read', prefix + marker], ['list', prefix + 'config'],
-      ['read', prefix + bot], ['read', prefix + server], ['read', prefix + community], ['read', prefix + permissions],
+      ['read', prefix + bot], ['read', prefix + server], ['read', prefix + permissions], ['read', prefix + community],
     ])
   }
 })
@@ -169,11 +169,11 @@ test('verification requires rules only while enabled', async () => {
   assert.equal((await load()).state, 'ready')
 })
 
-async function management(t, project) {
+async function management(t, project, saveBot) {
   const identity = ref('first')
   const scope = effectScope()
   t.after(() => scope.stop())
-  const view = scope.run(() => useBotManagement(identity, project.workspace, () => project.link))
+  const view = scope.run(() => useBotManagement(identity, project.workspace, () => project.link, saveBot))
   await new Promise(resolve => watch(view.loading, resolve, { once: true }))
   return { view, identity }
 }
@@ -586,4 +586,281 @@ test('community saves recheck whether the saved switches require a verification 
   files.set(bot, JSON.stringify({ ...settings, modules: { ...settings.modules, verification: false } }))
   await save(draft)
   assert.deepEqual(writes, [[community, draft]])
+})
+
+const edited = { ...settings, modules: { ...settings.modules, tickets: true, events: false } }
+const change = JSON.stringify(edited, null, 2) + '\n'
+
+function writable(prefix = '') {
+  const project = fixture(prefix)
+  const writes = []
+  async function write(path, value) {
+    writes.push([path, value])
+    project.files.set(path, value)
+  }
+  const save = (link, value, expected, current) =>
+    saveBotManagement(project.workspace, link, value, expected, current, write)
+  return { ...project, writes, save }
+}
+
+test('saving a review replaces only the linked bot file and verifies exact canonical bytes', async () => {
+  for (const prefix of ['', 'Example/']) {
+    const { save, files, link, writes, calls, load } = writable(prefix)
+    const expected = new Map(files).set(prefix + bot, change)
+    await save(link, change, source, () => true)
+    assert.deepEqual(writes, [[prefix + bot, change]])
+    assert.deepEqual(files, expected)
+    assert.deepEqual(calls.slice(-2), [['read', prefix + bot], ['read', prefix + bot]])
+    assert.deepEqual((await load()).config, edited)
+  }
+})
+
+test('save checks the V1 link, opt-in, exact original, dependencies and canonical changes', async () => {
+  for (const [file, text] of [
+    [marker, disabled], [marker, original], [marker, undefined], [marker, '{'],
+    [bot, undefined], [bot, source + ' '], [permissions, '{}'], ['config/messages.json', '{'],
+    [server, '{}'], [community, JSON.stringify({ version: 1, welcome })],
+  ]) {
+    const { save, files, link, writes } = writable()
+    if (text === undefined) files.delete(file)
+    else files.set(file, text)
+    await assert.rejects(save(link, change, source, () => true))
+    assert.deepEqual(writes, [])
+  }
+  const { save, calls, files, link, writes } = writable()
+  for (const override of [{ legacy: true }, { root: '/foreign' }, { path: '../' + server }, { path: bot }])
+    await assert.rejects(save({ ...link, ...override }, change, source, () => true))
+  assert.deepEqual(calls, [])
+  for (const value of [change.trim(), '{', change + ' ', JSON.stringify(settings, null, 2) + '\n'])
+    await assert.rejects(save(link, value, source, () => true))
+  const off = JSON.stringify({ ...settings, modules: { ...settings.modules, verification: false } })
+  files.set(bot, off)
+  files.set(community, JSON.stringify({ version: 1, welcome }))
+  await assert.rejects(save(link, change, off, () => true), /verification rule/)
+  assert.deepEqual(writes, [])
+})
+
+test('the final comparison catches last-minute edits, rejected confirmations and link changes', async () => {
+  for (const reason of ['edited', 'cancelled', 'relinked']) {
+    const { workspace, files, save, link, writes } = writable()
+    const read = workspace.read
+    let reads = 0, current = true
+    workspace.read = async path => {
+      if (path === bot && ++reads === 2) {
+        if (reason === 'edited') files.set(bot, source + ' ')
+        if (reason === 'cancelled') current = false
+        if (reason === 'relinked') link.path = 'Example/' + server
+      }
+      return read(path)
+    }
+    await assert.rejects(save(link, change, source, () => current), /changed/)
+    assert.equal(reads, 2)
+    assert.deepEqual(writes, [])
+  }
+})
+
+test('failed writes and mismatched readback preserve the draft and never expose host exceptions', async t => {
+  for (const failed of [true, false]) {
+    const project = fixture()
+    const write = async path => {
+      if (failed) throw Error('untrusted path')
+      project.files.set(path, change + ' ')
+    }
+    const save = (...args) => saveBotManagement(project.workspace, ...args, write)
+    const { view } = await management(t, project, save)
+    view.edit(edited)
+    await view.save()
+    assert.equal(view.saving.value, false)
+    assert.equal(view.saveStatus.value, '')
+    assert.match(view.saveError.value, failed ? /Could not save/ : /Could not verify/)
+    await view.refresh(true)
+    assert.match(view.saveError.value, failed ? /Could not save/ : /Could not verify/)
+    assert.doesNotMatch(view.saveError.value, /untrusted/)
+    assert.deepEqual(view.draft.value, edited)
+    assert.deepEqual(view.switches.value, failed ? settings.modules : edited.modules)
+    await view.refresh()
+    assert.deepEqual(view.draft.value, edited)
+    view.cancel()
+    assert.equal(view.draft.value, undefined)
+  }
+})
+
+test('review captures exact original and proposed text, expires on changes and can only be used once', async t => {
+  const project = writable('Example/')
+  const { view } = await management(t, project, project.save)
+  const props = reactive(view)
+  const { review, confirm, reviewed } = useBotReview(props)
+  const input = structuredClone(edited)
+  view.edit(input)
+  review()
+  const snapshot = reviewed.value
+  assert.ok(Object.isFrozen(snapshot))
+  assert.deepEqual(snapshot, { path: 'Example/' + bot, expected: source, value: change })
+  input.modules.polls = false
+  assert.equal(view.draft.value.modules.polls, true)
+  view.edit(input)
+  view.edit(edited)
+  assert.equal(confirm(), false)
+  review()
+  await view.refresh()
+  assert.equal(confirm(), false)
+  review()
+  assert.equal(confirm(), true)
+  assert.equal(confirm(), false)
+  await Promise.all([view.save(), view.save(), view.refresh()])
+  assert.deepEqual(project.writes, [[snapshot.path, snapshot.value]])
+  assert.equal(view.draft.value, undefined)
+  assert.equal(view.saveStatus.value, 'Saved and verified Example/config/bot.json.')
+  assert.deepEqual(view.switches.value, edited.modules)
+  await view.refresh()
+  assert.deepEqual(view.switches.value, edited.modules)
+})
+
+test('external edits and withdrawn opt-in retain pending changes without writing', async t => {
+  for (const [path, replacement] of [[bot, source + ' '], [marker, disabled]]) {
+    const project = writable()
+    const { view } = await management(t, project, project.save)
+    view.edit(edited)
+    project.files.set(path, replacement)
+    await view.save()
+    assert.ok(view.saveError.value)
+    await view.refresh()
+    assert.deepEqual(view.draft.value, edited)
+    assert.equal(view.visible.value, path === bot)
+    if (path === bot) assert.match(view.validation.value, /module file changed/)
+    else assert.equal(view.switches.value, undefined)
+    await view.save()
+    assert.deepEqual(project.writes, [])
+  }
+})
+
+test('changing projects during a save invalidates the writer and discards late results, even on return', async t => {
+  const project = writable()
+  const second = fixture('Example/')
+  for (const entry of second.files) project.files.set(...entry)
+  const first = project.link
+  const gate = Promise.withResolvers()
+  let stillCurrent
+  const { view, identity } = await management(t, project, async (...args) => {
+    stillCurrent = args[3]
+    await gate.promise
+    await project.save(...args)
+  })
+  view.edit(edited)
+  const pending = view.save()
+  assert.ok(stillCurrent())
+  assert.equal(view.saving.value, true)
+  for (const link of [second.link, first]) {
+    project.link = link
+    identity.value = link.path
+    assert.equal(view.saving.value, false)
+    assert.equal(view.draft.value, undefined)
+    assert.equal(view.switches.value, undefined)
+    await new Promise(resolve => watch(view.loading, resolve, { once: true }))
+    assert.equal(view.result.value.path, link.path.replace('server.json', 'bot.json'))
+    assert.equal(stillCurrent(), false)
+  }
+  gate.resolve()
+  await pending
+  assert.deepEqual(project.writes, [])
+  assert.equal(view.saveStatus.value, '')
+  assert.equal(view.saveError.value, '')
+})
+
+test('broken messages cannot hide staff revocation and unverified samples never replace valid permissions', async t => {
+  const project = administrationFixture()
+  const { view } = await management(t, project)
+  const staff = () => simulation(layout, view.botSamples.value).profiles.find(p => p.id === 'helper').staff
+  assert.ok(staff())
+  const before = project.files.get(permissions)
+  const update = JSON.parse(before)
+  update.members[1].roleIds = []
+  project.files.set(permissions, JSON.stringify(update))
+  for (const bad of ['config/messages.json', 'config/messages.json/child.json']) {
+    project.files.set(bad, '{')
+    await view.refresh()
+    assert.ok(view.blocked.value)
+    assert.equal(staff(), false)
+    project.files.delete(bad)
+  }
+  for (const invalid of ['{', JSON.stringify({ ...update, members: [{ id: 'helper', roleIds: ['missing'] }] })]) {
+    project.files.set(permissions, invalid)
+    await view.refresh()
+    assert.equal(view.botSamples.value, undefined)
+    assert.ok(view.blocked.value)
+  }
+  project.files.set(permissions, before)
+  await view.refresh()
+  assert.ok(staff())
+})
+
+test('relinking within the same project drops the review before a writer can target the new file', async t => {
+  const project = writable()
+  const wrapper = fixture('Example/')
+  for (const entry of wrapper.files) project.files.set(...entry)
+  const { view } = await management(t, project, project.save)
+  view.edit(edited)
+  const { review, confirm } = useBotReview(reactive(view))
+  review()
+  project.link = wrapper.link
+  await view.save()
+  assert.equal(confirm(), false)
+  assert.equal(view.saving.value, false)
+  assert.equal(view.draft.value, undefined)
+  assert.deepEqual(project.writes, [])
+  await view.refresh()
+  assert.equal(view.result.value.path, 'Example/' + bot)
+})
+
+test('a late readback from a completed write never updates another project', async t => {
+  const project = writable()
+  const first = project.link
+  const wrapper = fixture('Example/')
+  for (const entry of wrapper.files) project.files.set(...entry)
+  const started = Promise.withResolvers()
+  const gate = Promise.withResolvers()
+  const read = project.workspace.read
+  project.workspace.read = async path => {
+    const text = await read(path)
+    if (path === bot && text === change) {
+      started.resolve()
+      await gate.promise
+    }
+    return text
+  }
+  const { view, identity } = await management(t, project, project.save)
+  view.edit(edited)
+  const pending = view.save()
+  await started.promise
+  assert.deepEqual(project.writes, [[bot, change]])
+  project.link = wrapper.link
+  identity.value = 'second'
+  await view.refresh()
+  gate.resolve()
+  await pending
+  assert.equal(view.saveError.value, '')
+  assert.equal(view.saveStatus.value, '')
+  assert.deepEqual(view.switches.value, settings.modules)
+  project.link = first
+  identity.value = 'first'
+  await view.refresh()
+  assert.deepEqual(view.switches.value, edited.modules)
+})
+
+test('missing or invalid switches leave the current permission audit available without enabling actions', async t => {
+  const project = administrationFixture()
+  const { view } = await management(t, project)
+  const updated = JSON.parse(project.files.get(permissions))
+  updated.members[1].roleIds = []
+  project.files.set(permissions, JSON.stringify(updated))
+  for (const value of [undefined, '{']) {
+    if (value) project.files.set(bot, value)
+    else project.files.delete(bot)
+    await view.refresh()
+    assert.ok(view.blocked.value)
+    assert.equal(view.switches.value, undefined)
+    const samples = view.botSamples.value
+    assert.deepEqual(auditPermissions(layout, samples.fixture, samples.threads)
+      .members.find(p => p.id === 'helper').roleIds, [])
+  }
 })

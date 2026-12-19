@@ -116,7 +116,8 @@ const visited = ref(false)
 const drafts = new Map<string, import('./Administration.vue').Draft>()
 const adminKey = computed(() => JSON.stringify([current.value?.id, current.value?.link?.root, current.value?.link?.path, current.value?.link?.legacy]))
 const { visible: botVisible, result: botResult, original, botSamples, draft: botDraft, loading: botLoading, switches, blocked,
-  validation, edit, cancel, refresh } = useBotManagement(adminKey, props.workspace, () => current.value?.link)
+  validation, edit, cancel, refresh, saving: botSaving, saveError: botError, saveStatus: botStatus, save: saveBot,
+} = useBotManagement(adminKey, props.workspace, () => current.value?.link, props.workspace?.saveBot.bind(props.workspace))
 watch(botVisible, visible => {
   if (!visible && managing.value && admin.value) navigate('Server design')
 })
@@ -458,7 +459,7 @@ watch(root, (el, _, onCleanup) => {
         </template>
         <WorkspacePanel ref="workspacePanel" v-if="workspace" :key="current.id" :workspace="workspace" :current="current"
           :projects="projects" :saved="saving==='Saved locally'" :paused="!!modal"
-          @changed="refresh" @bind="bind" @select="select" @add="add"/>
+          @changed="refresh(true)" @bind="bind" @select="select" @add="add"/>
         <template v-if="!admin">
         <button class="outline" title="Import configuration" @click="show('Import configuration')">
           <Upload /><span>Import</span>
@@ -497,6 +498,7 @@ watch(root, (el, _, onCleanup) => {
             @edit="choose($event,true)"/>
         </KeepAlive>
         <BotManagement v-if="admin && managing && botVisible" :result="botResult" :original="original" :draft="botDraft" :loading="botLoading"
+          :saving="botSaving" :save-error="botError" :save-status="botStatus" @save="saveBot"
           :validation="validation" @update:draft="edit" @cancel="cancel" @reload="refresh" @navigate="navigate"/>
         <Administration v-if="visited" v-show="admin && !comparing && !managing"
           :bot-samples="botSamples" :switches="switches" :blocked-reason="blocked" @refresh="refresh" :key="adminKey" :config="config" :workspace="workspace"

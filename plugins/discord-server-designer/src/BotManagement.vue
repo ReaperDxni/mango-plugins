@@ -1,37 +1,58 @@
 <script setup lang="ts">
-import { computed, nextTick } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import {
   ArrowRight, CalendarDays, ChartColumn, ChevronRight, CircleCheck, FileJson,
-  FlaskConical, Gamepad2, Gavel, MessageCircle, RefreshCw, ShieldCheck, Ticket, TriangleAlert,
+  FileCheck, FlaskConical, Gamepad2, Gavel, MessageCircle, RefreshCw, Save, ShieldCheck, Ticket, TriangleAlert,
 } from '@lucide/vue'
 import { botModuleIds, type BotConfig, type BotModuleId } from '../engine/core/bot.ts'
+import { useBotReview } from './useBotManagement'
 import type { BotManagement } from './bot-management'
 import type { Module } from './navigation'
 import './bot-management.css'
 
 const props = defineProps<{
   result?: BotManagement; original?: BotConfig; draft?: BotConfig; loading: boolean; validation?: string
+  saving?: boolean; saveError?: string; saveStatus?: string
 }>()
 const emit = defineEmits<{
-  'update:draft': [config: BotConfig]; navigate: [destination: Module]; reload: []; cancel: []
+  'update:draft': [config: BotConfig]; navigate: [destination: Module]; reload: []; cancel: []; save: []
 }>()
+
+const { reviewed, review, confirm } = useBotReview(props)
+const heading = ref<HTMLElement>()
+async function showReview() {
+  review()
+  await nextTick()
+  heading.value?.focus()
+  heading.value?.scrollIntoView({ block: 'nearest' })
+}
+function save() {
+  if (confirm()) emit('save')
+}
 
 const details = {
   welcome: { name: 'Welcome', icon: MessageCircle, destination: 'Onboarding',
-    description: 'Greet new members with the welcome template.' },
+    description: 'Greet new members with the welcome template.',
+    action: 'welcome messages for new members' },
   verification: { name: 'Verification', icon: ShieldCheck, destination: 'Onboarding',
-    description: 'Grant a member role after accepting the rules.' },
+    description: 'Grant a member role after accepting the rules.',
+    action: 'role assignments after rule acceptance' },
   tickets: { name: 'Tickets', icon: Ticket, destination: 'Tickets',
-    description: 'Open, assign and resolve support requests.' },
+    description: 'Open, assign and resolve support requests.',
+    action: 'new tickets, assignments, replies and status changes' },
   moderation: { name: 'Moderation', icon: Gavel, destination: 'Moderation',
-    description: 'Issue warnings and manage timeouts.' },
+    description: 'Issue warnings and manage timeouts.',
+    action: 'warnings, timeouts and revocations' },
   events: { name: 'Events', icon: CalendarDays, destination: 'Events',
-    description: 'Schedule events, sign up and join waitlists.' },
+    description: 'Schedule events, sign up and join waitlists.',
+    action: 'event scheduling, cancellations and registration changes' },
   polls: { name: 'Polls', icon: ChartColumn, destination: 'Polls',
-    description: 'Create polls, vote and close voting.' },
+    description: 'Create polls, vote and close voting.',
+    action: 'new polls, votes and early closure' },
   playtesting: { name: 'Playtesting', icon: Gamepad2, destination: 'Playtesting',
-    description: 'Submit and review playtest applications.' },
-} satisfies Record<BotModuleId, { name: string; icon: typeof Ticket; destination: Module; description: string }>
+    description: 'Submit and review playtest applications.',
+    action: 'applications, withdrawals and staff decisions' },
+} satisfies Record<BotModuleId, { name: string; icon: typeof Ticket; destination: Module; description: string; action: string }>
 
 const saved = computed(() => props.original ?? (props.result?.state === 'ready' ? props.result.config : undefined))
 const current = computed(() => props.draft ?? saved.value)
@@ -39,7 +60,7 @@ const changes = computed(() => botModuleIds.filter(id => saved.value?.modules[id
 const enabled = computed(() => botModuleIds.filter(id => current.value?.modules[id]).length)
 async function toggle(id: BotModuleId, event: Event) {
   const config = current.value
-  if (!saved.value || !config) return
+  if (props.saving || props.loading || !saved.value || !config) return
   const control = event.currentTarget
   emit('update:draft', { ...config, modules: { ...config.modules, [id]: !config.modules[id] } })
   // The pending changes panel can resize above the focused switch.
@@ -58,7 +79,7 @@ async function toggle(id: BotModuleId, event: Event) {
             <small class="line"><FlaskConical />Offline simulation</small>
             <h1>Bot Management</h1>
           </div>
-          <button class="outline" :disabled="loading" @click="emit('reload')"><RefreshCw />Reload</button>
+          <button class="outline" :disabled="loading || saving" @click="emit('reload')"><RefreshCw />Reload</button>
         </div>
         <p v-if="loading && !result" role="status">Reading bot settings from the linked project…</p>
         <div v-else-if="!result || result.state==='not-enabled'" class="admin-box">
@@ -71,7 +92,8 @@ async function toggle(id: BotModuleId, event: Event) {
           <p>Correct the linked project files and reload to try again.</p>
           <template v-if="draft">
             <p>Your pending changes are preserved. Delivery checks are unavailable.</p>
-            <button class="outline" @click="emit('cancel')">Cancel changes</button>
+            <p v-if="saveError" class="warn">{{ saveError }}</p>
+            <button class="outline" :disabled="saving" @click="emit('cancel')">Cancel changes</button>
           </template>
           <div v-if="result.state==='invalid-dependency'" class="line admin-actions">
             <button class="outline" @click="emit('navigate','Onboarding')">Onboarding <ArrowRight /></button>
@@ -79,24 +101,56 @@ async function toggle(id: BotModuleId, event: Event) {
           </div>
         </div>
         <div v-else-if="current" class="bot-grid">
-          <section class="admin-box bot-status">
-            <small class="line"><FileJson />config/bot.json</small>
+          <section class="admin-box bot-status" :class="{ reviewing: reviewed }">
+            <small class="line"><FileJson />{{ result.path }}</small>
+            <h2 v-if="reviewed" ref="heading" tabindex="-1">Review changes</h2>
             <h3 aria-live="polite">
               <template v-if="changes.length">{{ changes.length }} pending {{ changes.length===1 ? 'change' : 'changes' }}</template>
               <template v-else><CircleCheck />Saved settings</template>
             </h3>
             <template v-if="changes.length">
-              <div v-for="id in changes" :key="id" class="line bot-change">
-                <b>{{ details[id].name }}</b>
-                <span><span class="sr-only">Original </span>{{ saved?.modules[id] ? 'Enabled' : 'Disabled' }}</span>
-                <ArrowRight aria-hidden="true" />
-                <span><span class="sr-only">Draft </span>{{ current.modules[id] ? 'Enabled' : 'Disabled' }}</span>
+              <div v-for="id in changes" :key="id" class="bot-impact">
+                <div class="line bot-change">
+                  <b>{{ details[id].name }}</b>
+                  <span><span class="sr-only">Original </span>{{ saved?.modules[id] ? 'Enabled' : 'Disabled' }}</span>
+                  <ArrowRight aria-hidden="true" />
+                  <span><span class="sr-only">Draft </span>{{ current.modules[id] ? 'Enabled' : 'Disabled' }}</span>
+                </div>
+                <p v-if="reviewed">Offline simulations will {{ current.modules[id] ? 'allow' : 'block' }} {{ details[id].action }}.</p>
               </div>
-              <p>This draft stays in this project view. Switching projects or closing the tab clears it. Simulations use the saved settings.</p>
+              <template v-if="reviewed">
+                <p>Saving replaces only the module file shown above. Existing records and permissions stay unchanged.</p>
+                <details>
+                  <summary>Compare JSON</summary>
+                  <p>Current file</p>
+                  <pre>{{ reviewed.expected }}</pre>
+                  <p>Reviewed changes</p>
+                  <pre>{{ reviewed.value }}</pre>
+                </details>
+              </template>
+              <p v-else-if="!saving">Simulations use the saved settings. Switching projects or closing the tab clears this draft.</p>
             </template>
             <p v-else>These switches control offline actions. Existing records and permission checks stay available.</p>
-            <p v-if="validation" class="warn" role="alert">{{ validation }}</p>
-            <button v-if="changes.length" class="outline" @click="emit('cancel')">Cancel changes</button>
+            <p v-if="validation || saveError" class="warn" role="alert">{{ saveError || validation }}</p>
+            <details v-if="draft && original && validation && result.state==='ready'">
+              <summary>Compare with saved settings</summary>
+              <div v-for="id in botModuleIds" :key="id" class="line bot-change">
+                <b>{{ details[id].name }}</b>
+                <span>Saved {{ result.config.modules[id] ? 'on' : 'off' }}</span>
+                <span>Draft {{ draft.modules[id] ? 'on' : 'off' }}</span>
+              </div>
+            </details>
+            <p v-if="saving" role="status">Saving and verifying settings…</p>
+            <p v-else-if="saveStatus" class="valid" role="status">{{ saveStatus }}</p>
+            <div v-if="changes.length" class="line admin-actions">
+              <button v-if="reviewed" class="primary" :disabled="saving || loading || !!validation" @click="save">
+                <Save />Save reviewed changes
+              </button>
+              <button v-else class="primary" :disabled="saving || loading || !!validation" @click="showReview">
+                <FileCheck />Review changes
+              </button>
+              <button class="outline" :disabled="saving || loading" @click="emit('cancel')">Cancel changes</button>
+            </div>
           </section>
           <section class="bot-list">
             <div class="line bot-total">
@@ -115,7 +169,7 @@ async function toggle(id: BotModuleId, event: Event) {
               <label class="line">
                 {{ current.modules[id] ? 'Enabled' : 'Disabled' }}
                 <input type="checkbox" class="switch" role="switch" :aria-label="details[id].name"
-                  :aria-description="details[id].description" :checked="current.modules[id]"
+                  :aria-description="details[id].description" :disabled="saving || loading" :checked="current.modules[id]"
                   @change="toggle(id, $event)" @keydown.enter.prevent="toggle(id, $event)">
               </label>
             </div>

@@ -76,6 +76,8 @@ watch(sessionState, () => {
 }, { flush: 'sync' })
 const session = computed(() => restored.value ?? sessionState.value.session)
 const exercise = computed(() => paused.value?.exercise ?? session.value)
+// Keep the session intact for recovery, but never expose an unverified staff profile.
+const unverified = computed(() => !!props.blockedReason && !props.botSamples)
 watch(() => props.botSamples, next => {
   if (!next) return
   rosterWarning.value = ''
@@ -92,6 +94,7 @@ watch(() => props.botSamples, next => {
   }
 })
 function restart() {
+  if (unverified.value) return
   // A fresh session for the latest samples is already serving the read-only audit.
   confirmReload.value = false
   progressOpen.value = false
@@ -99,7 +102,7 @@ function restart() {
   generation.value++
 }
 function restore(next: Session) {
-  if (paused.value) return
+  if (paused.value || unverified.value) return
   generation.value++
   progressOpen.value = false
   restored.value = next
@@ -107,10 +110,11 @@ function restore(next: Session) {
 }
 const report = computed(() => {
   revision.value
+  if (unverified.value) return
   const s = session.value
   return s && auditPermissions(props.config, s.current(), s.threads)
 })
-const profile = computed(() => session.value?.profiles.find(p => p.id === actor.value))
+const profile = computed(() => unverified.value ? undefined : session.value?.profiles.find(p => p.id === actor.value))
 const muted = computed(() => {
   revision.value
   return session.value?.cases.muted(actor.value)
@@ -118,7 +122,7 @@ const muted = computed(() => {
 const backupProfiles = computed(() => {
   revision.value
   const current = session.value
-  if (!current || (paused.value && (!props.botSamples || props.blockedReason))) return []
+  if (unverified.value || !current || (paused.value && (!props.botSamples || props.blockedReason))) return []
   const prior = paused.value?.exercise
   return current.profiles.filter(p => p.staff && !current.cases.muted(p.id) &&
     (!prior || (prior.profiles.some(old => old.id === p.id && old.staff) && !prior.cases.muted(p.id))))
@@ -127,6 +131,7 @@ const canBackUp = computed(() => backupProfiles.value.some(p => p.id === actor.v
 watch(canBackUp, allowed => { if (!allowed) progressOpen.value = false })
 const verificationIssue = computed(() => {
   const id = draft.value.settings.verification?.roleId
+  if (unverified.value) return 'Reload valid project permissions before saving.'
   if (!id) return ''
   if (!session.value || (draft.value.source !== undefined && !samples.value))
     return 'Reload valid project permissions to verify the member role before saving.'
@@ -140,7 +145,7 @@ const checks = computed(() => {
     validateSettings(props.config, settings)
     for (const id of onboardingChannels(settings)) {
       const channel = sessionState.value.newcomer?.channels.find(c => c.channelId === id)
-      if (channel && (!channel.permissions.ViewChannel?.allowed || !channel.permissions.ReadMessageHistory?.allowed))
+      if (!unverified.value && channel && (!channel.permissions.ViewChannel?.allowed || !channel.permissions.ReadMessageHistory?.allowed))
         issues.push('New members cannot read #' + channel.name + ' in this simulation.')
     }
   } catch (e) { issues.push(problem(e)) }
@@ -200,7 +205,7 @@ async function load(discard = false) {
 }
 onMounted(() => load())
 function advance() {
-  if (paused.value || !session.value || !Number.isInteger(step.value) || step.value < 1 || step.value > 1440) return
+  if (unverified.value || paused.value || !session.value || !Number.isInteger(step.value) || step.value < 1 || step.value > 1440) return
   try {
     session.value.cases.advance(actor.value, step.value)
     revision.value++
@@ -212,7 +217,7 @@ function advance() {
   <div class="admin">
     <div class="admin-view">
       <div class="admin-tools line">
-        <small class="line"><FlaskConical />{{ paused || sessionState.error ? 'Simulation paused' : samples ? 'Offline simulation' : 'Demo profiles' }}</small>
+        <small class="line"><FlaskConical />{{ unverified || paused || sessionState.error ? 'Simulation paused' : samples ? 'Offline simulation' : 'Demo profiles' }}</small>
         <label v-if="profile" class="line">Act as
           <select v-model="actor" aria-label="Act as">
             <option v-for="p in session?.profiles" :key="p.id" :value="p.id">{{ p.id }}{{ p.staff ? ' · Staff' : '' }}</option>
@@ -226,7 +231,8 @@ function advance() {
           <input v-model.number="step" type="number" min="1" max="1440" aria-label="Minutes to advance">
           <button :disabled="!Number.isInteger(step) || step<1 || step>1440" @click="advance">Advance</button>
         </template>
-        <button v-if="paused" @click="confirmReload=!confirmReload"><RefreshCw />Restart exercise</button>
+        <button v-if="unverified" :disabled="loading" @click="emit('refresh')"><RefreshCw />Reload</button>
+        <button v-else-if="paused" @click="confirmReload=!confirmReload"><RefreshCw />Restart exercise</button>
         <button v-else title="Reload settings and reset simulation" :disabled="loading" @click="confirmReload=!confirmReload"><RefreshCw />Reload</button>
       </div>
       <ProgressPanel :policy="policy" :backup-only="!!paused" :key="JSON.stringify([switches,blockedReason,!!paused])"
@@ -234,20 +240,20 @@ function advance() {
         :store="progressStore" :config="config" :samples="samples" @restore="restore" @close="progressOpen=false"/>
       <div ref="scroll" class="scroll admin-body">
         <div class="admin-stack">
-          <div v-if="paused && confirmReload" class="admin-box">
+          <div v-if="paused && confirmReload && !unverified" class="admin-box">
             <b>Restart with the current permissions?</b>
             <p>This clears the paused exercise and unfinished practice forms. Your onboarding draft and saved backups stay intact.</p>
             <div class="line"><button class="outline" @click="confirmReload=false">Cancel</button>
               <button class="primary" @click="restart">Confirm restart</button></div>
           </div>
-          <div v-else-if="confirmReload" class="admin-box">
+          <div v-else-if="confirmReload && !unverified" class="admin-box">
             <b>Discard community edits and reset this simulation?</b>
             <div class="line"><button class="outline" @click="confirmReload=false">Cancel</button>
               <button class="primary" @click="load(true)">Discard and reload</button></div>
           </div>
           <p v-if="loading">Reading project settings…</p>
           <template v-else>
-            <div v-if="paused" role="alert" class="admin-box exercise-paused">
+            <div v-if="paused && !unverified" role="alert" class="admin-box exercise-paused">
               <PauseCircle />
               <div>
                 <b>Project permissions changed. Exercise paused.</b>
@@ -284,7 +290,7 @@ function advance() {
                 <button class="admin-tile" @click="page='Permissions'">
                   <i><Shield/></i>
                   <div><b>Check member access</b><p>Compare profiles and review permissions.</p>
-                    <small v-if="sessionState.findings?.findings.length">{{ sessionState.findings.findings.length }} access {{ sessionState.findings.findings.length===1 ? 'finding' : 'findings' }}</small>
+                    <small v-if="!unverified && sessionState.findings?.findings.length">{{ sessionState.findings.findings.length }} access {{ sessionState.findings.findings.length===1 ? 'finding' : 'findings' }}</small>
                   </div><ChevronRight/>
                 </button>
               </div>
@@ -308,6 +314,7 @@ function advance() {
                 :roles="report?.members.find(m=>m.id===actor)?.roleIds ?? []" @saved="draft.source=$event; emit('refresh')" />
               <AccessReport v-else-if="page==='Permissions' && session && report" :report="report" :actor="actor"
                 :config="config" :session="session" :findings="sessionState.findings!.findings" />
+              <p v-else-if="unverified" role="alert">{{ blockedReason }} Reload valid permissions to resume the exercise.</p>
               <p v-else-if="!paused && (!session || !profile)">Check the sample members in config/permissions.json and reload.</p>
             </template>
             <KeepAlive :key="actor + ':' + generation">

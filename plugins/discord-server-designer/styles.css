@@ -51,6 +51,12 @@
   .dsd .bot-grid .admin-box {gap:9px}
   .dsd .bot-delivery>small {margin-top:-4px}
 }
+.dsd .bot-status.reviewing {border-color:var(--lav)}
+.dsd .bot-status .admin-actions {gap:8px}
+.dsd .bot-status .admin-actions button {flex:1 1 auto;justify-content:center}
+.dsd .bot-status .bot-impact p {margin-top:4px}
+.dsd .bot-status .bot-impact+.bot-impact {padding-top:10px;border-top:1px solid var(--edge)}
+.dsd .bot-status pre {margin:0;padding:10px;background:var(--base);border-radius:8px;font-size:12px;white-space:pre-wrap;user-select:text}
 .dsd .admin,.dsd .admin-view {display:flex;flex:1;min-width:0;min-height:0}
 .dsd .admin-view {flex-direction:column}
 .dsd .admin-menu {width:clamp(185px,17%,225px);flex-shrink:0;border-right:1px solid var(--edge);background:var(--surface);padding:10px 12px}

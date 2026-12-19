@@ -1,52 +1,111 @@
 import { computed, shallowRef, ref, watch, type Ref } from 'vue'
 import { botModuleIds, type BotConfig } from '../engine/core/bot.ts'
 import { readBotManagement, validateBotDraft, type BotManagement, type ReadyBotManagement } from './bot-management.ts'
-import type { Samples } from './administration.ts'
+import { problem, type Samples } from './administration.ts'
 import type { Link, Workspace } from './workspace'
 
-export function useBotManagement(identity: Ref<string>, workspace: Workspace | undefined, link: () => Link | undefined) {
+type SaveBot = (link: Link, value: string, expected: string, current: () => boolean) => Promise<void>
+
+function snapshotConfig(config: BotConfig) {
+  return Object.freeze({ ...config, modules: Object.freeze({ ...config.modules }) })
+}
+
+// The review belongs to one open view. Even returning to the same values requires a fresh review.
+export function useBotReview(props: {
+  result?: BotManagement; draft?: BotConfig; validation?: string; loading: boolean; saving?: boolean
+}) {
+  const proposal = computed(() => {
+    if (!props.draft || props.result?.state !== 'ready' || props.validation || props.loading || props.saving) return
+    const next = validateBotDraft(props.result, props.draft)
+    if (next.state !== 'ready') return
+    return Object.freeze({ path: next.path, expected: props.result.text, value: next.text })
+  })
+  const reviewed = shallowRef<typeof proposal.value>()
+  watch(proposal, () => { reviewed.value = undefined }, { flush: 'sync' })
+  function review() { reviewed.value = proposal.value }
+  function confirm() {
+    if (!reviewed.value || reviewed.value !== proposal.value) return false
+    reviewed.value = undefined
+    return true
+  }
+  return { reviewed, review, confirm }
+}
+
+export function useBotManagement(
+  identity: Ref<string>, workspace: Workspace | undefined, link: () => Link | undefined, saveBot?: SaveBot,
+) {
   const saved = shallowRef<BotManagement>()
   const botSamples = shallowRef<Samples>()
   const baseline = shallowRef<ReadyBotManagement>()
   const draft = shallowRef<BotConfig>()
   const loading = ref(false)
   const visible = ref(false)
+  const saving = ref(false)
+  const saveError = ref('')
+  const saveStatus = ref('')
   let request = 0
+  function scope() {
+    const active = link()
+    return JSON.stringify([identity.value, workspace?.root, active?.root, active?.path, active?.legacy])
+  }
+  let project: string
 
   function cancel() {
+    if (saving.value) return
     baseline.value = undefined
     draft.value = undefined
+    saveError.value = saveStatus.value = ''
   }
 
   function edit(next: BotConfig) {
-    if (!baseline.value && saved.value?.state === 'ready') baseline.value = saved.value
-    if (!baseline.value) return
+    if (saving.value || loading.value || saved.value?.state !== 'ready') return
+    baseline.value ??= saved.value
+    saveError.value = saveStatus.value = ''
     const before = baseline.value.config.modules
     if (botModuleIds.every(id => before[id] === next.modules[id])) cancel()
-    else draft.value = next
+    else draft.value = snapshotConfig(next)
   }
 
-  async function refresh() {
-    const sequence = ++request
-    loading.value = true
+  async function load(sequence: number) {
     let samples: Samples | undefined
     const result = await readBotManagement(workspace, link(), value => { samples = value })
     if (sequence !== request) return
-    loading.value = false
-    saved.value = result
+    if (scope() !== project) return reset()
+    saved.value = result.state === 'ready'
+      ? Object.freeze({ ...result, config: snapshotConfig(result.config) })
+      : result
     botSamples.value = samples
-    if (result.state === 'not-enabled') cancel()
     if (result.state !== 'invalid-marker' && (result.state !== 'read-error' || result.optedIn))
       visible.value = result.state !== 'not-enabled'
+    return result
   }
 
-  watch(identity, (_, __, cleanup) => {
-    cleanup(() => { request++ })
+  async function refresh(background = false) {
+    // Writes can trigger file events. The save performs its own final refresh.
+    if (saving.value) return
+    const sequence = ++request
+    loading.value = true
+    const previous = saved.value
+    const result = await load(sequence)
+    if (sequence !== request) return
+    loading.value = false
+    // A delayed workspace notification after our write must not erase the confirmation.
+    if (result?.state !== 'ready' || previous?.state !== 'ready' || result.text !== previous.text)
+      saveStatus.value = ''
+    if (!background) saveError.value = ''
+  }
+
+  function reset() {
+    project = scope()
     saved.value = undefined
     botSamples.value = undefined
-    visible.value = false
+    visible.value = saving.value = false
     cancel()
     void refresh()
+  }
+  watch(scope, (_, __, cleanup) => {
+    cleanup(() => { request++ })
+    reset()
   }, { immediate: true, flush: 'sync' })
 
   const blocked = computed(() => {
@@ -59,12 +118,51 @@ export function useBotManagement(identity: Ref<string>, workspace: Workspace | u
   const validation = computed(() => {
     if (!draft.value || !baseline.value) return ''
     if (saved.value?.state !== 'ready') return blocked.value
-    if (saved.value.text !== baseline.value.text)
+    if (saved.value.text !== baseline.value.text || saved.value.path !== baseline.value.path)
       return 'The module file changed. Your draft is still here. Cancel changes to use the latest settings.'
     const check = validateBotDraft(saved.value, draft.value)
     return check.state === 'ready' ? '' : check.message
   })
+
+  async function save() {
+    if (loading.value || saving.value || validation.value || !draft.value || !baseline.value ||
+      saved.value?.state !== 'ready') return
+    if (scope() !== project) return reset()
+    const target = link()
+    if (!target || !saveBot) {
+      saveError.value = 'Saving is unavailable. Reopen this linked project in Mango.'
+      return
+    }
+    const next = validateBotDraft(saved.value, draft.value)
+    if (next.state !== 'ready') return
+    const snapshot = Object.freeze({ ...target })
+    const sequence = ++request
+    const current = () => saving.value && sequence === request && scope() === project
+    saving.value = true
+    saveError.value = saveStatus.value = ''
+    let failure = ''
+    try {
+      await saveBot(snapshot, next.text, baseline.value.text, current)
+    } catch (error) {
+      failure = problem(error)
+    }
+    if (sequence !== request) return
+    if (!current()) return reset()
+    const result = await load(sequence)
+    if (!current()) return
+    saving.value = false
+    if (failure || result?.state !== 'ready' || result.text !== next.text) {
+      saveError.value = failure || 'Could not verify the saved settings. Check the file and reload.'
+      return
+    }
+    cancel()
+    saveStatus.value = 'Saved and verified ' + result.path + '.'
+  }
+
   // The baseline is only for comparing edits. Delivery always describes the latest read.
   const original = computed(() => baseline.value?.config)
-  return { visible, result: saved, original, botSamples, draft, loading, switches, blocked, validation, edit, cancel, refresh }
+  return {
+    visible, result: saved, original, botSamples, draft, loading, switches, blocked, validation,
+    saving, saveError, saveStatus, save, edit, cancel, refresh,
+  }
 }

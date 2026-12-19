@@ -3,6 +3,7 @@ import type { MangoPluginApi, TabContext } from '../mango-plugin'
 import { replaceChecked, resolvePath, safeName, type Workspace } from './workspace'
 import type { Project, Storage } from './projects'
 import { destination, saveCommunity } from './administration'
+import { saveBotManagement } from './bot-management'
 import Dashboard from './Dashboard.vue'
 
 export function activate(mango: MangoPluginApi) {
@@ -75,6 +76,11 @@ export function activate(mango: MangoPluginApi) {
           for (const event of events) event?.dispose()
           window.removeEventListener('focus', focus)
         }
+      },
+      async saveBot(link, value, expected, current) {
+        const request = saveBotManagement(this, link, value, expected, current, write)
+        pending.add(request)
+        try { await request } finally { pending.delete(request) }
       },
       async saveCommunity(link, value, expected, config) {
         const prefix = destination(this, link)

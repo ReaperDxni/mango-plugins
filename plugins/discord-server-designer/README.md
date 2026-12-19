@@ -19,12 +19,14 @@ The sidebar groups the layout editor, community settings and simulations. Choose
 - **Administration** shows setup checks. Select a check to open its settings. In **Onboarding**, insert member, server and channel placeholders at the cursor. Review a summary of your edits alongside both JSON versions before saving.
 - In an exercise, the **Act as** shortcut switches to an available staff profile. Use the profile selector to switch back. A profile change clears unfinished forms for that profile. Submitted exercises stay available according to each profile’s access.
 
-## Bot Management (0.8.2)
+## Bot Management (0.9.0)
 
 Open an [opted-in project](CONFIGURATION.md#bot-management-files) and choose **Community → Bot Management**. In narrow tabs use **Menu**. You can also press `/`, type `bot management` and press Enter.
 
 - Check the seven saved switches and expand **Simulated delivery** warnings for the affected target and suggested fix. **Check permissions** opens the offline audit.
-- Use Space or Enter on a switch to preview its impact. **Cancel changes** clears the draft. **Reload** rechecks saved files and keeps pending changes. During a conflict, delivery warnings reflect the latest saved files. Use `/` from any module switch to search and Escape to return. Switching projects or closing the tab clears the module draft. This version only previews switch changes. To persist them edit `config/bot.json` in the project.
+- Use Space or Enter on a switch to preview its impact. **Cancel changes** clears the draft. **Reload** rechecks saved files and keeps pending changes. During a conflict, delivery warnings reflect the latest saved files. Use `/` from any module switch to search and Escape to return. Switching projects or closing the tab clears the module draft.
+- Choose **Review changes** to check the destination, affected actions and optional JSON comparison. **Save reviewed changes** replaces only the linked `config/bot.json`. The Designer reads it back before confirming success. Editing the draft or reloading requires a new review. Simulations then use the saved switches.
+- If someone edits the file, the Designer blocks a stale save. **Reload** keeps the draft. Note your intended changes before using **Cancel changes** to adopt the latest file, then reapply and review them. If verification fails, inspect the Git diff before retrying. Avoid concurrent writes.
 - **Onboarding** edits the separate welcome template and verification rule. Save a valid rule before enabling verification. Disable verification in the module file before removing its rule.
 - **Exercise** opens the selected simulation. Saved switches govern actions and progress imports. Disabled modules keep existing exercise records readable for authorized profiles.
 
