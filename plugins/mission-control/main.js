@@ -566,6 +566,7 @@ function comparator(sort, pinned, starts) {
  *   hiddenProjects project paths the person switched off
  *   query          search text
  *   showArchived   include archived chats
+ *   teams          optional chat ID to orchestrator map for the main status view
  *   hiddenGroups   keys of groups the person hid: they stay in the result, flagged `hidden`, so a menu can list them
  *   showSubagents  sub-agent chats get cards of their own; otherwise they fold into their parent's `children`
  *   openProjects   projects to give a column in project mode even when they have no chats yet
@@ -584,10 +585,11 @@ export function buildBoard({
   pinned = [],
   sort = 'urgency',
   hiddenGroups = [],
+  teams,
 }) {
   const hidden = new Set(hiddenProjects)
   const visible = (threads ?? []).filter(
-    t => (showArchived || !t.archived) && !hidden.has(t.projectPath) && (matchesQuery(t, query, [notes[t.id], ...(organizer[t.id]?.tags ?? [])].join(' ')) || (deep && (remoteMatches.has(t.id) || deepMatch(t, query)))),
+    t => (showArchived || !t.archived) && !hidden.has(t.projectPath) && (matchesQuery(t, query, [notes[t.id], teams?.get(t.id)?.name, ...(organizer[t.id]?.tags ?? [])].join(' ')) || (deep && (remoteMatches.has(t.id) || deepMatch(t, query)))),
   )
   const ids = new Set(visible.map(t => t.id))
 
@@ -635,7 +637,21 @@ export function buildBoard({
       cards: cards.filter(c => c.thread.agent === agent),
     }))
   } else {
-    const recent = hiddenGroups.includes('status:recent') ? [] : cards
+    // Reserve a single launcher per run before calculating Last used. Keep
+    // real cards in the group so counters, status filters and approvals work.
+    const groups = new Map()
+    const ordinary = []
+    for (const card of cards) {
+      const team = teams?.get(card.thread.id)
+      if (!team || team.kind === 'native') {
+        ordinary.push(card)
+        continue
+      }
+      const key = 'status:' + team.kind + ':' + team.id
+      if (!groups.has(key)) groups.set(key,{ key, title:team.name, team, cards:[] })
+      groups.get(key).cards.push(card)
+    }
+    const recent = hiddenGroups.includes('status:recent') ? [] : ordinary
       .filter(c => c.status === 'working')
       .sort((a, b) => (b.thread.updatedAt ?? 0) - (a.thread.updatedAt ?? 0))
       .slice(0, RECENT_COUNT)
@@ -646,8 +662,9 @@ export function buildBoard({
       title: col.title,
       hint: col.hint,
       status: col.key,
-      cards: col.key === 'recent' ? recent : cards.filter(c => c.status === col.key && !inRecent.has(c)),
+      cards: col.key === 'recent' ? recent : ordinary.filter(c => c.status === col.key && !inRecent.has(c)),
     })).filter(col => col.cards.length > 0 || hiddenGroups.includes('status:' + col.status))
+    columns.unshift(...groups.values())
   }
   const hiddenKeys = new Set(hiddenGroups)
   for (const col of columns) col.hidden = hiddenKeys.has(col.key)
@@ -1194,6 +1211,7 @@ export function windowActivity(chats, starts, allowSettle = false) {
     // Derive Finished in the owner, where the outcome and read state are available.
     const status = boardStatus(t)
     rows.push({ id, title, projectPath, worktree: t.worktree, agent, model, updatedAt, status,
+      team: t.team?.run ? { run:t.team.run, persona:t.team.persona } : undefined,
       canSettle: allowSettle && Boolean(settlementAction(t)),
       start: inPlay(t) ? starts.get(id) ?? runStart(t) : undefined,
       parentId: hasApproval(t) ? undefined : parentId })
@@ -1519,7 +1537,12 @@ export function activate(mango) {
     mango.ui.toast({ title: labels[m.status], body: m.config.name, kind: m.status === 'blocked' ? 'warning' : 'info',
       action: { label: 'Open', run: () => openDashboard(missionEntry(m)) } })
   })
-  const catalog = computed(() => orchestratorCatalog(runtime.missions.value, localThreads()))
+  const catalog = computed(() => {
+    const runs = mango.stores?.byId?.('orchestrator')?.runs
+    const projects = new Set(mango.workspace.openProjects())
+    return orchestratorCatalog(runtime.missions.value, threads(),
+      Array.isArray(runs) ? runs.filter(r => projects.has(r.projectPath)) : [])
+  })
   const mangoTitle = id => threads().find(t => t.id === id)?.title || 'Untitled chat'
   const totalUsage = (thread, children = []) => children.reduce((sum, c) => addUsage(sum, usageFor(c)), usageFor(thread))
 
@@ -1723,36 +1746,58 @@ export function activate(mango) {
     return { review, inspect, inspectRuns, reviewDialog }
   }
 
-  // Mango remounts views on tab changes. Keep each team's display choices for this session.
+  // Reuse the full board. Restrict its data source before any filtering,
+  // sorting, totals, previews or bulk actions. Never fall back to all chats.
+  const globalBoard = { view, patch, threads, localThreads, dismissed }
   const dashboardViews = new Map()
-  const Orchestrator = defineComponent({
+  const makeBoard = scoped => defineComponent({
     props: ['ctx'],
-    setup({ ctx }) {
-      const target = ctx.state || {}
-      const key = target.kind + ':' + target.id
-      if (!dashboardViews.has(key)) dashboardViews.set(key, ref({ list:false, folded:false }))
-      const now = ref(Date.now())
-      let timer
-      onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
-      onUnmounted(() => clearInterval(timer))
-      const { review, inspectRuns, reviewDialog } = fileReview()
-      const back = () => { missionsOpen.value = true; openBoard() }
-      const render = missionPanel(mango, runtime, now, back, {
-        catalog, target, inspectRuns, display:dashboardViews.get(key),
+    setup({ ctx } = {}) {
+      const target = scoped ? ctx?.state || {} : null
+      const key = scoped && target.kind + ':' + target.id
+      if (scoped && !dashboardViews.has(key)) {
+        dashboardViews.set(key, {
+          layout:ref({ groupBy:'status', query:'', hiddenProjects:[], hiddenGroups:[], collapsed:[],
+            order:{}, dashboard:false, showSubagents:true, showArchived:false, sort:'urgency' }),
+          display:ref({ list:false, folded:false }), dismissed:ref(new Set()),
+          focus:ref('all'), tag:ref(''), priority:ref(''), window:ref(''), period:ref('all'),
+        })
+      }
+      const session = dashboardViews.get(key)
+      const team = computed(() => scoped && catalog.value.entries.find(e => e.id === target.id && e.kind === target.kind))
+      const teamChats = computed(() => {
+        const { byChat } = catalog.value
+        const current = team.value
+        return current ? globalBoard.threads().filter(t => {
+          const owner = byChat.get(t.id)
+          return owner?.kind === current.kind && owner.id === current.id
+        }) : []
       })
-      return () => h('div', {
-        class:['mc',view.value.oled && 'mc-oled'], style:{ '--mc-radius':view.value.radius + 'px' },
-      }, view.value.privacy ? [
-        h('div', { class:'mc-top' }, ['Mission Control · Privacy', action('Show chats', () => patch({ privacy:false }))]),
-      ] : [render(), review.value ? reviewDialog() : null])
-    },
-  })
-
-  const Board = defineComponent({
-    setup() {
+      const threads = scoped ? () => teamChats.value : globalBoard.threads
+      const localThreads = scoped ? () => threads().filter(t => !t.remoteWindow) : globalBoard.localThreads
+      const dismissed = session?.dismissed || globalBoard.dismissed
+      const view = scoped ? computed(() => ({ ...globalBoard.view.value, ...session.layout.value })) : globalBoard.view
+      const patch = scoped ? changes => {
+        const shared = {}
+        for (const [k,v] of Object.entries(changes)) {
+          if (Object.hasOwn(session.layout.value,k) || ['phoneLayout','compact','size','manual','projectsBar','showSummary'].includes(k)) {
+            session.layout.value[k] = v
+          } else shared[k] = v
+        }
+        if (Object.keys(shared).length) globalBoard.patch(shared)
+      } : globalBoard.patch
+      const setQuery = query => {
+        if (scoped) session.layout.value.query = query
+        else view.value = { ...view.value, query }
+      }
+      const detailsOpen = ref(false)
+      const showMain = directory => { missionsOpen.value = directory; openBoard() }
       // Relative times ("4m") need a clock; the chats themselves are reactive on their own.
       const now = ref(Date.now())
-      const openMissions = () => { missionsOpen.value = true }
+      const openMissions = () => {
+        if (scoped) showMain(true)
+        else missionsOpen.value = true
+      }
       const narrow = ref(false)
       const phone = computed(() => narrow.value || view.value.phoneLayout)
       let observer
@@ -1797,12 +1842,13 @@ export function activate(mango) {
           }
         },
       })
-      const projectPaths = computed(() => [...new Set([...mango.workspace.openProjects(), ...threads().map(t => t.projectPath)])])
+      const projectPaths = computed(() => scoped ? (team.value ? [team.value.project] : [])
+        : [...new Set([...mango.workspace.openProjects(), ...threads().map(t => t.projectPath)])])
       const labels = computed(() => projectLabels(projectPaths.value))
-      const windowFilter = ref('')
+      const windowFilter = session?.window || ref('')
       const inWindow = t => !windowFilter.value || (t.remoteWindow || selfId) === windowFilter.value
-      const tagFilter = ref('')
-      const priorityFilter = ref('')
+      const tagFilter = session?.tag || ref('')
+      const priorityFilter = session?.priority || ref('')
       const asleep = t => !inPlay(t) && (meta.value[t.id]?.until ?? 0) > clock.value
       const organized = computed(() => Object.fromEntries(threads().map(t => {
         const saved = meta.value[t.id]
@@ -1835,14 +1881,15 @@ export function activate(mango) {
           query: view.value.query,
           notes: notes.value, organizer: organized.value, deep: view.value.deep, waitTime: waitStart, remoteMatches: remoteMatches.value,
           showArchived: view.value.showArchived,
-          showSubagents: Boolean(mango.settings.get('showSubagents')),
-          openProjects: windowFilter.value && windowFilter.value !== selfId ? [] : mango.workspace.openProjects(),
+          teams: scoped ? null : catalog.value.byChat,
+          showSubagents: scoped ? view.value.showSubagents : Boolean(mango.settings.get('showSubagents')),
+          openProjects: windowFilter.value && windowFilter.value !== selfId ? [] : scoped ? projectPaths.value : mango.workspace.openProjects(),
           pinned: pinned.value,
           sort: view.value.sort,
           hiddenGroups: view.value.hiddenGroups,
         }),
       )
-      const focus = ref('all')
+      const focus = session?.focus || ref('all')
       const visible = computed(() => {
         const groups = columns.value.filter(c => !c.hidden)
         if (phone.value) groups.sort((a,b) => Number(b.status==='waiting') - Number(a.status==='waiting'))
@@ -1850,7 +1897,7 @@ export function activate(mango) {
       })
       const dashboard = computed(() => filterCards(visible.value, pinned.value, focus.value))
 
-      const period = ref('all')
+      const period = session?.period || ref('all')
       const scopedChats = computed(() => threads().filter(t => inWindow(t) && !view.value.hiddenProjects.includes(t.projectPath)))
       const rates = computed(() => {
         if (!view.value.estimate) return {}
@@ -2103,7 +2150,7 @@ export function activate(mango) {
       }
       const paletteView = chats => {
         const options = [
-          ['New chat', () => newChat()],
+          ...(scoped ? [] : [['New chat', () => newChat()]]),
           ['Select visible chats', () => { picked.value = new Set(chats.filter(t => !t.remoteWindow).map(t => t.id)) }],
           ['Mark visible results read', () => chats.filter(t => boardStatus(t) === 'finished').forEach(markRead)],
           phone.value ? ['Filters and display', () => showPane('filters','Filters and display')]
@@ -2356,7 +2403,7 @@ export function activate(mango) {
             line(agentLabel(entry.agent), entry.model, modeNames[entry.mode],
               action('Create draft', () => {
                 if (!p.project) return
-                const blank = localThreads().find(t=>t.projectPath === p.project && !t.archived && !t.worktree &&
+                const blank = globalBoard.localThreads().find(t=>t.projectPath === p.project && !t.archived && !t.worktree &&
                   !t.parentId && t.title === 'New chat' && !t.messages.length)
                 if (blank && mango.chat.draft?.(blank.id)) {
                   p.error = 'There is already a draft in this project. Save or send it first.'
@@ -2462,12 +2509,12 @@ export function activate(mango) {
         const multiple = filtered && selected.length !== 1
         return h('div',{class:'mc-top'},[
           h('div',{class:'mc-phone-title'},[h('div',{class:'mc-title'},'Mission Control'),summary]),
-          icon('Missions','network',openMissions),
+          !scoped && icon('Missions','network',openMissions),
           icon('Filters and display','sliders-horizontal',()=>showPane('filters','Filters and display'),hasFilters),
-          icon('New chat','plus',()=>newChat()),
+          !scoped && icon('New chat','plus',()=>newChat()),
           h('div',{class:'mc-phone-search'},[
             h('input',{class:'mc-search',type:'search',placeholder:'Search chats','aria-label':'Filter chats',
-              value:view.value.query,onInput:e=>{view.value={...view.value,query:e.target.value}}}),
+              value:view.value.query,onInput:e=>setQuery(e.target.value)}),
             projects.length > 1 || filtered ? h('select', {
               'aria-label':'Project',value:multiple ? '*' : filtered ? selected[0] : '',
               onChange:e=>selectProject(e.target.value || null),
@@ -2582,12 +2629,15 @@ export function activate(mango) {
       }
 
       const dashboardLink = id => {
-        const entry = catalog.value.byChat.get(id)
+        const entry = !scoped && catalog.value.byChat.get(id)
         return entry ? line(action('Orchestrator dashboard', () => openDashboard(entry))) : null
       }
       const overlaps = computed(() => sharedEdits(localThreads()))
-      const { review, inspect, reviewDialog } = fileReview()
-      const renderMissions = missionPanel(mango, runtime, now, () => { missionsOpen.value = false }, { catalog, openDashboard })
+      const { review, inspect, inspectRuns, reviewDialog } = fileReview()
+      const renderMissions = missionPanel(mango, runtime, now, () => {
+        if (scoped) detailsOpen.value = false
+        else missionsOpen.value = false
+      }, { catalog, openDashboard, target, inspectRuns, display:session?.display })
       const card = ({ thread, children, status }, col, ids) => {
         const id = thread.id
         const option = settlement(thread)
@@ -2613,6 +2663,7 @@ export function activate(mango) {
             view.value.showMeta ? h('span', { class: 'mc-meta' }, [agentLabel(thread.agent), thread.model].filter(Boolean).join(' · ')) : null,
           ]),
           view.value.showTags ? tagChips(thread) : null,
+          !col.team && dashboardLink(id),
           h('div', { class:'mc-foot' }, [
             h('span',{class:'mc-meta'},'↗ '+windowLabel(thread.remoteWindow)+' · '+statusLabel(status)),
             mango.settings.get('showUsage') && thread.stats?.all?.tokens ? h('span',{title:usageLine(thread.stats.all)},formatTokens(thread.stats.all.tokens)+' tokens') : null,
@@ -2730,7 +2781,7 @@ export function activate(mango) {
                   : null,
               ])
             : null,
-          dashboardLink(id),
+          !col.team && dashboardLink(id),
           children.length
             ? h('div', { class: 'mc-sub' }, `${children.length} sub-agent${children.length === 1 ? '' : 's'}${working ? ` · ${working} running` : ''}`)
             : null,
@@ -2835,7 +2886,7 @@ export function activate(mango) {
         return projects
       })
       const orchestratorBadge = path => {
-        const missions = runningByProject.value.get(path)
+        const missions = !scoped && runningByProject.value.get(path)
         if (!missions) return null
         const multiple = missions.length > 1
         const label = multiple ? missions.length + ' orchestrators running' : 'Orchestrator running'
@@ -2852,10 +2903,52 @@ export function activate(mango) {
         }, [h('span', { class: 'mc-pip', 'aria-hidden': 'true' }), label])
       }
 
+      const teamHeader = () => {
+        const entry = team.value
+        const currentRun = entry?.kind === 'mango' && mango.stores?.byId?.('orchestrator')?.current?.(entry.project)
+        const workspace = mango.stores?.workspace
+        const showRun = currentRun && currentRun.id === entry.id && workspace?.setActiveProject && mango.stores.threads?.show
+        return h('div', { class:'mc-team-header' }, [
+          action('← All chats', () => showMain(false)),
+          entry && h(Icon, { icon:'network' }),
+          entry && h('strong', { class:'mc-heading', title:entry.name }, entry.name),
+          entry && h('span', { class:'mc-meta' }, teamSummary(entry)),
+          h('div', { class:'mc-spacer' }),
+          action('Missions', openMissions),
+          entry && entry.kind !== 'mango' ? action('Team details', () => { detailsOpen.value = true }) : null,
+          showRun ? action('Open in Mango', () => {
+            workspace.setActiveProject(entry.project)
+            mango.stores.threads.show('orchestrator\u0001' + entry.project)
+          }) : null,
+        ])
+      }
+      const visibleCards = col => {
+        if (!col.team || view.value.privacy || focus.value !== 'all' || view.value.query ||
+          tagFilter.value || priorityFilter.value || windowFilter.value) return col.cards
+        return col.cards.filter(c => ['waiting','finished','error'].includes(c.status))
+      }
+      const teamGroup = col => {
+        const entry = col.team
+        const names = col.cards.map(c => c.thread.title).filter(Boolean)
+        const visible = visibleCards(col)
+        const ids = visible.map(c => c.thread.id)
+        return h('section', { class:'mc-group mc-team', key:col.key }, [
+          h('button', { type:'button', class:'mc-team-launch', onClick:() => openDashboard(entry) }, [
+            h('span', { class:'mc-m-rank' }, h(Icon, { icon:'network' })),
+            h('span', { class:'mc-team-description' }, [
+              h('strong', { class:'mc-heading' }, 'Orchestrator · ' + entry.name),
+              h('span', { class:'mc-heading' }, teamSummary(entry) + ' · ' + names.join(' · ')),
+            ]),
+            h('span', { class:'mc-m-open' }, 'Open Mission Control ↗'),
+          ]),
+          visible.length ? h('div', { class:'mc-cards' }, visible.map(c => card(c,col,ids))) : null,
+        ])
+      }
       const filteredFolds = ref([])
       const group = col => {
         const filtering = focus.value !== 'all' || Boolean(view.value.query) ||
           (phone.value && Boolean(tagFilter.value || priorityFilter.value || windowFilter.value))
+        if (col.team) return teamGroup(col)
         const folds = filtering ? filteredFolds.value : view.value.collapsed
         const collapsed = folds.includes(col.key)
         const order = new Map((view.value.manual && view.value.order[col.key] || []).map((id, i) => [id, i]))
@@ -2878,7 +2971,7 @@ export function activate(mango) {
             col.projectPath ? orchestratorBadge(col.projectPath) : null,
             finished.length ? action('Review',()=>startReview(finished.map(c=>c.thread))) : null,
             finished.length ? action('Mark all read', () => finished.forEach(c => markRead(c.thread))) : null,
-            col.projectPath && mango.workspace.openProjects().includes(col.projectPath)
+            !scoped && col.projectPath && mango.workspace.openProjects().includes(col.projectPath)
               ? h(IconButton, { label: 'New chat in this project', size: 'sm', onClick: () => newChat(col.projectPath) }, () => h(Icon, { icon: 'plus' }))
               : null,
             h('span', { class: 'mc-hide' }, h(IconButton, { label: `Hide ${col.title}`, size: 'sm', onClick: () => toggleGroup(col.key) }, () => h(Icon, { icon: 'eye-off' }))),
@@ -3006,9 +3099,11 @@ export function activate(mango) {
         ...(list.some(canRetry)
           ? [['Retry all failed…', () => retryAll(list)]] : []),
         ['Missions', openMissions],
-        ['Templates', () => showPane('templates','Agent templates',{project:mango.workspace.activeProject()})],
-        ['Automations', () => showPane('rules','Automation rules',
-          { trigger:'finished', project:'', contains:'', operation:'tag', tag:'Review', delay:'5', days:'7' })],
+        ...(scoped ? [] : [
+          ['Templates', () => showPane('templates','Agent templates',{project:mango.workspace.activeProject()})],
+          ['Automations', () => showPane('rules','Automation rules',
+            { trigger:'finished', project:'', contains:'', operation:'tag', tag:'Review', delay:'5', days:'7' })],
+        ]),
         ['Health & windows', () => showPane('health','Health & windows')],
         ['Save workspace profile…', saveProfile],
         ...(view.value.profiles || []).map(x=>['Profile · ' + x.name, () => patch(x.settings)]),
@@ -3019,7 +3114,7 @@ export function activate(mango) {
         ...threads().filter(t=>t.status==='running' && (liveOf(t.id)?.reconnecting || clock.value-t.updatedAt>300000)).map(t=>
           line(t.title,liveOf(t.id)?.reconnecting?'Reconnecting':'Quiet · '+ago(t.updatedAt,clock.value),action('Open',()=>{closePane();open(t.id)}))),
         ...threads().filter(asleep).map(t=>line('Snoozed',t.title,action('Restore',()=>editMeta(t.id,{until:0})))),
-        ...[...sequences.value].map(([id,job])=>line(mangoTitle(id),job.pending.length+' pending',action('Cancel remaining',()=>{job.cancelled=true}))),
+        ...[...sequences.value].filter(([id]) => editing(id)).map(([id,job])=>line(mangoTitle(id),job.pending.length+' pending',action('Cancel remaining',()=>{job.cancelled=true}))),
         ...(view.value.profiles || []).map(x=>line('Profile · '+x.name,action('Delete',()=>patch({ profiles:view.value.profiles.filter(y=>y!==x) })))),
       ]
       const awayStrip = chats => {
@@ -3098,8 +3193,8 @@ export function activate(mango) {
                 onChange: e => applyEditMode(mango.stores.threads, eligible, e.target.checked),
               }),
             ]),
-            h('small', {}, 'All open projects, including hidden chats. Off sets Ask. Excludes archived chats, sub-agents, Plan and Full auto. Takes effect next run.'),
-            toggle('Auto-accept edits in new chats', 'editsForNew', !modesAvailable || !mango.chat.onThreadCreated),
+            h('small', {}, (scoped ? 'This team only.' : 'All open projects, including hidden chats.') + ' Off sets Ask. Excludes archived chats, sub-agents, Plan and Full auto. Takes effect next run.'),
+            !scoped && toggle('Auto-accept edits in new chats', 'editsForNew', !modesAvailable || !mango.chat.onThreadCreated),
             toggle('Show permission mode on cards', 'showMode'),
           ]),
           section('Notifications', [
@@ -3152,7 +3247,7 @@ export function activate(mango) {
           windowFilter.value && windowName(windowFilter.value), tagFilter.value, priorityFilter.value,
           focus.value !== 'all' && !phoneStatuses.includes(focus.value) && counts.find(c=>c[0]===focus.value)?.[1],
         ].filter(Boolean) : []
-        const activeCards = shown.flatMap(c => c.cards).map(c => c.thread)
+        const activeCards = shown.flatMap(visibleCards).map(c => c.thread)
         const chosen = activeCards.filter(t => !t.remoteWindow && picked.value.has(t.id))
         const hiddenPicks = picked.value.size - chosen.length
         if (view.value.privacy) return h('div', { class:['mc',phone.value && 'mc-phone'], onVnodeMounted:observeWidth }, [
@@ -3171,7 +3266,7 @@ export function activate(mango) {
             ]) : null
           })),
         ])
-        if (missionsOpen.value) return h('div', {
+        if (scoped ? detailsOpen.value : missionsOpen.value) return h('div', {
           class: ['mc', phone.value && 'mc-phone', view.value.oled && 'mc-oled'],
           key: 'missions', onVnodeMounted: observeWidth, style: { '--mc-radius': view.value.radius + 'px' },
         }, [renderMissions()])
@@ -3204,11 +3299,12 @@ export function activate(mango) {
             ].filter(Boolean).join(' · '))
           : null
         return h('div', { onVnodeMounted:observeWidth, tabindex: -1, style:{'--mc-radius':view.value.radius+'px','--mc-spacing':view.value.spacing+'px'}, class: ['mc', phone.value && 'mc-phone', view.value.oled && 'mc-oled', view.value.highlights && 'mc-highlights', view.value.compact && 'mc-compact', !phone.value && view.value.dashboard && 'mc-dashboard'], onKeydown: onKey }, [
+          scoped && teamHeader(),
           phone.value ? phoneHeader(projects,selected,hasFilters,summary) : h('div', { class: 'mc-top' }, [
             h('div', { class: 'mc-title' }, 'Mission Control'),
             summary,
             h('div', { class: 'mc-spacer' }),
-            action('Missions', openMissions),
+            !scoped && action('Missions', openMissions),
             action(view.value.dashboard ? 'Exit dashboard' : 'Dashboard', () => patch({ dashboard: !view.value.dashboard })),
             h('button', { type: 'button', class: 'mc-text-btn mc-display',
               'aria-expanded': String(displayOpen.value),
@@ -3228,9 +3324,9 @@ export function activate(mango) {
             seg([['status', 'Status'], ['project', 'Project'], ['agent', 'Agent']], view.value.groupBy, v => patch({ groupBy: v })),
             h('input', {
               class: 'mc-search', type: 'search', placeholder: 'Filter  /', 'aria-label': 'Filter chats', value: view.value.query,
-              onInput: e => { view.value = { ...view.value, query: e.target.value } },
+              onInput: e => setQuery(e.target.value),
             }),
-            h(Button, { variant: 'primary', size: 'sm', onClick: () => newChat() }, () => [h(Icon, { icon: 'plus' }), 'New chat']),
+            !scoped && h(Button, { variant: 'primary', size: 'sm', onClick: () => newChat() }, () => [h(Icon, { icon: 'plus' }), 'New chat']),
           ]),
           pane.value ? drawPane() : null,
           awayStrip(scopedChats.value),
@@ -3304,7 +3400,11 @@ export function activate(mango) {
             }, [h(Icon, { icon: 'plus' }), h('span', { class: 'mc-heading' }, labels.value.get(col.projectPath) ?? col.title)])),
           ]) : null,
           h('div', { class: 'mc-layout' }, [
-            empty
+            scoped && empty
+              ? h('div', { class:'mc-none' }, team.value?.mission
+                ? ['No team chats yet.', action('View mission', () => { detailsOpen.value = true })]
+                : team.value ? 'No team chats yet.' : runtime.loading.value ? 'Loading dashboard…' : 'Dashboard unavailable')
+              : empty
               ? h('div', { class: 'mc-none' }, [
                   h('div', {}, 'No chats yet. Start one and it shows up here.'),
                   h(Button, { variant: 'primary', onClick: () => newChat() }, () => 'New chat'),
@@ -3324,14 +3424,14 @@ export function activate(mango) {
   })
 
   mango.ui.tabs.register({
-    id: 'orchestrator', icon: 'network', header: 'none', restore: true, view: { component: Orchestrator },
+    id: 'orchestrator', icon: 'network', header: 'none', restore: true, view: { component: makeBoard(true) },
   })
   mango.ui.tabs.register({
     id: 'board',
     icon: 'layout-dashboard',
     header: 'none',
     restore: true,
-    view: { component: Board },
+    view: { component: makeBoard(false) },
   })
 
   const openBoard = () => {
@@ -3417,6 +3517,7 @@ export function activate(mango) {
     if (status === 'running' && meta.value[threadId]?.until) editMeta(threadId, { until: 0 })
     if (status === 'error') runRules(current, 'error')
     dismissed.value.delete(threadId)
+    for (const session of dashboardViews.values()) session.dismissed.value.delete(threadId)
     if (!view.value.notifications || view.value.privacy) return
     if (status === 'error' && view.value.sound) chime(status)
     if (status === 'waiting' && mango.settings.get('notifyWaiting')) {
@@ -4520,7 +4621,7 @@ function missionEntry(m) {
 }
 
 // Index by identity, including earlier attempts. Only inspect full chat histories for the open dashboard.
-export function orchestratorCatalog(missions, chats) {
+export function orchestratorCatalog(missions, chats, runs = []) {
   const entries = missions.map(missionEntry)
   const byChat = new Map(), children = new Map()
   for (const entry of entries) {
@@ -4528,13 +4629,36 @@ export function orchestratorCatalog(missions, chats) {
       if (chatId) byChat.set(chatId,entry)
     }
   }
+  // Mango's orchestrator creates sibling chats, one per persona. A run can
+  // predate its first chat, and other windows may only have Thread.team.
+  const teams = new Map(), assigned = new Map()
+  function addRun(id, project, run) {
+    const name = run?.title?.trim() || clip(run?.goal?.trim().split('\n')[0] || '',80) || projectLabel(project)
+    const entry = { kind:'mango', id, project, name, run, status:run?.status || 'idle', chatCount:0 }
+    teams.set(id,entry)
+    entries.push(entry)
+    return entry
+  }
+  for (const run of runs) {
+    if (!run?.id || !run.projectPath) continue
+    const entry = addRun(run.id,run.projectPath,run)
+    for (const id of Object.values(run.chats || {})) assigned.set(id,entry)
+  }
   for (const t of chats) {
+    const id = t.team?.run
+    const entry = id ? teams.get(id) || addRun(id,t.projectPath) : assigned.get(t.id)
+    if (entry && entry.project === t.projectPath && !byChat.has(t.id)) {
+      byChat.set(t.id,entry)
+      entry.chatCount++
+      const status = boardStatus(t)
+      if (!entry.run && (status === 'waiting' || (status === 'running' && entry.status !== 'waiting'))) entry.status = status
+    }
     if (!t.parentId) continue
     if (!children.has(t.parentId)) children.set(t.parentId,[])
     children.get(t.parentId).push(t)
   }
   for (const t of chats) {
-    if (t.parentId || t.simulated || t.archived || byChat.has(t.id) || !children.has(t.id)) continue
+    if (t.remoteWindow || t.parentId || t.simulated || t.archived || byChat.has(t.id) || !children.has(t.id)) continue
     const entry = { kind:'native', id:t.id, name:t.title || 'Untitled chat', project:t.projectPath,
       status:boardStatus(t), root:t, chatCount:1 }
     entries.push(entry)
@@ -4543,10 +4667,10 @@ export function orchestratorCatalog(missions, chats) {
   // Map iteration also visits descendants appended during the walk.
   for (const [id,entry] of byChat) {
     for (const child of children.get(id) || []) {
-      if (byChat.has(child.id)) continue
+      if (byChat.has(child.id) || (child.projectPath && child.projectPath !== entry.project)) continue
       byChat.set(child.id,entry)
+      if (!entry.mission) entry.chatCount++
       if (entry.kind === 'native') {
-        entry.chatCount++
         const status = boardStatus(child)
         if (status === 'waiting' || (status === 'running' && entry.status !== 'waiting')) entry.status = status
       }
@@ -4555,14 +4679,38 @@ export function orchestratorCatalog(missions, chats) {
   return { entries, byChat, children }
 }
 
+function teamSummary(entry) {
+  const phases = entry.run?.phases
+  const state = entry.run?.archived ? 'Archived' : entry.status === 'working' ? 'Idle'
+    : entry.status.charAt(0).toUpperCase() + entry.status.slice(1)
+  return [entry.name !== projectLabel(entry.project) && projectLabel(entry.project), state,
+    phases?.length && phases.filter(p => p.status === 'done').length + ' / ' + phases.length + ' phases',
+  ].filter(Boolean).join(' · ')
+}
+
 const MISSION_CSS = `
+.mc-team-header, .mc .mc-team-launch { display:flex; align-items:center; gap:var(--space-3); font-size:var(--text-sm); }
+.mc-team-header { flex:none; flex-wrap:wrap; padding:12px var(--space-6); border-bottom:1px solid var(--line-soft); background:var(--bg-panel); }
+.mc-team-header svg { width:16px; height:16px; color:var(--accent-ink); }
+.mc-team-header .mc-heading { max-width:min(100%,520px); }
+.mc-team { display:grid; gap:var(--space-3); grid-template-columns:minmax(0,1fr); }
+.mc .mc-team-launch { min-width:0; text-align:left; font-family:inherit; border:1px solid var(--line-soft); background:var(--bg-panel); color:inherit; border-radius:var(--radius-lg); padding:14px; cursor:pointer; }
+.mc-team-launch:is(:hover,:focus-visible) { border-color:var(--accent-line); background:var(--bg-hover); }
+.mc-team-description { display:grid; min-width:0; gap:5px; flex:1; color:var(--fg-muted); }
+.mc-team-description strong { font-size:var(--text-md); color:var(--fg); }
+.mc-phone .mc-team-launch { flex-wrap:wrap; gap:8px; }
+.mc-phone .mc-team-description { flex-basis:70%; }
+.mc-phone .mc-team-header { gap:8px; padding:10px 12px; }
+.mc-phone .mc-team-header .mc-heading { flex:1; }
+.mc-phone .mc-team-header .mc-meta { width:100%; }
+
 .mc-missions { flex:1; min-height:0; overflow:auto; container-type:inline-size; line-height:1.45; font-size:var(--text-sm); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .mc-missions .mc-top { padding-bottom:var(--space-4); border-bottom:1px solid var(--line-soft); }
 .mc-m-directory { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(315px,100%),1fr)); gap:12px; }
 .mc-m-directory button { white-space:normal; grid-template-rows:auto 1fr auto auto; color:inherit; font:inherit; text-align:left; cursor:pointer; border:1px solid var(--line-soft); overflow-wrap:anywhere; }
 .mc-m-directory button:hover { border-color:var(--accent-line); background:var(--bg-hover); }
 .mc-m-directory strong { font-size:var(--text-md); }
-.mc-m-directory .mc-m-open { color:var(--accent-ink); font-size:var(--text-xs); font-weight:550; }
+.mc-m-open { color:var(--accent-ink); font-size:var(--text-xs); font-weight:550; }
 .mc-missions :is(summary, input[type=checkbox]) { cursor:pointer; }
 .mc-missions summary { padding:5px 0; font-weight:550; }
 .mc-missions summary:hover { color:var(--accent); }
@@ -5138,10 +5286,10 @@ export function missionPanel(mango, runtime, clock, close, { catalog, target, op
   }
   const directory = entries => {
     const labels = projectLabels([...new Set(entries.map(e => e.project))])
-    return stack(h('h2', {}, 'Orchestrator dashboards'),
-      h('div', { class:'mc-m-directory' }, entries.map(entry => {
+    const section = (title, items) => items.length ? stack(h('h2', {}, title),
+      h('div', { class:'mc-m-directory' }, items.map(entry => {
         const { mission:m, root } = entry
-        const progress = !m ? entry.chatCount + ' chats' : !m.tasks.length ? 'No assignments yet'
+        const progress = !m ? entry.chatCount + (entry.chatCount === 1 ? ' chat' : ' chats') : !m.tasks.length ? 'No assignments yet'
           : m.tasks.filter(t => t.status === 'completed').length + ' / ' + m.tasks.length + ' complete'
         return h('button', {
           type:'button', class:'mc-m-box', key:entry.kind + ':' + entry.id, disabled:busy.value,
@@ -5149,10 +5297,17 @@ export function missionPanel(mango, runtime, clock, close, { catalog, target, op
         }, [
           line(note(labels.get(entry.project)), space(), flag(entry.status)),
           h('strong', {}, entry.name),
-          note((m ? 'Mission' : 'Provider-managed') + ' · ' + providerName(m?.config || root)),
-          line(note(progress), space(), h('span', { class:'mc-m-open' }, 'Open dashboard ↗')),
+          note(entry.kind === 'mango' ? (entry.run?.personas || []).map(p => p.name).join(' · ') || 'Mango Orchestrator'
+            : (m ? 'Mission' : 'Provider-managed') + ' · ' + providerName(m?.config || root)),
+          line(note(progress), space(), h('span', { class:'mc-m-open' }, 'Open Mission Control ↗')),
         ])
-      })))
+      }))) : null
+    return stack(
+      section('Mango orchestrators', entries.filter(e => e.kind === 'mango' && !e.run?.archived)),
+      section('Missions', entries.filter(e => e.kind === 'mission')),
+      section('Provider-managed teams', entries.filter(e => e.kind === 'native')),
+      section('Archived orchestrators', entries.filter(e => e.run?.archived)),
+    )
   }
   return () => {
     const { entries } = catalog.value
@@ -5182,8 +5337,8 @@ export function missionPanel(mango, runtime, clock, close, { catalog, target, op
       }
     } }, [
       h('div', { class:'mc-top' }, [
-        action(target || (creating.value && entries.length) ? '← Missions' : '← Chats', back),
-        h('div', { class:'mc-title' }, target ? 'Orchestrator dashboard' : 'Missions'),
+        action(target ? '← Mission Control' : (creating.value && entries.length) ? '← Missions' : '← Chats', back),
+        h('div', { class:'mc-title' }, target ? 'Team details' : 'Missions'),
         space(), !loading && !target && !creating.value ? action(draft.value ? 'Continue draft' : 'New mission', openDraft, true) : null,
       ]),
       h('div', { class:'mc-m-body mc-m-stack', key:creating.value ? 'new' : 'dashboards' }, [

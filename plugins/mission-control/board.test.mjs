@@ -16,7 +16,7 @@ function board(state, projects = ['/a', '/b']) {
     },
     settings: { get: key => key === 'showUsage', onChange: noop }, theme: { addStyles: noop },
     storage: { get: key => state[key], set: (key, value) => { state[key] = structuredClone(value) } },
-    workspace: { activeProject: () => projects[0], openProjects: () => projects }, stores: { threads: state.store ?? {}, byId: () => undefined },
+    workspace: { activeProject: () => projects[0], openProjects: () => projects }, stores: { threads: state.store ?? {}, byId: id => id === 'orchestrator' ? state.orchestrator : undefined },
     data: state.data, commands: registry, shortcuts: registry, onDispose: state.onDispose ?? noop, onBeforeClose: noop,
     chat: { get: id => state.threads?.find(t => t.id === id), list: () => state.threads ?? [], onAgentEvent: fn => { agentEvent = fn }, slashCommands: registry, onStatusChange: fn => { statusEvent = fn }, onTurnEnd: fn => { endEvent = fn }, send: state.send },
     ui: {
@@ -75,34 +75,41 @@ test('a folded project links to its running missions and keeps the original chat
   b.fromDirectory('North')
   assert.equal(b.views.get('orchestrator').restore, true)
   assert.deepEqual(b.opened.at(-1), { id:'orchestrator', key:'mission:North', title:'North', state:{ kind:'mission',id:'North' } })
+  assert.equal(b.find(n => n.props?.class === 'mc-card-title').children, 'North · Lead Developer')
+  assert.ok(!b.find(n => n.children === 'South · Lead Developer'))
+  b.click('Team details')
   await resume()
-  await b.click('← Missions')
-  await b.click('← Chats')
+  await b.click('← Mission Control')
+  await b.click('← All chats')
   const project = b.find(n => n.props?.key === 'project:/b')
   const header = project.children[0].children
   assert.equal(header.find(n => n.props?.class === 'mc-count').children, '2')
   assert.equal(header.find(n => n.props?.class === 'mc-action mc-orchestrator').children[1], 'Orchestrator running')
   assert.equal(project.children[1], null)
   badge().props.onClick()
+  b.click('Team details')
   assert.equal(b.find(n => n.type === 'h2').children, 'North')
   assert.deepEqual(b.opened.at(-1), b.opened[0])
   b.click('Assignments')
-  await b.click('← Missions')
+  await b.click('← Mission Control')
+  await b.click('Missions')
   b.fromDirectory('South')
   assert.equal(b.opened.at(-1).key, 'mission:South')
+  b.click('Team details')
   assert.equal(b.find(n => n.children === 'Orchestrator').props['aria-pressed'], 'true')
   await resume()
-  await b.click('← Missions')
-  await b.click('← Chats')
+  await b.click('← Mission Control')
+  await b.click('← All chats')
   assert.equal(badge().children[1], '2 orchestrators running')
   badge().props.onClick({ currentTarget: {} })
   assert.deepEqual(b.menu().map(item => item.label), ['North', 'South'])
   b.menu()[0].onSelect()
+  b.click('Team details')
   assert.equal(b.find(n => n.type === 'h2').children, 'North')
   assert.equal(b.find(n => n.children === 'Assignments').props['aria-pressed'], 'true')
   await b.click('Pause scheduling')
-  await b.click('← Missions')
-  await b.click('← Chats')
+  await b.click('← Mission Control')
+  await b.click('← All chats')
   assert.equal(badge().props.title, 'Open dashboard · South')
 })
 
@@ -484,9 +491,13 @@ test('provider teams have independent tabs and unavailable tabs never switch to 
   b.click('Orchestrator dashboard')
   const first = b.opened.at(-1)
   assert.deepEqual(first, { id:'orchestrator', key:'native:a', title:'Plan', state:{ kind:'native', id:'a' } })
+  assert.ok(b.find(n => n.props?.class === 'mc-card-title' && n.children === 'Read sources'))
+  assert.ok(b.find(n => n.props?.class === 'mc-search'))
+  b.click('Team details')
   assert.ok(b.find(n => n.props?.['data-chat'] === 'a2'))
+  await b.click('← Mission Control')
   assert.ok(!b.find(n => n.children === 'Check facts' || n.children === 'Pause scheduling'))
-  await b.click('← Missions')
+  await b.click('Missions')
   b.fromDirectory('Audit')
   assert.equal(b.opened.at(-1).key,'native:b')
   assert.ok(b.find(n => n.children === 'Check facts'))
@@ -494,10 +505,63 @@ test('provider teams have independent tabs and unavailable tabs never switch to 
   const component = b.views.get('orchestrator').view.component
   const other = component.setup({ ctx:first })
   assert.ok(JSON.stringify(other()).includes('Read sources'))
+  b.click('Team details')
   b.click('▾ Hide team · 1')
   assert.ok(!b.find(n => n.children === 'Check facts'))
   assert.ok(JSON.stringify(other()).includes('Read sources'))
+  await b.click('← Mission Control')
   threads[3].archived = true
   assert.ok(b.find(n => n.children === 'Dashboard unavailable'))
   assert.ok(!b.find(n => n.children === 'Plan'))
+})
+
+test('Mango persona chats open a full Mission Control for exactly one run, including after clearing filters', async t => {
+  const chat = (id,title,run,tokens) => ({
+    id, title, projectPath:'/b', agent:'codex', status:'working', updatedAt:100,
+    team:run && { run, persona:id }, messages:[{ role:'agent', usage:{ input:tokens, output:0 }, parts:[] }],
+  })
+  const state = {
+    threads:[chat('a','Lead','one',10),chat('b','Backend','one',20),chat('c','Frontend',null,30),
+      chat('x','Lead','two',80),chat('ordinary','Personal',null,900)],
+    orchestrator:{ runs:[
+      { id:'one', title:'Build', projectPath:'/b', status:'paused', chats:{ c:'c' } },
+      { id:'two', title:'Review', projectPath:'/b', status:'done', chats:{ x:'x' } },
+    ] },
+    onDispose:fn => t.after(fn),
+    data:{ list:async () => [], get:async () => null, write:async () => [] },
+  }
+  const b = board(state)
+  await new Promise(resolve => setImmediate(resolve))
+  const card = name => b.find(n => n.props?.class === 'mc-card-title' && n.children === name)
+  const count = key => b.find(n => n.props?.class === 'mc-meter' && n.props.key === key).children[1].children
+  assert.ok(card('Personal'))
+  assert.ok(!card('Lead') && !card('Frontend'))
+  assert.equal(count('all'),'5')
+  b.find(n => n.props?.key === 'status:mango:one').children[0].props.onClick()
+  assert.equal(b.opened.at(-1).key,'mango:one')
+  assert.ok(card('Lead') && card('Backend') && card('Frontend') && !card('Personal'))
+  assert.equal(count('all'),'3')
+  assert.match(b.find(n => n.props?.class === 'mc-sum').props.title,/60 tokens/)
+  b.query().onInput({ target:{ value:'Backend' } })
+  assert.ok(card('Backend') && !card('Lead'))
+  b.click('Missions')
+  b.fromDirectory('Review')
+  assert.equal(count('all'),'1')
+  assert.equal(b.query().value,'')
+  assert.match(b.find(n => n.props?.class === 'mc-sum').props.title,/80 tokens/)
+  b.click('Missions')
+  b.fromDirectory('Build')
+  assert.equal(b.query().value,'Backend')
+  b.click('Clear filters')
+  assert.equal(count('all'),'3')
+  state.threads.push(chat('new','Reviewer','one',5))
+  assert.equal(count('all'),'4')
+  assert.ok(card('Reviewer') && !card('Personal'))
+  b.click('Project')
+  assert.equal(b.find(n=>n.props?.key==='project:/b').children[0].children[3].children,'4')
+  assert.ok(!b.find(n => n.props?.key === 'project:/a'))
+  b.click('← All chats')
+  assert.ok(card('Personal'))
+  assert.equal(b.query().value,'')
+  assert.ok(b.find(n => n.props?.key === 'status:recent'))
 })
