@@ -37,6 +37,7 @@ test.beforeEach(async ({ page }) => {
         root: '/active',
         writes: [],
         docs: {},
+        backups: {},
         storage: {},
         reads: [],
       })
@@ -93,10 +94,22 @@ test.beforeEach(async ({ page }) => {
           },
         },
         data: {
+          async get(collection,id) {
+            if (collection!=='simulations') throw Error('Wrong collection')
+            return structuredClone(host.backups[id] ?? null)
+          },
           async list() {
             return structuredClone(Object.values(host.docs))
           },
           async write([op]) {
+            if (op.collection==='simulations') {
+              const old = host.backups[op.id]
+              if (op.expectedRev!==(old?.rev ?? 0)) throw Error('Conflict')
+              const next = { rev:op.expectedRev+1, data:structuredClone(op.data) }
+              if (op.op==='delete') delete host.backups[op.id]
+              else host.backups[op.id] = next
+              return [next]
+            }
             const doc = (host.docs[op.id] = { rev: op.expectedRev + 1, data: structuredClone(op.data) })
             return [doc]
           },
@@ -535,5 +548,82 @@ test('workspace stays labelled on a narrow tab and search can open it', async ({
   await input.fill('verknüpfen')
   await input.press('Enter')
   await expect(page.getByRole('dialog',{name:'Workspace file'})).toBeVisible()
+  expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
+})
+
+test('staff save and restore offline progress across tab restarts without writing project files', async ({page})=>{
+  const click = (name:string) => button(page,name).click()
+  const actor = page.getByLabel('Act as',{exact:true})
+  await page.keyboard.press('Escape')
+  await click('Tickets')
+  await expect(button(page,'Progress')).toHaveCount(0)
+  await page.getByLabel('Subject').fill('Missing map')
+  await page.getByLabel('Request',{exact:true}).fill('Lost after checkpoint')
+  await click('Open ticket')
+  await actor.selectOption('staff')
+  await click('Claim ticket')
+  await click('Advance')
+  await click('Progress')
+  await click('Save locally')
+  await expect(page.getByText('Progress saved in Mango.')).toBeVisible()
+  expect(await page.evaluate(()=>JSON.stringify((window as any).host.docs))).not.toContain('Missing map')
+  await page.evaluate(()=>(window as any).host.mount())
+  await click('Tickets')
+  await actor.selectOption('staff')
+  await expect(page.getByText('Lost after checkpoint')).toHaveCount(0)
+  await click('Progress')
+  await click('Resume saved')
+  await expect(page.getByText(/3 saved actions/)).toBeVisible()
+  await click('Restore simulation')
+  await expect(page.getByText('Lost after checkpoint')).toBeVisible()
+  await expect(button(page,'Release ticket')).toBeVisible()
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
+  await actor.selectOption('member')
+  await expect(page.getByText('Lost after checkpoint')).toHaveCount(0)
+  await actor.selectOption('staff')
+  await click('Progress')
+  await click('Remove local save')
+  await click('Confirm remove')
+  await expect(button(page,'Resume saved')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Lost after checkpoint')).toBeVisible()
+  expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
+})
+
+test('simulation files are validated before confirmation and stale local saves fail safely', async ({page})=>{
+  const click = (name:string) => button(page,name).click()
+  await page.keyboard.press('Escape')
+  await click('Administration')
+  await page.getByLabel('Act as',{exact:true}).selectOption('staff')
+  await click('Advance')
+  await click('Progress')
+  await click('Save locally')
+  await expect(page.getByText('Progress saved in Mango.')).toBeVisible()
+  const pending = page.waitForEvent('download')
+  await click('Export simulation')
+  const download = await pending
+  const path = await download.path()
+  const data = JSON.parse(await readFile(path,'utf8'))
+  expect(data.actions).toEqual([['clock.advance','staff',10]])
+  await page.evaluate(()=>{ const h=(window as any).host; h.backups[Object.keys(h.backups)[0]].rev++ })
+  await click('Save locally')
+  await click('Confirm replace')
+  await expect(page.getByRole('alert')).toContainText('another window')
+  const file = page.locator('.progress-panel input[type=file]')
+  await file.setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')})
+  await expect(page.getByRole('alert')).toContainText('Invalid offline')
+  await expect(button(page,'Restore simulation')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await click('Advance')
+  await click('Progress')
+  await file.setInputFiles(path)
+  await click('Cancel')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.admin-tools')).toContainText('20 min')
+  await click('Progress')
+  await page.setViewportSize({width:360,height:700})
+  await file.setInputFiles(path)
+  await click('Restore simulation')
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
   expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
 })

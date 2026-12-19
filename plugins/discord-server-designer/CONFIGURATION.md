@@ -75,3 +75,9 @@ Example community settings for a layout containing the referenced IDs
   "verification": { "rulesChannelId": "rules", "roleId": "member" }
 }
 ```
+
+## Simulation files
+
+A version 1 `simulation.json` contains `offline: true`, the server name, an ordered roster and a list of successful actions including changes to the clock. Each roster entry records the sample ID, staff and tester flags, rank, protection and initial timeout state. A restore requires the same server name and roster. It replays up to 2,000 actions in a new exercise and rejects invalid input before prompting to replace the open exercise. The file limit is 800,000 UTF-8 bytes.
+
+The file contains no layout, community settings or unsubmitted forms. It cannot be used as `server.json`, `community.json` or a ticket transcript. Mango stores manual saves separately from workspace files.

@@ -33,3 +33,8 @@ for (const [pkg, names] of Object.entries(files)) {
     await writeFile('engine/' + pkg + '/' + name + '.ts', '// Synced from ' + file + ' by sync-engine.mjs\n' + source)
   }
 }
+
+// The shared offline session factory has no CC-specific roles or file access.
+const session = await readFile(join(root, 'apps/cc-bot/src/practice-session.ts'), 'utf8')
+await writeFile('engine/practice-session.ts', '// Synced by sync-engine.mjs\n' +
+  session.replaceAll(/'@reaperdxni\/discord-(core|community|moderation|tickets)'/g, "'./$1/index.ts'"))

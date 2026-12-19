@@ -1,9 +1,8 @@
 import { z } from 'zod'
 import { readJson, SetupError } from '../engine/core/index.ts'
 import { auditPermissions, compareRoleAccess, parsePermissions, parseThreads, type PermissionFixture, type ThreadScenario } from '../engine/core/permissions.ts'
-import { createActivities, createApplications, parseCommunity, planVerification, planWelcome, serializeCommunity, type Community } from '../engine/community/index.ts'
-import { createCasebook } from '../engine/moderation/index.ts'
-import { createDesk } from '../engine/tickets/index.ts'
+import { parseCommunity, planVerification, planWelcome, serializeCommunity, type Community } from '../engine/community/index.ts'
+import { practiceSession } from '../engine/practice-session.ts'
 import { format, type Config } from './model.ts'
 import { loadFile, type Link, type Workspace } from './workspace.ts'
 
@@ -109,7 +108,7 @@ export async function saveCommunity(
   if (await read(path) !== value) throw new SetupError('Save could not be verified. Check the community file.')
 }
 
-export function simulation(config: Config, data: Samples) {
+export function simulation(config: Config, data: Samples, source?: string) {
   const { fixture, threads, options } = data
   const report = auditPermissions(config, fixture, threads)
   if (options.staffRoleIds.some(id => !report.hierarchy.includes(id)) ||
@@ -124,13 +123,10 @@ export function simulation(config: Config, data: Samples) {
     staff: data.demo ? member.id === 'staff' : member.roleIds.some(id => options.staffRoleIds.includes(id)),
     timedOut: !!member.timedOut,
   }))
-  const cases = createCasebook(profiles)
-  const tickets = createDesk(profiles, cases.muted)
-  const activities = createActivities(profiles, cases.muted, () => cases.minute)
-  const applications = createApplications(profiles, cases.muted)
+  const session = practiceSession(config.server.name, profiles, source)
   function current() {
-    return { ...fixture, members: fixture.members.map(m => ({ ...m, timedOut: cases.muted(m.id) })) }
+    return { ...fixture, members: fixture.members.map(m => ({ ...m, timedOut: session.cases.muted(m.id) })) }
   }
-  return { profiles, cases, tickets, activities, applications, current, threads, testerRoleId: options.testerRoleId }
+  return { profiles, ...session, current, threads, testerRoleId: options.testerRoleId }
 }
 export type Session = ReturnType<typeof simulation>

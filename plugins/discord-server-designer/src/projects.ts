@@ -11,7 +11,12 @@ export interface Entry {
   project: Project
   revision: number
 }
+export interface ProgressStore {
+  read(id: string): Promise<{ source: string; revision: number } | null>
+  write(id: string, source: string | null, revision: number): Promise<number>
+}
 export interface Storage {
+  progress?: ProgressStore
   load(): Promise<Entry[]>
   save(project: Project, revision: number): Promise<number>
   recent(key?: string): string | undefined

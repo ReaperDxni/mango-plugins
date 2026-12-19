@@ -16,9 +16,12 @@ import type { Workspace, Link } from './workspace'
 import Onboarding from './Onboarding.vue'
 import AccessReport from './AccessReport.vue'
 import Practice from './Practice.vue'
+import ProgressPanel from './ProgressPanel.vue'
+import type { ProgressStore } from './projects'
+import type { Session } from './administration'
 import './admin.css'
 
-const props = defineProps<{ page: Module; workspace?: Workspace; link?: Link; config: Config; identity: string; drafts: Map<string, Draft> }>()
+const props = defineProps<{ progressStore?: ProgressStore; page: Module; workspace?: Workspace; link?: Link; config: Config; identity: string; drafts: Map<string, Draft> }>()
 const emit = defineEmits<{ dirty: [value: boolean]; 'update:page': [value: Module] }>()
 const page = computed({ get: () => props.page, set: (name: Module) => emit('update:page',name) })
 const prefix = destination(props.workspace, props.link)
@@ -56,7 +59,18 @@ const sessionState = computed(() => {
     return { error: problem(e) }
   }
 })
-const session = computed(() => sessionState.value.session)
+const restored = shallowRef<Session>()
+const progressOpen = ref(false)
+watch(sessionState, () => {
+  restored.value = undefined
+  progressOpen.value = false
+}, { flush: 'sync' })
+const session = computed(() => restored.value ?? sessionState.value.session)
+function restore(next: Session) {
+  progressOpen.value = false
+  restored.value = next
+  scroll.value?.scrollTo(0,0)
+}
 const report = computed(() => {
   revision.value
   const s = session.value
@@ -95,7 +109,7 @@ const checks = computed(() => {
 })
 watch(session, s => {
   generation.value++
-  actor.value = s?.profiles[0]?.id ?? ''
+  if (!restored.value) actor.value = s?.profiles[0]?.id ?? ''
   revision.value++
 }, { immediate: true })
 watch([page, confirmReload], () => { scroll.value?.scrollTo(0, 0) })
@@ -137,8 +151,10 @@ async function load(discard = false) {
 onMounted(() => load())
 function advance() {
   if (!session.value || !Number.isInteger(step.value) || step.value < 1 || step.value > 1440) return
-  session.value.cases.advance(actor.value, step.value)
-  revision.value++
+  try {
+    session.value.cases.advance(actor.value, step.value)
+    revision.value++
+  } catch (e) { warning.value = problem(e) }
 }
 </script>
 
@@ -156,11 +172,14 @@ function advance() {
         <span class="space" />
         <small v-if="session" class="line"><Clock3 />{{ session.cases.minute }} min</small>
         <template v-if="profile?.staff && !muted">
+          <button :disabled="loading" @click="progressOpen=true">Progress</button>
           <input v-model.number="step" type="number" min="1" max="1440" aria-label="Minutes to advance">
           <button :disabled="!Number.isInteger(step) || step<1 || step>1440" @click="advance">Advance</button>
         </template>
         <button title="Reload settings and reset simulation" :disabled="loading" @click="confirmReload=!confirmReload"><RefreshCw />Reload</button>
       </div>
+      <ProgressPanel v-if="progressOpen && session && profile?.staff && !muted" :session="session" :identity="identity"
+        :store="progressStore" :config="config" :samples="samples" @restore="restore" @close="progressOpen=false"/>
       <div ref="scroll" class="scroll admin-body">
         <div class="admin-stack">
           <div v-if="confirmReload" class="admin-box">
@@ -229,7 +248,7 @@ function advance() {
       </div>
       <footer class="line">Offline only
         <button v-if="dirty && page!=='Onboarding'" @click="page='Onboarding'">Unsaved onboarding draft <ArrowRight/></button>
-        <span v-else>{{ dirty ? 'Community edits unsaved' : 'Simulation resets on project or layout changes' }}</span>
+        <span v-else>{{ dirty ? 'Community edits unsaved' : 'Save via Progress as staff before leaving or editing the layout.' }}</span>
       </footer>
     </div>
   </div>

@@ -43,7 +43,15 @@ Open **Administration** to read the project's version 1 `config/community.json`,
 - **Events** and **Polls** share the simulation clock. As staff, create an event or poll. Switch profiles to register, join the waitlist or vote. Switch back to staff and use **Advance** to move time forward.
 - **Playtesting** supports applications, withdrawals and staff decisions. A decision leaves roles unchanged.
 
-Practice records stay in memory and reset on project, link or layout changes, confirmed reload and tab close. Changing profiles or switching between the two views preserves the exercise. No actions reach Discord.
+Switching profiles or pages preserves submitted activity. Save before changing the project, link or layout, confirming **Reload** or closing the tab. These actions reset the open exercise. No actions reach Discord.
+
+## Save a simulation (0.6.0)
+
+1. Under **Act as**, choose an active staff profile. Open **Progress → Save locally**. Mango keeps one manual save for the current project and link. Confirm before replacing it.
+2. To continue later, select a staff profile and choose **Progress → Resume saved**. Check the action count and clock before choosing **Restore simulation**. Restoring replaces the open exercise, including unfinished forms. **Remove local save** keeps the exercise open.
+3. For a portable copy, choose **Export simulation**. In the CC preview, open **Simulation progress → Import simulation** as staff. The same file works in both directions for matching servers and profile setups. The development browser preview of this plugin only supports file transfer.
+
+The backup includes private conversations, moderation, events, votes and applications across all sample profiles. Use fictional data and keep exports private. Layout and onboarding edits have separate save controls. See [simulation files](CONFIGURATION.md#simulation-files).
 
 ## Open a bot project automatically (0.3.0)
 

@@ -470,7 +470,7 @@ watch(root, (el, _, onCleanup) => {
           </template>
         </div>
         <Administration v-if="visited" v-show="admin" :key="adminKey" :config="config" :workspace="workspace"
-          :link="current.link" :drafts="drafts" :identity="adminKey" v-model:page="page" @dirty="communityDirty=$event"/>
+          :link="current.link" :drafts="drafts" :identity="adminKey" :progress-store="store.progress" v-model:page="page" @dirty="communityDirty=$event"/>
         <div v-show="!admin" class="design-view">
       <main>
         <nav v-if="sidebar" class="reveal">

@@ -10,6 +10,21 @@ export function activate(mango: MangoPluginApi) {
   const collection = 'servers'
   const pending = new Set<Promise<unknown>>()
   const store: Storage = {
+    progress: {
+      async read(id) {
+        const doc = await mango.data.get('simulations', id)
+        if (!doc || doc.deleted) return null
+        return { source: JSON.stringify(doc.data), revision: doc.rev }
+      },
+      async write(id, source, expectedRev) {
+        const target = { collection: 'simulations', id, expectedRev }
+        const request = mango.data.write([source === null ? { ...target, op: 'delete' }
+          : { ...target, op: 'put', data: JSON.parse(source) }])
+        pending.add(request)
+        try { return (await request)[0]!.rev }
+        finally { pending.delete(request) }
+      },
+    },
     async load() {
       return (await mango.data.list<Project>(collection)).map((doc) => ({ project: doc.data!, revision: doc.rev }))
     },

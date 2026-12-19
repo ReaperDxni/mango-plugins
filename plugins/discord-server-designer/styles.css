@@ -89,6 +89,10 @@
   .dsd .admin-intro span {font-size:12px}
   .dsd .admin-intro .sky {opacity:.55}
 }
+.dsd .progress-panel[open] {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:20px;overflow-wrap:anywhere;width:min(510px,94vw)}
+.dsd .progress-panel .admin-box {background:var(--base)}
+.dsd .progress-panel button.danger {justify-self:start}
+.dsd .admin footer {height:auto;min-height:32px}
 .dsd {
   --base:var(--bg-canvas,#101115); --surface:var(--bg-panel,#17181e);
   --text:var(--fg,#f1f1f6); --muted:var(--fg-muted,#a0a2b1);
