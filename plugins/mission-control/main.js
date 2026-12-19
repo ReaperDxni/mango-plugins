@@ -536,6 +536,45 @@ function byUrgency(a, b) {
   return d !== 0 ? d : (b.thread.updatedAt ?? 0) - (a.thread.updatedAt ?? 0)
 }
 
+function runRoster(h, entry, chats, preview) {
+  const { run, project, id } = entry
+  const people = (run?.personas || []).filter(person => person?.id)
+  const tasks = (run?.phases || []).flatMap(phase => phase?.skipped ? [] : phase?.tasks || [])
+  const meta = text => h('div', { class:'mc-insight-meta' }, text)
+  const badge = (state, label) => h('span', { class:'mc-insight-state', 'data-state':state }, label)
+  return h('section', { class:'mc-insights-team', 'aria-label':'Team workload' }, [
+    h('h3', null, 'Team workload'),
+    !people.length && meta('No team members available.'),
+    ...people.map(person => {
+      const name = person.name?.trim() || person.id
+      const assigned = tasks.filter(task => task?.persona === person.id)
+      const done = assigned.filter(task => task.status === 'done').length
+      const active = assigned.filter(task => task.status === 'working' || task.status === 'failed')
+      // A persona can have older conversations in this run. Only its current mapping is safe to preview.
+      const chatId = run.chats?.[person.id]
+      const thread = chatId && run.id === id && run.projectPath === project && chats.find(t =>
+        t.id === chatId && t.projectPath === project && (!t.team?.run || t.team.run === id) &&
+        (!t.team?.persona || t.team.persona === person.id))
+      const status = thread && boardStatus(thread)
+      return h('div', { key:person.id, class:'mc-insight-person' }, [
+        h('div', null, [
+          h('strong', null, name),
+          (person.role || person.focus) && meta([person.role, person.focus].filter(Boolean).join(' · ')),
+          meta(assigned.length ? `${done} of ${assigned.length} ${assigned.length === 1 ? 'task' : 'tasks'} done` : 'No tasks assigned'),
+          ...active.map(task => h('div', { key:task.id }, [
+            badge(task.status, task.status === 'failed' ? 'Failed' : 'Working'),
+            task.title && ' ' + task.title,
+          ])),
+        ]),
+        status ? badge(({ working:'idle', error:'failed' })[status] || status, statusLabel(status))
+          : !thread && meta(chatId ? 'Chat unavailable' : 'No chat'),
+        thread && h('button', { type:'button', class:'mc-text-btn', 'aria-label':`Preview chat for ${name}`,
+          onClick:() => preview(thread) }, 'Preview'),
+      ])
+    }),
+  ])
+}
+
 // Reconstruct starts for chats already active when the plugin loads.
 function runStart(thread) {
   if (thread.remoteWindow) return thread.start
@@ -3474,6 +3513,7 @@ export function activate(mango) {
         return h('div', { onVnodeMounted:observeWidth, tabindex: -1, style:{'--mc-radius':view.value.radius+'px','--mc-spacing':view.value.spacing+'px'}, class: ['mc', phone.value && 'mc-phone', view.value.oled && 'mc-oled', view.value.highlights && 'mc-highlights', view.value.compact && 'mc-compact', !phone.value && view.value.dashboard && 'mc-dashboard'], onKeydown: onKey }, [
           teamNav(),
           scoped && teamHeader(),
+          team.value?.run && runInsights(h, team.value, runRoster(h, team.value, teamChats.value, openPreview)),
           phone.value ? phoneHeader(projects,selected,hasFilters,summary) : h('div', { class: 'mc-top' }, [
             !scoped && h('div', { class: 'mc-title' }, 'Mission Control'),
             summary,
@@ -4894,8 +4934,79 @@ export function orchestratorCatalog(missions, chats, runs = [], store) {
   return { entries, byChat, children }
 }
 
+function runInsights(h, entry, roster) {
+  const run = entry?.run
+  if (entry?.kind !== 'mango' || !run?.id) return null
+
+  const phases = run.phases || []
+  const planned = phases.filter(p => !p.skipped)
+  const completed = items => items.filter(item => item.status === 'done').length
+  const done = completed(planned)
+  const name = id => run.personas?.find(p => p.id === id)?.name || id
+  const meta = text => h('span', { class:'mc-insight-meta' }, text)
+  const state = status => status ? h('span', { class:'mc-insight-state', 'data-state':status },
+    status.charAt(0).toUpperCase() + status.slice(1)) : null
+  const paragraph = (label, text) => h('div', { class:'mc-insight-copy selectable' }, [
+    h('strong', {}, label), text ? ' ' + text : null,
+  ])
+  const copy = (label, text) => text ? paragraph(label, text) : null
+  const taskRow = task => h('details', { class:'mc-task', key:task.id }, [
+    h('summary', {}, [
+      h('strong', {}, task.title), meta(name(task.persona)), state(task.status),
+    ]),
+    copy('Brief', task.brief),
+    copy('Report', task.report),
+  ])
+  const reviews = (round, index) => [
+    ...(round.reviews || []).flatMap(review => [
+      paragraph(['Review ' + (index + 1), name(review.persona), {
+        approve:'Approved', changes:'Changes requested', incomplete:'Incomplete',
+      }[review.verdict]].filter(Boolean).join(' · '), review.summary),
+      ...(review.findings || []).filter(f => f.status !== 'fixed').map(f =>
+        paragraph([f.status, f.severity, f.title, f.where].filter(Boolean).join(' · '), f.detail)),
+    ]),
+    copy('Fixes', round.fixed),
+  ]
+  const phaseRow = (phase, index) => {
+    const tasks = phase.tasks || []
+    return h('details', { class:'mc-phase', key:phase.id }, [
+      h('summary', {}, [
+        h('strong', {}, (index + 1) + '. ' + phase.title),
+        tasks.length ? meta(completed(tasks) + ' / ' + tasks.length + (tasks.length === 1 ? ' task' : ' tasks')) : null,
+        state(phase.skipped ? 'skipped' : phase.status),
+      ]),
+      copy('Goal', phase.goal),
+      copy('Checks', phase.checks?.map(check => '• ' + check).join('\n')),
+      ...tasks.map(taskRow),
+      !phase.skipped && phase.tasks && !tasks.length ? meta('No tasks assigned') : null,
+      copy('Summary', phase.summary),
+      ...(phase.rounds || []).flatMap(reviews),
+    ])
+  }
+  const progress = planned.length ? done + ' / ' + planned.length + ' phases complete'
+    : phases.length ? 'All phases skipped' : !run.planned && run.status === 'running' ? 'Planning' : 'No phases yet'
+
+  // Leave native disclosure state to the browser. Stable keys keep it with the same run and work items.
+  return h('details', { class:'mc-insights', key:run.id }, [
+    h('summary', { class:'mc-insights-overview' }, [
+      h('strong', {}, 'Run insights'),
+      planned.length ? h('progress', { class:'mc-insights-progress', max:planned.length, value:done, 'aria-label':progress }) : null,
+      meta(progress),
+    ]),
+    h('div', { class:'mc-insights-body' }, [
+      h('div', { class:'mc-insights-phases' }, [
+        copy('Goal', run.goal),
+        copy('Note', run.note),
+        copy('Final summary', run.summary),
+        ...phases.map(phaseRow),
+      ]),
+      roster,
+    ]),
+  ])
+}
+
 function teamSummary(entry) {
-  const phases = entry.run?.phases
+  const phases = entry.run?.phases?.filter(p => !p.skipped)
   const state = entry.run?.archived ? 'Archived' : entry.status === 'working' ? 'Idle'
     : entry.status.charAt(0).toUpperCase() + entry.status.slice(1)
   return [entry.name !== projectLabel(entry.project) && projectLabel(entry.project), state, entry.readOnly && 'Read-only',
@@ -4904,6 +5015,54 @@ function teamSummary(entry) {
 }
 
 const MISSION_CSS = `
+.mc-insights { --insight-pad:var(--space-6); flex:none; background:var(--bg-panel); border-bottom:1px solid var(--line-soft); font-size:var(--text-sm); line-height:1.45; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.mc-insights summary, .mc-insight-person { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); padding:var(--space-2) var(--space-3); }
+.mc-insights summary { list-style:none; cursor:pointer; font-weight:550; }
+.mc-insights summary::-webkit-details-marker { display:none; }
+.mc-insights summary::before { content:''; flex:none; width:6px; height:6px; border:solid var(--fg-muted); border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); margin-right:var(--space-1); }
+.mc-insights[open] > summary::before, .mc-insights details[open] > summary::before { transform:rotate(45deg); border-color:var(--accent-ink); }
+.mc-insights .mc-insights-overview { padding-inline:var(--insight-pad); gap:var(--space-1) var(--space-3); }
+.mc-insights-progress { flex:0 1 160px; min-width:60px; height:6px; border:none; border-radius:var(--radius-pill); overflow:hidden; background:var(--line-soft); accent-color:var(--accent); }
+.mc-insights-progress::-webkit-progress-bar { background:var(--line-soft); }
+.mc-insights-progress::-webkit-progress-value { background:var(--accent); border-radius:inherit; }
+.mc-insights-body { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(280px,1fr); align-items:start; gap:var(--space-4); box-sizing:border-box; max-height:min(38vh,420px); overflow:auto; scrollbar-width:thin; padding:var(--space-3) var(--insight-pad); border-top:1px solid var(--line-soft); background:var(--bg-canvas); }
+.mc-insights-phases, .mc-insights-team { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); }
+.mc-insights-body :is(h3,h4) { font-size:var(--text-sm); margin:0; font-weight:650; }
+.mc-phase, .mc-insight-person { background:var(--bg-panel); border:1px solid var(--line-soft); border-radius:var(--radius-md); }
+.mc-phase[open] { border-color:var(--accent-line); }
+.mc-phase > summary { border-radius:var(--radius-md); }
+.mc-phase[open] > summary { background:var(--accent-soft); border-radius:var(--radius-md) var(--radius-md) 0 0; }
+.mc-task { border-top:1px solid var(--line-soft); margin-inline:var(--space-3); }
+.mc-task > summary { padding-inline:var(--space-1); }
+.mc-task[open] > summary { color:var(--accent-ink); }
+.mc-insights summary:hover { background:var(--bg-hover); }
+.mc-insights :is(summary, button, a):focus-visible { outline:2px solid var(--accent-ink); outline-offset:-2px; }
+.mc-insights details > summary > strong { flex:1 1 9em; }
+.mc-phase > .mc-insight-meta { display:block; margin:var(--space-2) var(--space-3); }
+.mc-insight-person > div:first-child { flex:1 1 10em; }
+.mc-insight-person .mc-text-btn { color:var(--accent-ink); padding:var(--space-1); border-radius:var(--radius-sm); }
+.mc-insight-person .mc-text-btn:hover { background:var(--accent-soft); }
+.mc-insight-person .mc-insight-state { margin-block:2px; }
+.mc-insight-meta { color:var(--fg-muted); font-size:var(--text-xs); font-weight:400; }
+.mc-insight-copy { white-space:pre-wrap; line-height:1.6; margin:var(--space-2) var(--space-3); max-width:80ch; }
+.mc-insights-phases > .mc-insight-copy { margin:0; }
+.mc-task > .mc-insight-copy { margin-inline:var(--space-5) 0; }
+.mc-insight-state { display:inline-flex; align-items:center; gap:5px; background:var(--bg-canvas); color:var(--fg-muted); border-radius:var(--radius-pill); font-size:var(--text-xs); font-weight:550; padding:2px var(--space-2); }
+.mc-insight-state::before { content:''; flex:none; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.mc-insight-state:is([data-state="working"],[data-state="running"],[data-state="fixing"]) { color:var(--ripe-running-fg); }
+.mc-insight-state:is([data-state="reviewing"],[data-state="waiting"],[data-state="paused"]) { color:var(--ripe-waiting-fg); }
+.mc-insight-state[data-state="done"] { color:var(--ripe-done-fg); }
+.mc-insight-state[data-state="failed"] { color:var(--ripe-error-fg); }
+@container (max-width:760px) {
+  .mc-insights { --insight-pad:var(--space-3); }
+  .mc-insights-body { grid-template-columns:minmax(0,1fr); max-height:clamp(128px,100vh - 590px,min(36vh,420px)); }
+  .mc-insights-progress { flex:auto; }
+}
+@container (max-width:480px) {
+  .mc-insights-progress { order:1; flex-basis:100%; }
+  .mc-task { margin-inline:var(--space-2); }
+  .mc-task > .mc-insight-copy { margin-inline:var(--space-1); }
+}
 .mc-team-nav { flex:none; display:flex; align-items:center; gap:12px; padding:6px var(--space-6); border-bottom:1px solid var(--line-soft); background:var(--bg-panel); font-size:var(--text-sm); }
 .mc-team-label { display:flex; align-items:center; gap:8px; font-weight:650; white-space:nowrap; }
 .mc-team-label svg { width:18px; height:18px; color:var(--accent-ink); }

@@ -43,6 +43,7 @@ function board(state, projects = ['/a', '/b']) {
     yield node
     yield* walk(node.children)
   }
+  const all = (match, root = render()) => [...walk(root)].filter(match)
   const find = (match, root = render()) => [...walk(root)].find(match)
   const click = label => find(n => n.children === label).props.onClick({ stopPropagation: noop })
   const options = () => {
@@ -64,7 +65,7 @@ function board(state, projects = ['/a', '/b']) {
   }
   const fromDirectory = name => find(n => n.type === 'button' && n.props.class === 'mc-m-box' &&
     n.children.some(c => c.type === 'strong' && c.children === name)).props.onClick()
-  return { select, options, click, query, cardAction, warnings, opened, views, tabs, fromDirectory, menu: () => menu, find, agentEvent, statusEvent, endEvent }
+  return { select, options, click, query, cardAction, warnings, opened, views, tabs, fromDirectory, all, menu: () => menu, find, agentEvent, statusEvent, endEvent }
 }
 
 test('a folded project links to its running missions and keeps the original chat count', async t => {
@@ -603,6 +604,7 @@ test('provider teams have independent tabs and unavailable tabs never switch to 
   })
   await new Promise(resolve => setImmediate(resolve))
   b.click('Provider-managed team')
+  assert.equal(b.find(hasClass('mc-insights')),undefined)
   const first = b.opened.at(-1)
   assert.deepEqual(first, { id:'orchestrator', key:'native:a', title:'Plan', state:{ kind:'native', id:'a' } })
   assert.ok(b.find(n => n.props?.class === 'mc-card-title' && n.children === 'Read sources'))
@@ -694,7 +696,7 @@ test('Mango persona chats open a full Mission Control for exactly one run, inclu
 function mangoRun(id, title, chats, projectPath = '/b', where = 'here') {
   return {
     id, title, goal:'Ship ' + title, projectPath, chats, status:'running',
-    settings:{ where, parallel:2, reviewRounds:1, commit:false, mode:'ask' },
+    settings:{ where, freshPhases:true, parallel:2, reviewRounds:1, commit:false, mode:'ask' },
     personas:['lead','worker'].map(role => ({ id:role, role, name:role, agent:'codex', model:'test', focus:role, brief:role })),
     phases:[], events:[], checks:0, createdAt:100, updatedAt:200, activeMs:100,
   }
@@ -769,6 +771,7 @@ test('an empty run opens a full board and cannot fall through to a same-name run
   assert.ok(b.find(n => typeof n.children === 'string' && /no .*chats/i.test(n.children)))
   assert.ok(!b.card('existing'))
   runs.shift()
+  assert.equal(b.find(hasClass('mc-insights')),undefined)
   assert.ok(b.find(n => typeof n.children === 'string' && /unavailable/i.test(n.children)))
   assert.ok(!b.card('existing'))
   b.openRun('other')
@@ -816,12 +819,22 @@ test('All chats discovers a third synced worktree before its chats load and isol
   assert.deepEqual(nav().map(n => n.props.key),['one','two','three'])
   nav()[2].props.onClick()
   assert.ok(b.find(n => n.children === 'No team chats yet.'))
+  const panel = () => b.find(hasClass('mc-insights'))
+  assert.match(renderedText(panel()),/Planning/)
+  assert.equal(b.find(hasClass('mc-phase'),panel()),undefined)
+  const previews = () => b.all(n => n.type === 'button' && n.children === 'Preview',panel())
+  assert.equal(previews().length,0)
   const idle = (id,run) => ({ id, title:id, projectPath:path, status:'working', agent:'codex',
-    team:run && { run }, messages:[{role:'agent',parts:[],usage:{input:10,output:0}}] })
+    team:run && { run }, messages:[{role:'agent',parts:[{ type:'text', text:'Update from ' + id }],usage:{input:10,output:0}}] })
   store.threads.push(idle('lead'),idle('reviewer','three'),idle('private'),idle('old','unknown'))
   const card = id => b.find(n => n.props?.role === 'button' && n.props.key === id)
   assert.ok(card('lead') && card('reviewer') && !card('private') && !card('old'))
   assert.match(b.find(n => n.props?.class === 'mc-sum').props.title,/20 tokens/)
+  assert.equal(previews().length,1)
+  await previews()[0].props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.match(renderedText(b.find(hasClass('mc-message'))),/Update from lead/)
+  assert.ok(!b.find(n => n.props?.class === 'mc-field' && n.children[0] === 'Reply'))
   assert.ok(!b.find(n => n.children === 'Reply' || n.props?.label === 'Settle'))
   b.click('← All chats')
   assert.ok(!card('lead') && !card('reviewer') && !card('private'))
@@ -847,4 +860,106 @@ test('Open in Mango checks local project membership and current run after openin
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(b.warnings.length,2)
   assert.deepEqual(calls,[])
+})
+
+const hasClass = name => n => String(n.props?.class ?? '').split(/\s+/).includes(name)
+function renderedText(node) {
+  if (Array.isArray(node)) return node.map(renderedText).join(' ')
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  return node?.children ? renderedText(node.children) : ''
+}
+
+test('Run insights discloses the selected project’s phases, assignments and reports', async t => {
+  const run = mangoRun('catalog','Release',{ worker:'schema' },'/a')
+  run.personas[1].name = 'Data engineer'
+  run.planned = true
+  run.phases = [
+    { id:'schema', title:'Migration', goal:'Preserve existing rows', status:'done', rounds:[],
+      summary:'Schema deployed', checks:['Old records still load'], tasks:[
+        { id:'index', persona:'worker', title:'Index records', brief:'Cover the lookup query',
+          status:'done', report:'Verified 42 rows after migration.' },
+      ] },
+    { id:'import', title:'Import', goal:'Read legacy files', skipped:true, status:'done', rounds:[],
+      tasks:[{ id:'legacy', persona:'worker', title:'Legacy mapping', status:'pending' }] },
+    { id:'search', title:'Search', goal:'Find recently added records', status:'working', rounds:[],
+      tasks:[{ id:'lookup', persona:'worker', title:'Add lookup', brief:'Use the new index', status:'working' }] },
+  ]
+  const other = mangoRun('billing','Release',{ worker:'invoices' })
+  other.personas[1].name = 'Accountant'
+  other.planned = true
+  other.phases = [{ id:'schema', title:'Invoices', goal:'Export receipts', status:'pending', rounds:[] }]
+  const b = await runBoards(t,[run,other],[{ id:'schema', projectPath:'/a' },{ id:'invoices' }])
+  const insights = () => b.find(hasClass('mc-insights'))
+  assert.equal(insights(),undefined)
+  b.openRun('catalog')
+  const panel = insights()
+  assert.ok(panel,'Selected run has insights')
+  assert.equal(panel.type,'details')
+  const summary = renderedText(b.find(n => n.type === 'summary',panel))
+  assert.match(summary,/Run insights/)
+  assert.match(renderedText(b.find(hasClass('mc-team-meta'))),/1 [/] 2 phases/)
+  assert.match(summary,/1\s*(?:\/|of)\s*2/)
+  const phases = b.all(hasClass('mc-phase'),panel)
+  assert.equal(phases.length,3)
+  assert.ok(phases.some(phase => /Import.*Skipped/.test(renderedText(phase))))
+  const migration = phases.find(n => renderedText(n).includes('Migration'))
+  assert.equal(migration.type,'details')
+  assert.match(renderedText(migration),/Preserve existing rows/)
+  assert.match(renderedText(migration),/Schema deployed/)
+  assert.match(renderedText(migration),/Old records still load/)
+  assert.doesNotMatch(renderedText(migration),/Add lookup/)
+  const task = b.find(hasClass('mc-task'),migration)
+  assert.equal(task.type,'details')
+  assert.match(renderedText(b.find(n => n.type === 'summary',task)),/Index records/)
+  assert.match(renderedText(task),/Data engineer/)
+  assert.match(renderedText(task),/Cover the lookup query/)
+  assert.match(renderedText(task),/Verified 42 rows after migration\./)
+  const team = b.find(hasClass('mc-insights-team'),panel)
+  assert.ok(team)
+  const people = b.all(hasClass('mc-insight-person'),team)
+  assert.equal(people.length,2)
+  const worker = people.find(n => renderedText(n).includes('Data engineer'))
+  assert.match(renderedText(worker),/1 of 2 tasks done/)
+  assert.match(renderedText(worker),/Add lookup/)
+  assert.doesNotMatch(renderedText(panel),/Invoices|Accountant/)
+  b.openRun('billing')
+  assert.match(renderedText(insights()),/Export receipts/)
+  assert.match(renderedText(insights()),/Accountant/)
+  assert.doesNotMatch(renderedText(insights()),/Data engineer|migration|undefined|NaN/i)
+  assert.equal(b.find(hasClass('mc-task'),insights()),undefined)
+  run.phases.at(-1).status = 'done'
+  run.phases.at(-1).tasks[0].status = 'done'
+  b.openRun('catalog')
+  const progress = b.find(n => n.type === 'progress',insights())
+  assert.equal(progress.props.max,2)
+  assert.equal(progress.props.value,2)
+  assert.match(renderedText(insights()),/Verified 42 rows/)
+  b.click('← All chats')
+  assert.equal(insights(),undefined)
+})
+
+test('roster only previews the current conversation matching project, run and persona', async t => {
+  const run = mangoRun('active','Search',{ worker:'current' })
+  const other = mangoRun('other','Search',{ worker:'elsewhere' },'/a')
+  const team = { run:'active', persona:'worker' }
+  const b = await runBoards(t,[run,other],[
+    { id:'current', team }, { id:'previous', team },
+    { id:'elsewhere', projectPath:'/a', team:{ run:'other', persona:'worker' } },
+    { id:'wrong-person', team:{ run:'active', persona:'lead' } },
+    { id:'wrong-run', team:{ run:'previous', persona:'worker' } },
+  ])
+  b.openRun('active')
+  const previews = () => {
+    const roster = b.find(hasClass('mc-insights-team'))
+    assert.ok(roster,'Selected run has a roster')
+    return b.all(n => n.type === 'button' && n.children === 'Preview',roster)
+  }
+  assert.equal(previews().length,1)
+  await previews()[0].props.onClick()
+  await b.click('Open chat')
+  assert.deepEqual(b.calls,[['show','current']])
+  for (const id of ['elsewhere','wrong-person','wrong-run','missing']) {
+    run.chats.worker = id
+    assert.equal(previews().length,0,id)
+  }
 })

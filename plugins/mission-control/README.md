@@ -11,7 +11,17 @@ A board of every agent chat in every open project. Each card is one chat and sho
 
 *Sample chats in Mango's browser preview.*
 
-## Board controls in 1.4.0
+## Run insights in 1.5.0
+
+Select a run under **Mango Orchestrators** and expand **Run insights** below the team name. The progress bar counts completed phases and excludes skipped phases.
+
+- Expand a phase to inspect its goal, checks, assignments, summary and review findings. Expand a task for its brief and reported result.
+- **Team workload** shows assignments across the run, including working and failed tasks. Chat filters do not change these counts.
+- Select **Preview** beside a member to inspect their current conversation when available. Environment teams remain read-only.
+
+Insights appear when Mango supplies the run. A new run can show its team before the plan arrives.
+
+## Board controls
 
 - Press **/** to search chats. Select a status count to focus the board.
 - Open **Filters** for priority and available project, tag and window filters. Applied filters stay visible when you close the panel. **Clear filters** resets the current board.
