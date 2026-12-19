@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, shallowRef } from 'vue'
 import { Download, Upload, Save, X, History } from '@lucide/vue'
+import type { BotConfig } from '../engine/core/bot.ts'
 import { practiceByteLimit } from '../engine/practice-session.ts'
 import { demo, problem, simulation, type Samples, type Session } from './administration'
 import { digest } from './workspace'
@@ -9,7 +10,7 @@ import type { Config } from './model'
 import type { ProgressStore } from './projects'
 
 const props = defineProps<{
-  config: Config; identity: string; session: Session; samples?: Samples; store?: ProgressStore
+  policy: BotConfig['modules']; config: Config; identity: string; session: Session; samples?: Samples; store?: ProgressStore
 }>()
 const emit = defineEmits<{ close: []; restore: [session: Session] }>()
 const dialog = ref<HTMLDialogElement>()
@@ -46,7 +47,7 @@ async function write(remove = false) {
 }
 function review(source: string) {
   status.value = error.value = ''
-  try { candidate.value = simulation(props.config, props.samples ?? demo(props.config), source) }
+  try { candidate.value = simulation(props.config, props.samples ?? demo(props.config), source, props.policy) }
   catch (e) { error.value = problem(e) }
 }
 async function loadFile() {

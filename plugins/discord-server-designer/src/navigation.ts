@@ -1,4 +1,4 @@
-import { LayoutDashboard, MessageCircle, ShieldCheck, Ticket, Gavel, CalendarDays, ChartColumn,
+import { Bot, LayoutDashboard, MessageCircle, ShieldCheck, Ticket, Gavel, CalendarDays, ChartColumn,
   Gamepad2, GitCompare, LayoutList, Shield, Settings } from '@lucide/vue'
 
 export const designPages = [
@@ -18,9 +18,10 @@ export const modules = [
   { name: 'Playtesting', icon: Gamepad2, description: 'Apply to test or review applications', keywords: 'tester bewerbung' },
 ] as const
 export type Module = typeof modules[number]['name']
-export type Page = Module | typeof designPages[number]['name']
-export const sections = [
+const botPage = { name: 'Bot Management', icon: Bot, description: 'Manage offline bot modules and delivery checks', keywords: 'switches settings botverwaltung module' } as const
+export type Page = Module | typeof designPages[number]['name'] | typeof botPage.name
+export const sections = (bot: boolean) => [
   { label: 'Server', items: designPages },
-  { label: 'Community', items: modules.slice(0, 3) },
+  { label: 'Community', items: bot ? [botPage, ...modules.slice(0, 3)] : modules.slice(0, 3) },
   { label: 'Simulate', items: modules.slice(3) },
 ]

@@ -139,6 +139,149 @@ async function pick(page: Page) {
   await expect(page.getByLabel('Channel name')).toHaveValue('training')
   await expect(workspace(page)).toHaveText('Linked')
 }
+async function openManagement(page: Page, missingRule = false) {
+  await page.evaluate(missingRule => {
+    const h = (window as any).host
+    h.root = '/projects/Orbit'
+    const put = (name:string, data:unknown) => h.files[h.root+'/'+name+'.json'] = JSON.stringify(data)
+    put('discord-designer', { autoLink:true, botManagement:true, administration:{staffRoleIds:['guides']} })
+    put('config/server', {
+      version:1, server:{name:'Orbit Workshop',description:''},
+      roles:[{id:'guides',name:'Guides'},{id:'member',name:'Member'}],
+      categories:[{id:'public',name:'Community',access:'standard',roles:[],
+        channels:[{id:'lobby',name:'lobby',type:'text'},{id:'rules',name:'rules',type:'text'}]}],
+    })
+    put('config/community', { version:1, welcome:{channelId:'lobby',template:'Welcome {member}!'},
+      verification:missingRule ? undefined : {roleId:'member',rulesChannelId:'rules'} })
+    put('config/permissions', { version:1,everyone:['ViewChannel','ReadMessageHistory'],
+      roles:[{id:'@bot',permissions:['ManageRoles']},{id:'guides',permissions:[]},{id:'member',permissions:[]}],
+      members:[{id:'visitor',roleIds:[]},{id:'guide',roleIds:['guides']}],overwrites:[] })
+    put('config/bot', { version:1, modules:{welcome:true,verification:!missingRule,tickets:false,
+      moderation:true,events:true,polls:true,playtesting:true} })
+    h.mount()
+  }, missingRule)
+  await expect(button(page,'Bot Management')).toBeVisible()
+}
+
+test('Bot Management stays out of navigation and search for a normal linked project', async ({page}) => {
+  await openBot(page, true)
+  await expect(workspace(page)).toHaveText('Linked')
+  await expect(button(page,'Bot Management')).toHaveCount(0)
+  await button(page,'Find a task').click()
+  await page.getByLabel('Search tasks, channels and roles').fill('bot management')
+  await expect(page.getByText(/No matches/)).toBeVisible()
+  expect(await page.evaluate(() => (window as any).host.reads.some((path:string) => path.endsWith('/bot.json')))).toBe(false)
+})
+
+test('Bot Management opens from search, previews changes and uses saved switches in exercises', async ({page}) => {
+  await page.setViewportSize({width:1440,height:950})
+  await openManagement(page)
+  await button(page,'Find a task').click()
+  const search = page.getByLabel('Search tasks, channels and roles')
+  await search.fill('bot management')
+  await search.press('Enter')
+  await expect(page.getByRole('switch')).toHaveCount(7)
+  await expect(page.getByText('6 of 7 enabled')).toBeVisible()
+  await expect(page.getByText(/Check ViewChannel and SendMessages/)).toBeVisible()
+  const tickets = page.getByRole('switch',{name:'Tickets'})
+  await expect(tickets).not.toBeChecked()
+  await tickets.press('Space')
+  await expect(page.getByText('1 pending change')).toBeVisible()
+  await expect(page.getByText('7 of 7 enabled in draft')).toBeVisible()
+  await button(page,'Open Tickets exercise').click()
+  await expect(page.getByText(/Tickets module is disabled/)).toBeVisible()
+  await expect(button(page,'Open ticket')).toHaveCount(0)
+  await button(page,'Bot Management').click()
+  await expect(tickets).toBeChecked()
+  await page.evaluate(() => {
+    const h = (window as any).host
+    h.files[h.root+'/config/bot.json'] += ' '
+  })
+  await page.locator('.bot-management').getByRole('button',{name:'Reload'}).click()
+  await expect(page.getByRole('alert')).toContainText('The module file changed')
+  await expect(tickets).toBeChecked()
+  await button(page,'Cancel changes').click()
+  await expect(tickets).not.toBeChecked()
+  await button(page,'Open Onboarding for Verification').click()
+  await expect(page.getByLabel('Configure verification rule')).toBeDisabled()
+  await page.getByLabel(/Accept #rules/).check()
+  await expect(page.getByText('Member · assigned')).toBeVisible()
+  await button(page,'Bot Management').click()
+  await button(page,'Check permissions').click()
+  await expect(page.getByRole('heading',{name:'Permissions',exact:true})).toBeVisible()
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+test('Bot Management validates a missing rule, fits a narrow tab and isolates project drafts', async ({page}) => {
+  await openManagement(page,true)
+  await page.setViewportSize({width:375,height:760})
+  await button(page,'Menu').click()
+  await button(page,'Bot Management').click()
+  await page.getByRole('switch',{name:'Verification'}).press('Enter')
+  await expect(page.getByRole('alert')).toContainText('Add a verification rule')
+  expect(await page.locator('.bot-management .admin-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await button(page,'Open Onboarding for Welcome').click()
+  await expect(page.getByText(/Verification is disabled/)).toBeVisible()
+  await page.getByLabel('Configure verification rule').check()
+  await button(page,'Review settings').click()
+  await button(page,'Save reviewed settings').click()
+  await expect(page.getByText('Saved and verified config/community.json.')).toBeVisible()
+  await button(page,'Menu').click()
+  await button(page,'Bot Management').click()
+  await expect(page.getByText('1 pending change')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByTitle('Switch project').click()
+  await button(page,'Duplicate current project').click()
+  await expect(page.getByRole('switch',{name:'Verification'})).toHaveCount(0)
+  await button(page,'Menu').click()
+  await page.getByLabel('Search tasks, channels and roles').fill('bot management')
+  await expect(page.getByText(/No matches/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({width:1350,height:850})
+  await page.getByTitle('Switch project').click()
+  await page.getByRole('dialog').getByRole('button',{name:/Orbit Workshop/}).first().click()
+  await button(page,'Bot Management').click()
+  await expect(page.getByRole('switch',{name:'Verification'})).not.toBeChecked()
+  await expect(page.getByText('Saved settings',{exact:true})).toBeVisible()
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual(['/projects/Orbit/config/community.json'])
+})
+
+test('Bot Management fails closed and recovers after external changes without losing records', async ({page}) => {
+  await openManagement(page)
+  await button(page,'Bot Management').click()
+  async function replace(value:string) {
+    await page.evaluate(value => {
+      const h = (window as any).host
+      const path = h.root + '/config/bot.json'
+      h.original ??= JSON.parse(h.files[path])
+      if (value==='missing') delete h.files[path]
+      else if (value==='invalid') h.files[path] = '{'
+      else h.files[path] = JSON.stringify({version:1,modules:{...h.original.modules,tickets:value==='enabled',welcome:false}})
+      h.change(h.root)
+    },value)
+  }
+  await replace('missing')
+  await expect(page.getByRole('alert')).toContainText('Add a version 1 config/bot.json')
+  await replace('invalid')
+  await expect(page.getByRole('alert')).toContainText('Check config/bot.json')
+  await button(page,'Events').click()
+  await expect(page.getByText(/Check config\/bot.json/)).toBeVisible()
+  await replace('enabled')
+  await button(page,'Onboarding').click()
+  await expect(page.getByText(/Welcome is disabled/)).toBeVisible()
+  await button(page,'Tickets').click()
+  await page.getByLabel('Subject').fill('Lost key')
+  await page.getByLabel('Request',{exact:true}).fill('Help please')
+  await button(page,'Open ticket').click()
+  await replace('disabled')
+  await expect(page.getByText(/Tickets module is disabled/)).toBeVisible()
+  await expect(page.getByText('Help please')).toBeVisible()
+  await expect(button(page,'Open ticket')).toHaveCount(0)
+  await replace('enabled')
+  await expect(button(page,'Open ticket')).toBeVisible()
+  await expect(page.getByText('Help please')).toBeVisible()
+})
+
 test('link survives reopening, reloads clean drafts and saves reviewed legacy JSON', async ({ page }) => {
   await expect(page.getByText('../secret.json')).toHaveCount(0)
   await button(page, 'invalid.json').click()

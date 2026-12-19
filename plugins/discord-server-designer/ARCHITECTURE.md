@@ -31,7 +31,7 @@ The sync tool also copies the bot application's offline session into `engine/pra
 
 ## Bot Management
 
-The read-only adapter in `src/bot-management.ts` checks the active V1 link and opt-in before reading any bot settings. The synced core parser and community audit accept only data. They validate saved references and return simulated delivery issues without persisting message content. No project data enters the engine snapshot. The adapter preserves the exact module text for review and keeps no state between calls.
+The read-only adapter in `src/bot-management.ts` checks the active V1 link and opt-in before reading any bot settings. The synced core parser and community audit accept only data. They validate saved references and return simulated delivery issues without persisting message content. No project data enters the engine snapshot. The adapter preserves the exact module text for review and keeps no state between calls. `useBotManagement.ts` scopes reads and drafts to the selected project and link. It ignores late results after a switch. Navigation and search share the same opt-in. The administration session and progress import use the saved switches. A stable policy object lets file updates block actions without erasing session history.
 
 ## File synchronization
 

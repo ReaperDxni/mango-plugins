@@ -1,14 +1,15 @@
 // Synced from discord-community/src/messages.ts by sync-engine.mjs
-import { SetupError, type Config } from '../core/index.ts'
+import { SetupError, type BotConfig, type Config } from '../core/index.ts'
 import {
   auditPermissions, compareRoleAccess, type PermissionFixture, type PermissionReport, type ThreadScenario,
 } from '../core/permissions.ts'
-import { planVerification, planWelcome, type Community } from './index.ts'
+import { planVerification, previewWelcomeTemplate, type Community } from './index.ts'
 import { validateCatalog, type Catalog, type Message, type Template } from './message-catalog.ts'
 
 export { parseMessages, type Catalog } from './message-catalog.ts'
 export type MessageInputs = {
   layout: Config, community: Community, fixture: PermissionFixture, threads: ThreadScenario[], catalog: Catalog,
+  modules?: BotConfig['modules'],
 }
 
 const token = /\{(member|server|welcome|(?:channel|value):[A-Za-z0-9_-]{1,64})\}/g
@@ -21,9 +22,11 @@ function safe(value: string) {
   return value.replaceAll('@', '＠').replaceAll('<', '＜').replaceAll('>', '＞')
 }
 
-function render(layout: Config, community: Community, item: Message, template: Template, displayName: string) {
+function render(layout: Config, community: Community, item: Message, template: Template, displayName: string,
+  modules?: BotConfig['modules']) {
   const used = new Set<string>()
   const values = item.values ?? {}
+  const review: { welcomeDisabled?: true } = {}
   function format(source: string, limit: number, label: string) {
     if (/[{}]/.test(source.replace(token, ''))) throw new SetupError('Unknown placeholder in ' + item.id + '.')
     const result = safe(source.replace(token, (_, key: string) => {
@@ -33,9 +36,8 @@ function render(layout: Config, community: Community, item: Message, template: T
         if (item.threadId || item.channelId !== community.welcome.channelId) {
           throw new SetupError('Welcome placeholder requires the configured welcome channel.')
         }
-        const welcome = planWelcome(layout, community, { displayName, bot: false })
-        if (welcome.status === 'preview') return welcome.content
-        throw new SetupError('Unable to preview welcome.')
+        if (modules?.welcome === false) review.welcomeDisabled = true
+        return previewWelcomeTemplate(layout, community, displayName).content
       }
       const [kind, id] = key.split(':')
       if (!id) throw new SetupError('Missing placeholder ID.')
@@ -86,18 +88,20 @@ function render(layout: Config, community: Community, item: Message, template: T
     if (customId.length > 100) throw new SetupError('Button custom ID exceeds 100 characters.')
     return {
       ...control, label, customId,
+      ...(control.action === 'verify' && modules?.verification === false && { disabled: true }),
       response: control.action === 'respond' ? format(control.response, 2000, 'Response') : undefined,
     }
   })
   if (Object.keys(values).some(key => !used.has(key))) throw new SetupError('Unused template value in ' + item.id + '.')
   const components = actions.map(action => ({
     type: 2, style: styles[action.style], label: action.label, custom_id: action.customId,
+    ...(action.disabled && { disabled: true }),
   }))
   const payload = {
     content, embeds, allowed_mentions: { parse: [], replied_user: false },
     components: components.length ? [{ type: 1, components }] : [],
   }
-  return { payload, characters, actions }
+  return { payload, characters, actions, ...review }
 }
 
 type Profile = PermissionReport['members'][number]
@@ -135,7 +139,7 @@ export function inspectMessageDelivery(input: Catalog, bot: Profile) {
 // All profile changes live inside this session. The delivery check is independent
 // of the operator's ability to rehearse a button on an unpublished draft.
 export function createMessageSession(input: MessageInputs) {
-  const { layout, community, threads } = input
+  const { layout, community, threads, modules } = input
   const catalog = validateCatalog(input.catalog)
   const fixture = structuredClone(input.fixture)
   let report = auditPermissions(layout, fixture, threads)
@@ -159,13 +163,13 @@ export function createMessageSession(input: MessageInputs) {
     if (!displayName.trim() || displayName.length > 80 || displayName.includes('\n')) {
       throw new SetupError('Use a sample name with 1–80 printable characters.')
     }
-    const { payload, characters, actions } = render(layout, community, item, templates.get(item.templateId)!, safe(displayName))
+    const draft = render(layout, community, item, templates.get(item.templateId)!, safe(displayName), modules)
     const reader = report.members.find(m => m.id === memberId)!
     const channel = reader.channels.find(ch => ch.channelId === item.channelId)!
     const thread = channel.threads.find(t => t.id === item.threadId)
     const read = thread?.permissions.ReadMessageHistory ?? channel.permissions.ReadMessageHistory!
     return {
-      ...item.plan, label: item.label, memberId, payload, characters, actions,
+      ...item.plan, label: item.label, memberId, ...draft,
       visible: read.allowed, canInteract: read.allowed && !member.timedOut,
     }
   }
@@ -180,7 +184,8 @@ export function createMessageSession(input: MessageInputs) {
       return { status: 'open', messageId: action.messageId } as const
     }
     const member = fixture.members.find(m => m.id === memberId)!
-    const result = planVerification(layout, community, { accepted: true, bot: false, roleIds: member.roleIds })
+    const result = planVerification(layout, community, { accepted: true, bot: false, roleIds: member.roleIds }, modules)
+    if (result.status === 'disabled') throw new SetupError('Verification disabled. No role assigned.')
     if (result.status === 'already-assigned') return { status: 'unchanged', text: 'This member already has the verification role.' } as const
     if (result.status !== 'assigned') throw new SetupError('Verification unavailable.')
     const impact = compareRoleAccess(layout, fixture, memberId, result.roleId, threads)

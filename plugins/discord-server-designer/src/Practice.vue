@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { downloadJson } from './download'
 import { computed, ref, watch } from 'vue'
+import { botModuleIds, type BotConfig } from '../engine/core/bot.ts'
 import { categories, type Ticket } from '../engine/tickets/index.ts'
 import { compareRoleAccess } from '../engine/core/permissions.ts'
 import { problem, type Session } from './administration'
 import type { Config } from './model'
 const props = defineProps<{
+  modules?: BotConfig['modules']; blockedReason?: string
   session: Session; actor: string; staff: boolean; muted: boolean; page: string; revision: number; config: Config
 }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -28,6 +30,13 @@ const closesIn = ref(30)
 const availability = ref('')
 const motivation = ref('')
 const reviews = ref<Record<number, string>>({})
+const blocked = computed(() => {
+  if (props.blockedReason) return props.blockedReason
+  const id = botModuleIds.find(id => id === props.page.toLowerCase())
+  if (id && props.modules?.[id] === false)
+    return 'The ' + props.page + ' module is disabled in Bot Management. You can still read records available to this profile.'
+  return ''
+})
 const activeStaff = computed(() => props.staff && !props.muted)
 const targets = computed(() => activeStaff.value ? cases.targets(props.actor) : [])
 const requests = computed(() => {
@@ -40,8 +49,9 @@ const threads = computed(() => {
   props.revision
   return tickets.list(props.actor).map(t => tickets.transcript(props.actor,t.id))
 })
-watch(() => props.page, () => { error.value = '' })
+watch([() => props.page, blocked], () => { error.value = '' })
 function run(action: () => void) {
+  if (blocked.value) return
   error.value = ''
   try { action(); emit('changed') } catch (e) { error.value = problem(e) }
 }
@@ -97,10 +107,11 @@ function impact(member: string) {
 }
 </script>
 <template>
+  <p v-if="blocked" role="status" class="admin-box">{{ blocked }}</p>
   <p v-if="error" role="alert" class="warn">{{ error }}</p>
   <p v-if="muted" class="warn">Timed out. Switch to a staff profile to review the case or advance time.</p>
   <template v-if="page==='Tickets'">
-    <div v-if="!muted" class="admin-box">
+    <div v-if="!blocked && !muted" class="admin-box">
       <div class="admin-grid">
         <label>Category<select v-model="category"><option v-for="c in categories" :key="c">{{ c }}</option></select></label>
         <label>Subject<input v-model="subject" maxlength="100"></label>
@@ -116,12 +127,12 @@ function impact(member: string) {
         <div v-if="'message' in entry">{{ entry.message }}</div>
       </div>
       <button class="outline" @click="exportTicket(t.id)">Export transcript</button>
-      <template v-if="activeStaff && actor!==t.requester">
+      <template v-if="!blocked && activeStaff && actor!==t.requester">
         <button v-if="t.closed" class="outline" @click="run(()=>tickets.act(actor,t.id,{type:'reopen'}))">Reopen ticket</button>
         <button v-else-if="!t.assigned" class="outline" @click="run(()=>tickets.act(actor,t.id,{type:'claim'}))">Claim ticket</button>
         <button v-else-if="t.assigned===actor" @click="run(()=>tickets.act(actor,t.id,{type:'release'}))">Release ticket</button>
       </template>
-      <template v-if="!muted && !t.closed && (t.requester===actor || t.assigned===actor)">
+      <template v-if="!blocked && !muted && !t.closed && (t.requester===actor || t.assigned===actor)">
         <label>Reply or closing reason<textarea v-model="reply[t.id]" maxlength="1500" /></label>
         <div class="line"><button class="primary" @click="answer(t.id,'reply')">Reply</button>
           <button v-if="actor===t.assigned" class="outline" @click="answer(t.id,'close')">Close ticket</button></div>
@@ -130,7 +141,7 @@ function impact(member: string) {
   </template>
   <template v-else-if="page==='Moderation'">
     <template v-if="activeStaff">
-      <div class="admin-box">
+      <div v-if="!blocked" class="admin-box">
         <div class="admin-grid">
           <label>Member<select v-model="target"><option value="">Choose member</option><option v-for="id in targets" :key="id">{{ id }}</option></select></label>
           <label>Timeout duration (minutes)<input type="number" v-model.number="minutes" min="1" max="1440"></label>
@@ -145,7 +156,7 @@ function impact(member: string) {
         <h3>#{{ c.id }} · {{ c.target }} · {{ c.type }} · {{ c.status }}</h3>
         <p>{{ c.actor }} · {{ c.at }} min{{ c.expires ? ' until '+c.expires+' min' : '' }} · {{ c.reason }}</p>
         <p v-if="c.reversal">Revoked by {{ c.reversal.actor }} · {{ c.reversal.reason }}</p>
-        <template v-if="c.status==='active'">
+        <template v-if="!blocked && c.status==='active'">
           <label>Revocation reason<input v-model="explanations[c.id]" maxlength="500"></label>
           <button class="outline" @click="run(()=>cases.revoke(actor,c.id,explanations[c.id] ?? ''))">Revoke</button>
         </template>
@@ -153,7 +164,7 @@ function impact(member: string) {
     </template>
   </template>
   <template v-else-if="page==='Events'">
-    <div v-if="activeStaff" class="admin-box">
+    <div v-if="!blocked && activeStaff" class="admin-box">
       <label>Event title<input v-model="title" maxlength="100"></label>
       <div class="admin-grid">
         <label>Capacity<input type="number" v-model.number="capacity" min="1" max="500"></label>
@@ -165,7 +176,7 @@ function impact(member: string) {
       <h3>{{ event.title }} · {{ event.status }}</h3>
       <p>Start at {{ event.startsAt }} min · {{ event.attending }}/{{ event.capacity }} going · {{ event.waiting }} waiting · {{ event.place }}</p>
       <p v-if="event.roster?.length">Queue · {{ event.roster.join(', ') }}</p>
-      <div v-if="!muted && event.status==='Upcoming'" class="line admin-actions">
+      <div v-if="!blocked && !muted && event.status==='Upcoming'" class="line admin-actions">
         <button v-if="event.place" class="outline" @click="run(()=>activities.leave(actor,event.id))">Leave event</button>
         <button v-else class="primary" @click="run(()=>activities.register(actor,event.id))">Register</button>
         <button v-if="staff" @click="run(()=>activities.cancel(actor,event.id))">Cancel event</button>
@@ -173,7 +184,7 @@ function impact(member: string) {
     </div>
   </template>
   <template v-else-if="page==='Polls'">
-    <div v-if="activeStaff" class="admin-box">
+    <div v-if="!blocked && activeStaff" class="admin-box">
       <label>Question<input v-model="question" maxlength="160"></label>
       <label>Options (one per line)<textarea v-model="options"/></label>
       <label>Closes in (minutes)<input type="number" v-model.number="closesIn" min="1" max="1440"></label>
@@ -183,10 +194,10 @@ function impact(member: string) {
       <h3>{{ poll.question }}</h3>
       <small>{{ poll.closed?'Closed':'Closes at '+poll.closesAt+' min' }} · Votes {{ poll.total }}</small>
       <button v-for="(o,i) in poll.options" :key="i" :class="poll.selected===i?'primary':'outline'"
-        :aria-pressed="poll.selected===i" :disabled="muted || poll.closed" @click="run(()=>activities.vote(actor,poll.id,i))">
+        :aria-pressed="poll.selected===i" :disabled="!!blocked || muted || poll.closed" @click="run(()=>activities.vote(actor,poll.id,i))">
         {{ o.label }} · {{ o.count }}<span aria-hidden="true">{{ poll.total ? Math.round(o.count * 100 / poll.total) : 0 }}%</span>
       </button>
-      <div v-if="!poll.closed && !muted" class="line admin-actions">
+      <div v-if="!blocked && !poll.closed && !muted" class="line admin-actions">
         <button v-if="poll.selected!==null" @click="run(()=>activities.vote(actor,poll.id,null))">Remove vote</button>
         <button v-if="staff" @click="run(()=>activities.close(actor,poll.id))">Close poll</button>
       </div>
@@ -194,25 +205,25 @@ function impact(member: string) {
   </template>
   <template v-else-if="page==='Playtesting'">
     <p>Review decisions never assign a role. Use Permissions to preview changes.</p>
-    <div v-if="eligible && !muted" class="admin-box">
+    <div v-if="!blocked && eligible && !muted" class="admin-box">
       <label>Availability<input v-model="availability" maxlength="120"></label>
       <label>Motivation<textarea v-model="motivation" maxlength="1000"/></label>
       <button class="primary" @click="submit">Apply to playtest</button>
     </div>
-    <p v-else-if="!requests.length">Choose a member without staff or tester access to apply.</p>
+    <p v-else-if="!blocked && !requests.length">Choose a member without staff or tester access to apply.</p>
     <div v-for="r in requests" :key="r.id" class="admin-box">
       <h3>{{ r.applicant }} · {{ r.status }}</h3>
       <p>{{ r.availability }}</p><div class="admin-message">{{ r.motivation }}</div>
       <p v-if="r.reason">{{ r.reviewer }} · {{ r.reason }}</p>
       <template v-if="activeStaff">
         <small>{{ impact(r.applicant) }}</small>
-        <template v-if="r.status==='Pending'">
+        <template v-if="!blocked && r.status==='Pending'">
           <label>Decision reason<input v-model="reviews[r.id]" maxlength="500"></label>
           <div class="line"><button class="primary" @click="review(r.id,'Approved')">Approve</button>
             <button class="outline" @click="review(r.id,'Declined')">Decline</button></div>
         </template>
       </template>
-      <button v-else-if="!muted && r.status==='Pending'" @click="run(()=>applications.withdraw(actor,r.id))">Withdraw</button>
+      <button v-else-if="!blocked && !muted && r.status==='Pending'" @click="run(()=>applications.withdraw(actor,r.id))">Withdraw</button>
     </div>
   </template>
 </template>

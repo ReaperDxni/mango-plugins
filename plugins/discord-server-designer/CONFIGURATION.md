@@ -112,7 +112,7 @@ The only module file is `config/bot.json`. Version 1 requires exactly seven bool
 
 Unknown or duplicate keys, missing switches, unsupported versions and strings such as `"false"` are invalid. Keep welcome and verification settings in [the community file](#administration-files). Enabling verification requires a rules channel and a member role. Existing role and channel references must resolve against the saved layout, including channel placeholders in the welcome template. Module switches do not grant Discord permissions or establish a live connection.
 
-The read-only adapter also requires the permission profiles in `config/permissions.json`. It validates `config/threads.json` and `config/messages.json` when present. Message references to threads require the matching scenarios. Simulated delivery warnings include remediation advice and omit draft contents. The adapter shares its parser and dependency checks with the bot. Visual controls and saving are pending.
+The read-only adapter also requires the permission profiles in `config/permissions.json`. It validates `config/threads.json` and `config/messages.json` when present. Message references to threads require the matching scenarios. Simulated delivery warnings include remediation advice and omit draft contents. The adapter shares its parser and dependency checks with the bot. Bot Management previews changes in memory. Saved switches control simulations, including replay. The page never writes the module file.
 
 ## Simulation files
 

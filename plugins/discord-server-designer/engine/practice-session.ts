@@ -1,5 +1,5 @@
 // Synced by sync-engine.mjs
-import { readJson, SetupError } from './core/index.ts'
+import { readJson, SetupError, type BotConfig, type BotModuleId } from './core/index.ts'
 import { createActivities, createApplications } from './community/index.ts'
 import { createCasebook } from './moderation/index.ts'
 import { createDesk } from './tickets/index.ts'
@@ -10,9 +10,15 @@ const actionLimit = 2000
 const encoder = new TextEncoder()
 const invalid = 'Invalid offline simulation. Check the file format and action history.'
 
+class ModuleDisabled extends SetupError {}
+
+export function requireModule(modules: BotConfig['modules'] | undefined, id: BotModuleId) {
+  if (modules && !modules[id]) throw new ModuleDisabled('The ' + id + ' module is disabled in config/bot.json.')
+}
+
 // Always rebuild from the current roster. A file supplies inputs, never permissions
 // or trusted outcomes. Only registered mutations can be replayed.
-export function practiceSession(server: string, profiles: Profile[], source?: string) {
+export function practiceSession(server: string, profiles: Profile[], source?: string, modules?: BotConfig['modules']) {
   const cases = createCasebook(profiles)
   const tickets = createDesk(profiles, cases.muted)
   const activities = createActivities(profiles, cases.muted, () => cases.minute)
@@ -23,8 +29,9 @@ export function practiceSession(server: string, profiles: Profile[], source?: st
   const commands = new Map<string, (args: unknown[]) => void>()
   let bytes = encoder.encode(JSON.stringify(state)).length
 
-  function record<A extends unknown[], R>(name: string, arity: A['length'], fn: (...args: A) => R) {
+  function record<A extends unknown[], R>(module: BotModuleId | null, name: string, arity: A['length'], fn: (...args: A) => R) {
     function run(...args: A) {
+      if (module) requireModule(modules, module)
       const row = [name, ...args]
       const size = encoder.encode(JSON.stringify(row)).length + 1
       if (actions.length >= actionLimit || bytes + size > practiceByteLimit)
@@ -42,21 +49,21 @@ export function practiceSession(server: string, profiles: Profile[], source?: st
     return run
   }
 
-  tickets.open = record('ticket.open', 2, tickets.open)
-  tickets.act = record('ticket.act', 3, tickets.act)
-  cases.issue = record('case.issue', 3, cases.issue)
-  cases.revoke = record('case.revoke', 3, cases.revoke)
-  cases.advance = record('clock.advance', 2, cases.advance)
-  activities.schedule = record('event.schedule', 2, activities.schedule)
-  activities.register = record('event.register', 2, activities.register)
-  activities.leave = record('event.leave', 2, activities.leave)
-  activities.cancel = record('event.cancel', 2, activities.cancel)
-  activities.ask = record('poll.ask', 2, activities.ask)
-  activities.vote = record('poll.vote', 3, activities.vote)
-  activities.close = record('poll.close', 2, activities.close)
-  applications.submit = record('application.submit', 2, applications.submit)
-  applications.withdraw = record('application.withdraw', 2, applications.withdraw)
-  applications.review = record('application.review', 3, applications.review)
+  tickets.open = record('tickets', 'ticket.open', 2, tickets.open)
+  tickets.act = record('tickets', 'ticket.act', 3, tickets.act)
+  cases.issue = record('moderation', 'case.issue', 3, cases.issue)
+  cases.revoke = record('moderation', 'case.revoke', 3, cases.revoke)
+  cases.advance = record(null, 'clock.advance', 2, cases.advance)
+  activities.schedule = record('events', 'event.schedule', 2, activities.schedule)
+  activities.register = record('events', 'event.register', 2, activities.register)
+  activities.leave = record('events', 'event.leave', 2, activities.leave)
+  activities.cancel = record('events', 'event.cancel', 2, activities.cancel)
+  activities.ask = record('polls', 'poll.ask', 2, activities.ask)
+  activities.vote = record('polls', 'poll.vote', 3, activities.vote)
+  activities.close = record('polls', 'poll.close', 2, activities.close)
+  applications.submit = record('playtesting', 'application.submit', 2, applications.submit)
+  applications.withdraw = record('playtesting', 'application.withdraw', 2, applications.withdraw)
+  applications.review = record('playtesting', 'application.review', 3, applications.review)
 
   if (source !== undefined) {
     const data = readJson(source, practiceByteLimit, 'Simulation file exceeds 800 KB.')
@@ -71,7 +78,10 @@ export function practiceSession(server: string, profiles: Profile[], source?: st
       const command = commands.get(row[0])
       if (!command) throw new SetupError(invalid)
       try { command(row.slice(1)) }
-      catch { throw new SetupError(invalid) }
+      catch (error) {
+        if (error instanceof ModuleDisabled) throw error
+        throw new SetupError(invalid)
+      }
     }
   }
   const progress = {

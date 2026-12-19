@@ -1,14 +1,39 @@
-import { parseBotConfig, parseBotMarker, type BotConfig } from '../engine/core/bot.ts'
+import { parseBotConfig, parseBotMarker, serializeBotConfig, type BotConfig } from '../engine/core/bot.ts'
 import { checkBotDependencies } from '../engine/community/bot.ts'
 import { destination, problem } from './administration.ts'
 import { resolvePath, type Link, type Workspace } from './workspace.ts'
 
+export interface ReadyBotManagement {
+  state: 'ready'
+  config: BotConfig
+  text: string
+  warnings: ReturnType<typeof checkBotDependencies>
+  verificationIssue?: string
+}
+
 export type BotManagement =
-  | { state: 'ready'; config: BotConfig; text: string; warnings: ReturnType<typeof checkBotDependencies> }
+  | ReadyBotManagement
   | {
       state: 'not-enabled' | 'invalid-marker' | 'missing-config' | 'invalid-config' | 'invalid-dependency' | 'read-error'
       message: string
+      optedIn?: boolean
     }
+
+export type BotDraftValidation =
+  | ReadyBotManagement
+  | { state: 'invalid-config' | 'invalid-dependency'; message: string }
+
+// Use a fresh read before saving. Only the verification switch changes V1 dependencies.
+export function validateBotDraft(saved: ReadyBotManagement, draft: BotConfig | string): BotDraftValidation {
+  try {
+    const config = parseBotConfig(typeof draft === 'string' ? draft : serializeBotConfig(draft))
+    if (config.modules.verification && saved.verificationIssue)
+      return { state: 'invalid-dependency', message: saved.verificationIssue }
+    return { ...saved, config, text: serializeBotConfig(config) }
+  } catch (error) {
+    return { state: 'invalid-config', message: 'Check config/bot.json. ' + problem(error) }
+  }
+}
 
 export async function readBotManagement(
   workspace: Workspace | undefined, link: Link | undefined,
@@ -18,14 +43,15 @@ export async function readBotManagement(
   if (!workspace || !link || link.legacy !== false || prefix === undefined) return disabled
   const root = workspace.root
   const current = () => workspace.root === root && link.legacy === false && destination(workspace, link) === prefix
-  const inaccessible = { state: 'read-error', message: 'Could not read the linked project. Check file access and reload.' } as const
+  let optedIn = false
+  const inaccessible = () => ({ state: 'read-error', message: 'Could not read the linked project. Check file access and reload.', optedIn } as const)
   try {
     resolvePath(root, link.path)
     const entries = await workspace.list(prefix.slice(0, -1))
     if (!current()) return disabled
     const markerEntry = entries.find(entry => entry.name === 'discord-designer.json')
     if (!markerEntry) return disabled
-    if (markerEntry.isDir) return inaccessible
+    if (markerEntry.isDir) return inaccessible()
     const marker = await workspace.read(prefix + 'discord-designer.json')
     if (!current()) return disabled
     let options
@@ -35,6 +61,7 @@ export async function readBotManagement(
       return { state: 'invalid-marker', message: 'Check discord-designer.json. ' + problem(error) }
     }
     if (!options) return disabled
+    optedIn = true
 
     const files = entries.some(entry => entry.isDir && entry.name === 'config')
       ? await workspace.list(prefix + 'config') : []
@@ -59,12 +86,21 @@ export async function readBotManagement(
     ])
     if (!current()) return disabled
     try {
-      const warnings = checkBotDependencies(config, options, { server, community, permissions, threads, messages })
-      return { state: 'ready', config, text, warnings }
+      const inputs = { server, community, permissions, threads, messages }
+      // Check the stricter case first so drafts need no cached community or message content.
+      const withRules = { ...config, modules: { ...config.modules, verification: true } }
+      try {
+        const warnings = checkBotDependencies(withRules, options, inputs)
+        return { state: 'ready', config, text, warnings }
+      } catch (error) {
+        if (config.modules.verification) throw error
+        const warnings = checkBotDependencies(config, options, inputs)
+        return { state: 'ready', config, text, warnings, verificationIssue: problem(error) }
+      }
     } catch (error) {
       return { state: 'invalid-dependency', message: problem(error) }
     }
   } catch {
-    return current() ? inaccessible : disabled
+    return current() ? inaccessible() : disabled
   }
 }

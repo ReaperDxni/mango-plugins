@@ -36,6 +36,8 @@ import {
   PanelLeft,
   FileJson,
 } from '@lucide/vue'
+import BotManagement from './BotManagement.vue'
+import { useBotManagement } from './useBotManagement'
 import Administration from './Administration.vue'
 import ServerComparison from './ServerComparison.vue'
 import Finder from './Finder.vue'
@@ -69,16 +71,18 @@ const { active, current, config, projects, saving, error, invalid, persist, sele
 )
 const admin = ref(false)
 const comparing = ref(false)
+const managing = ref(false)
 const page = ref<Module>('Administration')
 const finder = ref(false)
 const communityDirty = ref(false)
 const workspacePanel = ref<InstanceType<typeof WorkspacePanel>>()
-const location = computed<Page>(() => admin.value ? comparing.value ? 'Compare server' : page.value : tab.value === 'Roles' ? 'Roles'
+const location = computed<Page>(() => admin.value ? comparing.value ? 'Compare server' : managing.value ? 'Bot Management' : page.value : tab.value === 'Roles' ? 'Roles'
   : inspecting.value && !id.value ? 'Server settings' : 'Server design')
 function navigate(name: Page) {
   sidebar.value = false
+  managing.value = name === 'Bot Management'
   comparing.value = name === 'Compare server'
-  if (name === 'Compare server') {
+  if (name === 'Compare server' || name === 'Bot Management') {
     admin.value = true
   } else if (name === 'Server design') {
     admin.value = false
@@ -111,12 +115,24 @@ function task(action:string) {
 const visited = ref(false)
 const drafts = new Map<string, import('./Administration.vue').Draft>()
 const adminKey = computed(() => JSON.stringify([current.value?.id, current.value?.link?.root, current.value?.link?.path, current.value?.link?.legacy]))
+const { visible: botVisible, result: botResult, draft: botDraft, loading: botLoading, switches, blocked,
+  validation, edit, cancel, refresh } = useBotManagement(adminKey, props.workspace, () => current.value?.link)
+watch(botVisible, visible => {
+  if (!visible && managing.value && admin.value) navigate('Server design')
+})
+function pending(name: Page) {
+  return name === 'Onboarding' && communityDirty.value || name === 'Bot Management' && !!botDraft.value
+}
 watch(adminKey, () => {
+  if (managing.value) {
+    managing.value = false
+    admin.value = false
+  }
   visited.value = admin.value && !comparing.value
   communityDirty.value = drafts.has(adminKey.value)
   finder.value = false
 })
-watch([admin, comparing], ([active, comparison]) => { if (active && !comparison) visited.value = true })
+watch([admin, comparing, managing], ([active, comparison, bot]) => { if (active && !comparison && !bot) visited.value = true })
 const id = ref('')
 const tab = ref('Structure')
 const sidebar = ref(false)
@@ -440,7 +456,7 @@ watch(root, (el, _, onCleanup) => {
         </template>
         <WorkspacePanel ref="workspacePanel" v-if="workspace" :key="current.id" :workspace="workspace" :current="current"
           :projects="projects" :saved="saving==='Saved locally'" :paused="!!modal"
-          @bind="bind" @select="select" @add="add"/>
+          @changed="refresh" @bind="bind" @select="select" @add="add"/>
         <template v-if="!admin">
         <button class="outline" title="Import configuration" @click="show('Import configuration')">
           <Upload /><span>Import</span>
@@ -450,7 +466,7 @@ watch(root, (el, _, onCleanup) => {
         </button>
         </template>
       </header>
-      <Finder v-if="finder" :config="config" :workspace="!!workspace" :current="location" @close="finder=false"
+      <Finder v-if="finder" :config="config" :workspace="!!workspace" :current="location" :bot="botVisible" @close="finder=false"
         @page="navigate" @select="choose($event,true)" @action="task"/>
       <div v-if="error && !modal" class="line alert" role="alert">
         {{ error }}<button @click="error = ''"><X /></button>
@@ -464,13 +480,13 @@ watch(root, (el, _, onCleanup) => {
       </div>
       <div class="work-area">
         <div class="admin-menu scroll" role="navigation" aria-label="Designer navigation">
-          <template v-for="group in sections" :key="group.label">
+          <template v-for="group in sections(botVisible)" :key="group.label">
             <small>{{ group.label }}</small>
             <button v-for="item in group.items" :key="item.name" :aria-label="item.name"
-              :aria-description="item.name==='Onboarding' && communityDirty ? 'Unsaved draft' : undefined"
+              :aria-description="pending(item.name) ? 'Unsaved draft' : undefined"
               :aria-current="location===item.name?'page':undefined"
               @click="navigate(item.name)">
-              <component :is="item.icon"/>{{ item.name }}<i v-if="item.name==='Onboarding' && communityDirty" title="Unsaved draft" aria-hidden="true"/>
+              <component :is="item.icon"/>{{ item.name }}<i v-if="pending(item.name)" title="Unsaved draft" aria-hidden="true"/>
             </button>
           </template>
         </div>
@@ -478,7 +494,10 @@ watch(root, (el, _, onCleanup) => {
           <ServerComparison v-if="admin && comparing" :config="config" :workspace="workspace" :link="current.link"
             @edit="choose($event,true)"/>
         </KeepAlive>
-        <Administration v-if="visited" v-show="admin && !comparing" :key="adminKey" :config="config" :workspace="workspace"
+        <BotManagement v-if="admin && managing && botVisible" :result="botResult" :draft="botDraft" :loading="botLoading"
+          :validation="validation" @update:draft="edit" @cancel="cancel" @reload="refresh" @navigate="navigate"/>
+        <Administration v-if="visited" v-show="admin && !comparing && !managing"
+          :switches="switches" :blocked-reason="blocked" @refresh="refresh" :key="adminKey" :config="config" :workspace="workspace"
           :link="current.link" :drafts="drafts" :identity="adminKey" :progress-store="store.progress" v-model:page="page" @dirty="communityDirty=$event"/>
         <div v-show="!admin" class="design-view">
       <main>

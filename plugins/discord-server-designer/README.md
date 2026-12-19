@@ -19,6 +19,17 @@ The sidebar groups the layout editor, community settings and simulations. Choose
 - **Administration** shows setup checks. Select a check to open its settings. In **Onboarding**, insert member, server and channel placeholders at the cursor. Review a summary of your edits alongside both JSON versions before saving.
 - In an exercise, the **Act as** shortcut switches to an available staff profile. Use the profile selector to switch back. A profile change clears unfinished forms for that profile. Submitted exercises stay available according to each profile’s access.
 
+## Bot Management (0.8.0)
+
+Open an [opted-in project](CONFIGURATION.md#bot-management-files) and choose **Community → Bot Management**. In narrow tabs use **Menu**. You can also press `/`, type `bot management` and press Enter.
+
+- Check the seven saved switches and expand **Simulated delivery** warnings for the affected target and suggested fix. **Check permissions** opens the offline audit.
+- Use Space or Enter on a switch to preview its impact. **Cancel changes** clears the draft. **Reload** rechecks saved files and keeps pending changes. Switching projects or closing the tab clears the module draft. This version only previews switch changes. To persist them edit `config/bot.json` in the project.
+- **Onboarding** edits the separate welcome template and verification rule. Save a valid rule before enabling verification. Disable verification in the module file before removing its rule.
+- **Exercise** opens the selected simulation. Saved switches govern actions and progress imports. Disabled modules keep existing exercise records readable for authorized profiles.
+
+All checks run offline. No live bot connection is measured.
+
 ## Compare server (0.7.0)
 
 Choose **Server → Compare server** or search for “Vergleich”. **Try an example** creates a fictional capture from the draft. Expand a difference and choose **Open in editor** to jump to the matching item. Return to the comparison to see how a draft edit changes the result.

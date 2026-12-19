@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readBotManagement } from './src/bot-management.ts'
+import { readBotManagement, validateBotDraft } from './src/bot-management.ts'
 import { readAdministration, saveCommunity, simulation } from './src/administration.ts'
+import { auditPermissions } from './engine/core/permissions.ts'
+import { planVerification, planWelcome, previewWelcomeTemplate } from './engine/community/index.ts'
 
 const marker = 'discord-designer.json'
 const bot = 'config/bot.json'
@@ -165,6 +167,56 @@ test('verification requires rules only while enabled', async () => {
   assert.equal((await load()).state, 'ready')
 })
 
+test('draft verification uses only saved rules in the current project, without retaining community content', async () => {
+  const first = fixture()
+  const second = fixture('', '/work/Second')
+  const off = { ...settings, modules: { ...settings.modules, verification: false } }
+  first.files.set(bot, JSON.stringify(off))
+  second.files.set(bot, JSON.stringify(off))
+  first.files.set(community, JSON.stringify({ version: 1, welcome: { ...welcome, template: 'Private greeting' } }))
+  const [missing, configured] = await Promise.all([first.load(), second.load()])
+  assert.equal(missing.state, 'ready')
+  assert.equal(configured.state, 'ready')
+  const before = structuredClone(missing)
+  first.calls.length = second.calls.length = 0
+  const denied = validateBotDraft(missing, settings)
+  assert.equal(denied.state, 'invalid-dependency')
+  assert.match(denied.message, /rules channel and member role in config\/community\.json/)
+  assert.doesNotMatch(JSON.stringify([missing, denied]), /Private greeting/)
+  assert.equal(validateBotDraft(configured, settings).state, 'ready')
+  assert.equal(validateBotDraft(missing, { ...off, modules: { ...off.modules, polls: false } }).state, 'ready')
+  assert.deepEqual(missing, before)
+  assert.deepEqual([...first.calls, ...second.calls], [])
+  first.files.set(community, second.files.get(community))
+  assert.equal(validateBotDraft(await first.load(), settings).state, 'ready')
+  assert.deepEqual(validateBotDraft(missing, settings), denied)
+})
+
+test('drafts reject malformed switches and return canonical text without changing the saved baseline', async () => {
+  const { load, calls } = fixture()
+  const baseline = await load()
+  const before = structuredClone(baseline)
+  calls.length = 0
+  for (const draft of [
+    { ...settings, version: 2 }, { ...settings, untrusted: true },
+    { ...settings, modules: { ...settings.modules, polls: 'untrusted' } },
+    { ...settings, modules: { tickets: true } }, source.replace('"polls"', '"polls":true,"polls"'),
+  ]) {
+    const error = validateBotDraft(baseline, draft)
+    assert.equal(error.state, 'invalid-config')
+    assert.doesNotMatch(error.message, /untrusted/)
+  }
+  const next = { ...settings, modules: { ...settings.modules, tickets: true } }
+  const draft = validateBotDraft(baseline, next)
+  assert.equal(draft.state, 'ready')
+  assert.deepEqual(draft.config, next)
+  assert.equal(draft.text, JSON.stringify(next, null, 2) + '\n')
+  assert.deepEqual(validateBotDraft(baseline, draft.text), draft)
+  assert.deepEqual(baseline, before)
+  assert.equal(baseline.text, source)
+  assert.deepEqual(calls, [])
+})
+
 test('switching projects during discovery stops reads and later loads do not reuse results', async () => {
   const first = fixture()
   const second = fixture('', '/work/Second')
@@ -218,6 +270,9 @@ test('delivery warnings omit payloads and stale optional references block the co
   assert.equal(result.state, 'ready')
   assert.deepEqual(result.warnings.map(row => row.code), ['MESSAGE_SEND_BLOCKED', 'WELCOME_SEND_BLOCKED'])
   assert.doesNotMatch(JSON.stringify(result), /Private/)
+  const draft = validateBotDraft(result, { ...settings, modules: { ...settings.modules, welcome: false } })
+  assert.deepEqual(draft.warnings, result.warnings)
+  assert.doesNotMatch(JSON.stringify(draft), /Private/)
   catalog.messages[0].channelId = 'removed'
   files.set('config/messages.json', JSON.stringify(catalog))
   assert.equal((await load()).state, 'invalid-dependency')
@@ -336,4 +391,114 @@ test('the linked project checks rendered message limits independently of profile
     assert.equal(result.state, ids.length === 1 ? 'ready' : 'invalid-dependency')
     if (result.state !== 'ready') assert.match(result.message, /config\/messages\.json/)
   }
+})
+
+test('onboarding switches skip member actions while keeping settings and template previews available', async () => {
+  const { files, load } = fixture()
+  const saved = await load()
+  const { config } = validateBotDraft(saved, {
+    ...settings, modules: { ...settings.modules, verification: false, welcome: false },
+  })
+  const rules = JSON.parse(files.get(community))
+  const member = { displayName: 'Alex', bot: false }
+  const action = { accepted: true, bot: false, roleIds: [] }
+  assert.equal(planWelcome(layout, rules, member, config.modules).status, 'skipped')
+  assert.equal(planVerification(layout, rules, action, config.modules).status, 'disabled')
+  assert.match(previewWelcomeTemplate(layout, rules, member.displayName).content, /Alex/)
+  assert.equal(planWelcome(layout, rules, member, saved.config.modules).status, 'preview')
+  assert.equal(planVerification(layout, rules, action, saved.config.modules).status, 'assigned')
+  assert.deepEqual(action.roleIds, [])
+})
+
+const exercises = {
+  tickets: ({ tickets }) => [
+    () => tickets.open('visitor', { category: 'Support', subject: 'Map', message: 'Where?' }),
+    () => tickets.act('helper', 1, { type: 'claim' }),
+  ],
+  moderation: ({ cases }) => [
+    () => cases.issue('helper', 'visitor', { type: 'warning', reason: 'Reminder' }),
+    () => cases.revoke('helper', 1, 'Resolved'),
+  ],
+  events: ({ activities }) => [
+    () => activities.schedule('helper', { title: 'Weekend', startsIn: 10, capacity: 1 }),
+    () => activities.register('visitor', 1),
+    () => activities.leave('visitor', 1),
+    () => activities.cancel('helper', 1),
+  ],
+  polls: ({ activities }) => [
+    () => activities.ask('helper', { question: 'Choose', options: ['A', 'B'], closesIn: 5 }),
+    () => activities.vote('visitor', 1, 0),
+    () => activities.close('helper', 1),
+  ],
+  playtesting: ({ applications }) => [
+    () => applications.submit('visitor', { availability: 'Friday', motivation: 'Testing' }),
+    () => applications.withdraw('visitor', 1),
+    () => applications.review('helper', 1, { status: 'Approved', reason: 'Welcome' }),
+  ],
+}
+
+for (const [id, actions] of Object.entries(exercises)) {
+  test(id + ' switch blocks every mutation and replay, then re-enabling restores saved progress', async () => {
+    const { workspace, files, load } = administrationFixture()
+    const { samples } = await readAdministration(workspace, '')
+    const modules = { ...settings.modules, tickets: true }
+    const original = simulation(layout, samples.value)
+    assert.equal(actions(original)[0](), 1)
+    const saved = original.progress.serialize()
+    files.set(bot, JSON.stringify({ version: 1, modules: { ...modules, [id]: false } }))
+    const disabled = (await load()).config.modules
+    const blocked = simulation(layout, samples.value, undefined, disabled)
+    const denial = new RegExp(id + ' module is disabled in config/bot.json')
+    const before = blocked.progress.serialize()
+    for (const action of actions(blocked)) assert.throws(action, denial)
+    assert.throws(() => simulation(layout, samples.value, saved, disabled), denial)
+    assert.equal(blocked.progress.serialize(), before)
+    const permitted = id === 'tickets' ? exercises.events : exercises.tickets
+    assert.equal(permitted(blocked)[0](), 1)
+    assert.equal(original.progress.serialize(), saved)
+    files.set(bot, JSON.stringify({ version: 1, modules }))
+    const restored = simulation(layout, samples.value, saved, (await load()).config.modules)
+    assert.equal(restored.progress.serialize(), saved)
+    actions(restored)[1]()
+    assert.equal(restored.progress.count, 2)
+  })
+}
+
+test('disabling modules keeps history and permission checks available, with timeouts on the shared clock', async () => {
+  const { workspace } = administrationFixture()
+  const { samples } = await readAdministration(workspace, '')
+  const modules = { ...settings.modules, tickets: true }
+  const session = simulation(layout, samples.value, undefined, modules)
+  for (const actions of Object.values(exercises)) actions(session)[0]()
+  session.cases.issue('helper', 'visitor', { type: 'timeout', minutes: 1, reason: 'Break' })
+  for (const id of Object.keys(exercises)) modules[id] = false
+  const saved = session.progress.serialize()
+  assert.throws(() => session.cases.revoke('helper', 2, 'Done'), /moderation module is disabled/)
+  assert.throws(() => session.tickets.act('helper', 1, { type: 'claim' }), /tickets module is disabled/)
+  assert.equal(session.tickets.transcript('visitor', 1).history.length, 1)
+  assert.equal(session.cases.history('helper')[0].status, 'active')
+  assert.throws(() => session.cases.history('visitor'), /staff/)
+  assert.equal(session.activities.events('visitor').length, 1)
+  assert.equal(session.activities.polls('visitor').length, 1)
+  assert.equal(session.applications.list('visitor').length, 1)
+  const canPost = () => auditPermissions(layout, session.current(), session.threads)
+    .members.find(m => m.id === 'visitor').channels[0].permissions.SendMessages.allowed
+  assert.equal(canPost(), false)
+  assert.equal(session.progress.serialize(), saved)
+  session.cases.advance('helper', 1)
+  assert.equal(session.cases.history('helper')[0].status, 'expired')
+  assert.equal(canPost(), true)
+  modules.tickets = true
+  session.tickets.act('helper', 1, { type: 'claim' })
+  assert.equal(session.tickets.transcript('visitor', 1).history.length, 2)
+})
+
+test('community saves recheck whether the saved switches require a verification rule', async () => {
+  const { files, save, writes } = administrationFixture()
+  const draft = JSON.stringify({ version: 1, welcome })
+  await assert.rejects(save(draft), /Disable verification in config\/bot.json/)
+  assert.deepEqual(writes, [])
+  files.set(bot, JSON.stringify({ ...settings, modules: { ...settings.modules, verification: false } }))
+  await save(draft)
+  assert.deepEqual(writes, [[community, draft]])
 })

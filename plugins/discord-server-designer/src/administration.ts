@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { readJson, SetupError } from '../engine/core/index.ts'
+import { parseBotConfig, parseBotMarker, type BotConfig } from '../engine/core/bot.ts'
 import { auditPermissions, compareRoleAccess, parsePermissions, parseThreads, type PermissionFixture, type ThreadScenario } from '../engine/core/permissions.ts'
 import { parseCommunity, planVerification, planWelcome, serializeCommunity, type Community } from '../engine/community/index.ts'
 import { practiceSession } from '../engine/practice-session.ts'
@@ -43,10 +44,11 @@ export function demo(config: Config): Samples {
   }
 }
 async function readOptions(read: Workspace['read'], prefix: string) {
-  const marker = readJson(await read(prefix + 'discord-designer.json'), 8192, 'Designer settings exceed 8 KB.')
+  const text = await read(prefix + 'discord-designer.json')
+  const marker = readJson(text, 8192, 'Designer settings exceed 8 KB.')
   const enabled = z.object({ autoLink: z.literal(true), administration: options }).safeParse(marker)
   if (!enabled.success) throw new SetupError('Enable administration in discord-designer.json to use project settings.')
-  return enabled.data.administration
+  return { administration: enabled.data.administration, text }
 }
 type SampleFiles = Pick<Workspace, 'read' | 'list'>
 async function readSamples(files: SampleFiles, prefix: string, administration: Options): Promise<Samples> {
@@ -60,7 +62,7 @@ async function readSamples(files: SampleFiles, prefix: string, administration: O
   return { fixture: parsePermissions(permissions), threads, options: administration }
 }
 export async function readAdministration(workspace: Workspace, prefix: string) {
-  const administration = await readOptions(workspace.read, prefix)
+  const { administration } = await readOptions(workspace.read, prefix)
   const [community, samples] = await Promise.allSettled([
     workspace.read(prefix + 'config/community.json').then(text => ({ text, value: parseCommunity(text) })),
     readSamples(workspace, prefix, administration),
@@ -94,8 +96,13 @@ export async function saveCommunity(
   prefix: string, value: string, expected: string, config: Config,
   files: SampleFiles, write: (path: string, text: string) => Promise<void>,
 ) {
-  const administration = await readOptions(files.read, prefix)
+  const { administration, text } = await readOptions(files.read, prefix)
   const settings = parseCommunity(value)
+  if (!settings.verification && parseBotMarker(text)) {
+    const saved = parseBotConfig(await files.read(prefix + 'config/bot.json'))
+    if (saved.modules.verification)
+      throw new SetupError('Disable verification in config/bot.json before removing its rule.')
+  }
   if (settings.verification) {
     const data = await readSamples(files, prefix, administration)
     const issue = verificationProblem(config, data, settings.verification.roleId)
@@ -113,7 +120,7 @@ export async function saveCommunity(
   if (await files.read(path) !== value) throw new SetupError('Save could not be verified. Check the community file.')
 }
 
-export function simulation(config: Config, data: Samples, source?: string) {
+export function simulation(config: Config, data: Samples, source?: string, modules?: BotConfig['modules']) {
   const { fixture, threads, options } = data
   const report = auditPermissions(config, fixture, threads)
   if (options.staffRoleIds.some(id => !report.hierarchy.includes(id)) ||
@@ -128,7 +135,7 @@ export function simulation(config: Config, data: Samples, source?: string) {
     staff: data.demo ? member.id === 'staff' : member.roleIds.some(id => options.staffRoleIds.includes(id)),
     timedOut: !!member.timedOut,
   }))
-  const session = practiceSession(config.server.name, profiles, source)
+  const session = practiceSession(config.server.name, profiles, source, modules)
   function current() {
     return { ...fixture, members: fixture.members.map(m => ({ ...m, timedOut: session.cases.muted(m.id) })) }
   }

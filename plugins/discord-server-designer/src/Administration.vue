@@ -5,6 +5,7 @@ export interface Draft { settings: Community; source?: string }
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { ChevronRight, RefreshCw, FlaskConical, Clock3, CircleCheck, TriangleAlert, Users, Hash, Shield, ArrowRight } from '@lucide/vue'
+import { botModuleIds, type BotConfig } from '../engine/core/bot.ts'
 import { modules, type Module } from './navigation'
 import Banner from './Banner.vue'
 import { auditPermissions } from '../engine/core/permissions.ts'
@@ -21,8 +22,8 @@ import type { ProgressStore } from './projects'
 import type { Session } from './administration'
 import './admin.css'
 
-const props = defineProps<{ progressStore?: ProgressStore; page: Module; workspace?: Workspace; link?: Link; config: Config; identity: string; drafts: Map<string, Draft> }>()
-const emit = defineEmits<{ dirty: [value: boolean]; 'update:page': [value: Module] }>()
+const props = defineProps<{ switches?: BotConfig['modules']; blockedReason?: string; progressStore?: ProgressStore; page: Module; workspace?: Workspace; link?: Link; config: Config; identity: string; drafts: Map<string, Draft> }>()
+const emit = defineEmits<{ refresh: []; dirty: [value: boolean]; 'update:page': [value: Module] }>()
 const page = computed({ get: () => props.page, set: (name: Module) => emit('update:page',name) })
 const prefix = destination(props.workspace, props.link)
 const previous = props.drafts.get(props.identity)
@@ -48,13 +49,18 @@ const generation = ref(0)
 const rosterFailed = ref(false)
 const confirmReload = ref(false)
 const scroll = ref<HTMLElement>()
+// A stable policy keeps existing exercise records readable when a switch changes.
+const policy = {} as BotConfig['modules']
+watch([() => props.switches, () => props.blockedReason], () => {
+  for (const id of botModuleIds) policy[id] = !props.blockedReason && (props.switches?.[id] ?? true)
+}, { immediate: true, flush: 'sync' })
 const sessionState = computed(() => {
   reset.value
   try {
     if (rosterFailed.value) return { error: 'Fix the profile files and reload.' }
     const data = samples.value ?? demo(props.config)
     const { findings, newcomer } = inspectSecurity(props.config, data.fixture, data.threads)
-    return { session: simulation(props.config, data), findings: securityReport(findings), newcomer }
+    return { session: simulation(props.config, data, undefined, policy), findings: securityReport(findings), newcomer }
   } catch (e) {
     return { error: problem(e) }
   }
@@ -115,6 +121,7 @@ watch(session, s => {
 watch([page, confirmReload], () => { scroll.value?.scrollTo(0, 0) })
 const staff = computed(() => session.value?.profiles.find(p => p.staff && !session.value?.cases.muted(p.id)))
 const hint = computed(() => {
+  if (props.blockedReason || botModuleIds.some(id => page.value.toLowerCase() === id && props.switches?.[id] === false)) return ''
   if (!profile.value || profile.value.staff && !muted.value) return ''
   switch (page.value) {
     case 'Events': return 'To schedule events, switch to a staff profile.'
@@ -127,6 +134,7 @@ const hint = computed(() => {
 })
 async function load(discard = false) {
   confirmReload.value = false
+  if (discard) emit('refresh')
   if (discard) draft.value = { settings: defaults(props.config) }
   if (prefix === undefined || !props.workspace) { reset.value++; return }
   loading.value = true
@@ -178,7 +186,7 @@ function advance() {
         </template>
         <button title="Reload settings and reset simulation" :disabled="loading" @click="confirmReload=!confirmReload"><RefreshCw />Reload</button>
       </div>
-      <ProgressPanel v-if="progressOpen && session && profile?.staff && !muted" :session="session" :identity="identity"
+      <ProgressPanel :policy="policy" :key="JSON.stringify([switches,blockedReason])" v-if="progressOpen && session && profile?.staff && !muted" :session="session" :identity="identity"
         :store="progressStore" :config="config" :samples="samples" @restore="restore" @close="progressOpen=false"/>
       <div ref="scroll" class="scroll admin-body">
         <div class="admin-stack">
@@ -202,6 +210,7 @@ function advance() {
                   <span><Users />{{ session?.profiles.length ?? 0 }} profiles</span>
                 </div>
               </div>
+              <p v-if="blockedReason" role="alert" class="warn">{{ blockedReason }}</p>
               <h3>Server setup</h3>
               <div class="admin-grid setup-grid">
                 <button class="admin-tile" @click="page='Onboarding'">
@@ -233,12 +242,12 @@ function advance() {
                 <button v-if="staff" class="outline" @click="actor=staff.id">Act as {{ staff.id }}<ArrowRight/></button>
                 <small v-else>No active staff profile available.</small>
               </div>
-              <Onboarding v-if="page==='Onboarding'" :settings="draft.settings" :source="draft.source" :dirty="dirty" :samples="samples" :verification-issue="verificationIssue"
+              <Onboarding :modules="switches" :blocked-reason="blockedReason" v-if="page==='Onboarding'" :settings="draft.settings" :source="draft.source" :dirty="dirty" :samples="samples" :verification-issue="verificationIssue"
                 :workspace="workspace" :link="link" :config="config" :checks="checks" :actor="actor"
-                :roles="report?.members.find(m=>m.id===actor)?.roleIds ?? []" @saved="draft.source=$event" />
+                :roles="report?.members.find(m=>m.id===actor)?.roleIds ?? []" @saved="draft.source=$event; emit('refresh')" />
               <AccessReport v-else-if="page==='Permissions' && session && report" :report="report" :actor="actor"
                 :config="config" :session="session" :findings="sessionState.findings!.findings" />
-              <Practice v-else-if="session && profile && page!=='Permissions'" :key="actor + ':' + generation" :session="session"
+              <Practice :modules="switches" :blocked-reason="blockedReason" v-else-if="session && profile && page!=='Permissions'" :key="actor + ':' + generation" :session="session"
                 :actor="actor" :staff="profile.staff" :muted="!!muted" :page="page" :revision="revision"
                 :config="config" @changed="revision++"/>
               <p v-else>Check the sample members in config/permissions.json and reload.</p>

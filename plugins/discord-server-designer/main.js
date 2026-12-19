@@ -81,7 +81,7 @@ var designer = (function(exports, vue) {
 	function check(ok, message) {
 		if (!ok) throw new InputError(message);
 	}
-	function record(value, path, keys) {
+	function record$1(value, path, keys) {
 		check(value && typeof value === "object" && !Array.isArray(value), path + " must be an object.");
 		for (const key of Object.keys(value)) check(keys.split(" ").includes(key), path + " has an unsupported field \"" + key.slice(0, 60) + "\".");
 		return value;
@@ -103,9 +103,9 @@ var designer = (function(exports, vue) {
 		return value;
 	}
 	function validate$3(input) {
-		const root = record(input, "Configuration", "version server roles categories");
+		const root = record$1(input, "Configuration", "version server roles categories");
 		check(root.version === 1, "Unsupported configuration version. Expected version 1.");
-		const server = record(root.server, "server", "name description");
+		const server = record$1(root.server, "server", "name description");
 		const ids = /* @__PURE__ */ new Set();
 		function identity(item, path) {
 			const id = string$1(item.id, path + ".id", 64);
@@ -119,7 +119,7 @@ var designer = (function(exports, vue) {
 		const names = /* @__PURE__ */ new Set(["@everyone"]);
 		const roles = list$1(root.roles, "roles", 249).map((value, i) => {
 			const path = "roles[" + i + "]";
-			const role = identity(record(value, path, "id name"), path);
+			const role = identity(record$1(value, path, "id name"), path);
 			check(!names.has(role.name.trim()), path + " duplicates a role or uses the reserved @everyone name.");
 			names.add(role.name.trim());
 			return role;
@@ -127,7 +127,7 @@ var designer = (function(exports, vue) {
 		let total = 0;
 		const categories = list$1(root.categories, "categories").map((value, i) => {
 			const path = "categories[" + i + "]";
-			const c = record(value, path, "id name access roles channels");
+			const c = record$1(value, path, "id name access roles channels");
 			const item = identity(c, path);
 			const refs = list$1(c.roles, path + ".roles", 249).map((id) => {
 				check(typeof id === "string" && roles.some((role) => role.id === id), path + " references an unknown role.");
@@ -136,7 +136,7 @@ var designer = (function(exports, vue) {
 			check(new Set(refs).size === refs.length, path + " has a duplicate role reference.");
 			const channels = list$1(c.channels, path + ".channels", 50).map((raw, j) => {
 				const field = path + ".channels[" + j + "]";
-				const ch = record(raw, field, "id name type topic userLimit slowmode nsfw");
+				const ch = record$1(raw, field, "id name type topic userLimit slowmode nsfw");
 				const type = option(ch.type, field + ".type", types$1);
 				const result = {
 					...identity(ch, field),
@@ -185,11 +185,11 @@ var designer = (function(exports, vue) {
 		return JSON.stringify(validate$3(config), null, 2) + "\n";
 	}
 	function legacy(input, name) {
-		const root = record(input, "Legacy configuration", "roles categories");
+		const root = record$1(input, "Legacy configuration", "roles categories");
 		const roles = list$1(root.roles, "roles", 249).map((role) => resource$1(string$1(role, "Role name")));
 		const categories = list$1(root.categories, "categories").map((raw, i) => {
 			const path = "categories[" + i + "]";
-			const c = record(raw, path, "name access roles text voice");
+			const c = record$1(raw, path, "name access roles text voice");
 			const channels = (type) => list$1(type in c ? c[type] : [], path + "." + type, 50).map((value) => ({
 				...resource$1(string$1(value, path + "." + type)),
 				type
@@ -1433,6 +1433,7 @@ var designer = (function(exports, vue) {
 		return new RegExp(`^${dateSource}T(?:${timeRegex})$`);
 	}
 	var anyString = /^[\s\S]{0,}$/;
+	var integer = /^-?\d+$/;
 	var number$1 = /^-?\d+(?:\.\d+)?$/;
 	var boolean$1 = /^(?:true|false)$/i;
 	var lowercase = /^[^A-Z]*$/;
@@ -2829,6 +2830,138 @@ var designer = (function(exports, vue) {
 		result.value = merged.data;
 		return result;
 	}
+	var $ZodRecord = /*@__PURE__*/ $constructor("$ZodRecord", (inst, def) => {
+		$ZodType.init(inst, def);
+		const memo = globalConfig.memoizer;
+		memo?.attach(inst);
+		inst._zod.parse = (payload, ctx) => {
+			const input = payload.value;
+			if (!isPlainObject(input)) {
+				payload.issues.push({
+					expected: "record",
+					code: "invalid_type",
+					input,
+					inst
+				});
+				return payload;
+			}
+			const proms = [];
+			const values = def.keyType._zod.values;
+			if (values && !def.partial) {
+				payload.value = memo ? memo.alloc(inst, payload, {}, ctx) : {};
+				const recordKeys = /* @__PURE__ */ new Set();
+				for (const key of values) if (typeof key === "string" || typeof key === "number" || typeof key === "symbol") {
+					recordKeys.add(typeof key === "number" ? key.toString() : key);
+					if (key === "__proto__") continue;
+					const keyResult = def.keyType._zod.run({
+						value: key,
+						issues: []
+					}, ctx);
+					if (keyResult instanceof Promise) throw new Error("Async schemas not supported in object keys currently");
+					if (keyResult.issues.length) {
+						payload.issues.push({
+							code: "invalid_key",
+							origin: "record",
+							issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
+							input: key,
+							path: [key],
+							inst
+						});
+						continue;
+					}
+					const outKey = keyResult.value;
+					if (outKey === "__proto__") continue;
+					const result = def.valueType._zod.run({
+						value: input[key],
+						issues: []
+					}, ctx);
+					if (result instanceof Promise) proms.push(result.then((result) => {
+						if (result.issues.length) payload.issues.push(...prefixIssues(key, result.issues));
+						payload.value[outKey] = result.value;
+					}));
+					else {
+						if (result.issues.length) payload.issues.push(...prefixIssues(key, result.issues));
+						payload.value[outKey] = result.value;
+					}
+				}
+				let unrecognized;
+				for (const key in input) if (!recordKeys.has(key)) {
+					if (def.mode === "loose") {
+						if (key === "__proto__") continue;
+						payload.value[key] = input[key];
+					} else {
+						unrecognized = unrecognized ?? [];
+						unrecognized.push(key);
+					}
+				}
+				if (unrecognized && unrecognized.length > 0) payload.issues.push({
+					code: "unrecognized_keys",
+					input,
+					inst,
+					keys: unrecognized,
+					continue: true
+				});
+			} else {
+				payload.value = memo ? memo.alloc(inst, payload, {}, ctx) : {};
+				let unrecognized;
+				for (const key of Reflect.ownKeys(input)) {
+					if (key === "__proto__") continue;
+					if (!Object.prototype.propertyIsEnumerable.call(input, key)) continue;
+					let keyResult = def.keyType._zod.run({
+						value: key,
+						issues: []
+					}, ctx);
+					if (keyResult instanceof Promise) throw new Error("Async schemas not supported in object keys currently");
+					if (typeof key === "string" && number$1.test(key) && keyResult.issues.length) {
+						const retryResult = def.keyType._zod.run({
+							value: Number(key),
+							issues: []
+						}, ctx);
+						if (retryResult instanceof Promise) throw new Error("Async schemas not supported in object keys currently");
+						if (retryResult.issues.length === 0) keyResult = retryResult;
+					}
+					if (keyResult.issues.length) {
+						if (def.mode === "loose") payload.value[key] = input[key];
+						else if (values) {
+							unrecognized = unrecognized ?? [];
+							unrecognized.push(key);
+						} else payload.issues.push({
+							code: "invalid_key",
+							origin: "record",
+							issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
+							input: key,
+							path: [key],
+							inst
+						});
+						continue;
+					}
+					const outKey = keyResult.value;
+					if (outKey === "__proto__") continue;
+					const result = def.valueType._zod.run({
+						value: input[key],
+						issues: []
+					}, ctx);
+					if (result instanceof Promise) proms.push(result.then((result) => {
+						if (result.issues.length) payload.issues.push(...prefixIssues(key, result.issues));
+						payload.value[outKey] = result.value;
+					}));
+					else {
+						if (result.issues.length) payload.issues.push(...prefixIssues(key, result.issues));
+						payload.value[outKey] = result.value;
+					}
+				}
+				if (unrecognized && unrecognized.length > 0) payload.issues.push({
+					code: "unrecognized_keys",
+					input,
+					inst,
+					keys: unrecognized,
+					continue: true
+				});
+			}
+			if (proms.length) return Promise.all(proms).then(() => payload);
+			return payload;
+		};
+	});
 	var $ZodEnum = /*@__PURE__*/ $constructor("$ZodEnum", (inst, def) => {
 		$ZodType.init(inst, def);
 		const values = getEnumValues(def.entries);
@@ -4713,6 +4846,107 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		json.allOf = allOf;
 		ctx.intersections.push(allOf);
 	};
+	/** JSON object keys are always strings, so a numeric record key schema is re-expressed over the
+	* numeric-string form the record parser matches. Deferred to `finalize`, after the flatten: a key
+	* behind a wrapper only carries its own `type` before then, and a union key only has its branches.
+	*
+	* A numeric bound cannot apply to a property name, so `minimum` and its siblings are dropped rather
+	* than carried over: keeping them beside `type: "string"` reproduces the match-nothing schema this
+	* exists to fix. A key that carries one therefore emits wider than the record parses — `z.record(z.number().min(5), V)`
+	* accepts `"3"` — which is the deliberate trade, since throwing on it would reject an ordinary schema
+	* outright. */
+	function stringifyKeyNames(bySchema, json, visited) {
+		if (json.$ref) {
+			if (visited.has(json)) return json;
+			visited.add(json);
+			const def = bySchema.get(json)?.def;
+			if (!def) return json;
+			const inlined = stringifyKeyNames(bySchema, def, visited);
+			return inlined === def ? json : inlined;
+		}
+		for (const keyword of ["anyOf", "oneOf"]) {
+			const branches = json[keyword];
+			if (!Array.isArray(branches)) continue;
+			const mapped = branches.map((branch) => stringifyKeyNames(bySchema, branch, visited));
+			if (mapped.some((branch, i) => branch !== branches[i])) json = {
+				...json,
+				[keyword]: mapped
+			};
+		}
+		const types = Array.isArray(json.type) ? json.type : [json.type];
+		const numericType = !types.includes("string") && types.some((t) => t === "number" || t === "integer");
+		const values = json.enum ?? (json.const !== void 0 ? [json.const] : void 0);
+		if (!numericType && !values?.some((v) => typeof v === "number")) return json;
+		const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id, ...rest } = json;
+		if (rest.enum) rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
+		else if (typeof rest.const === "number") rest.const = String(rest.const);
+		if (!numericType) return rest;
+		rest.type = "string";
+		if (!values) rest.pattern = (types.includes("number") ? number$1 : integer).source;
+		return rest;
+	}
+	/** Every record of one conversion, so the carriers are found in a single pass rather than once per record. */
+	var pendingRecords = /* @__PURE__ */ new WeakMap();
+	function rewriteKeyNames(ctx) {
+		const bySchema = /* @__PURE__ */ new Map();
+		for (const entry of ctx.seen.values()) if (entry.def && !bySchema.has(entry.schema)) bySchema.set(entry.schema, entry);
+		const rewrites = /* @__PURE__ */ new Map();
+		for (const record of pendingRecords.get(ctx) ?? []) {
+			const seen = ctx.seen.get(record);
+			const names = (seen?.def ?? seen?.schema)?.propertyNames;
+			if (!names || names === true || rewrites.has(names)) continue;
+			const rewritten = stringifyKeyNames(bySchema, names, /* @__PURE__ */ new Set());
+			if (rewritten !== names) rewrites.set(names, rewritten);
+		}
+		if (!rewrites.size) return;
+		for (const entry of ctx.seen.values()) for (const carrier of [entry.schema, entry.def]) {
+			const rewritten = carrier && rewrites.get(carrier.propertyNames);
+			if (rewritten) carrier.propertyNames = rewritten;
+		}
+	}
+	var recordProcessor = (schema, ctx, _json, params) => {
+		const json = _json;
+		const def = schema._zod.def;
+		json.type = "object";
+		const keyType = def.keyType;
+		const patterns = aggregateChecks(keyType).patterns;
+		if (def.mode === "loose" && patterns && patterns.size > 0) {
+			const valueSchema = processSchema(def.valueType, ctx, {
+				...params,
+				path: [
+					...params.path,
+					"patternProperties",
+					"*"
+				]
+			});
+			json.patternProperties = {};
+			for (const pattern of patterns) assignProp(json.patternProperties, exactPattern(pattern).source, valueSchema);
+		} else {
+			if (ctx.target === "draft-07" || ctx.target === "draft-2020-12") {
+				json.propertyNames = processSchema(def.keyType, ctx, {
+					...params,
+					path: [...params.path, "propertyNames"]
+				});
+				let pending = pendingRecords.get(ctx);
+				if (!pending) {
+					pending = [];
+					pendingRecords.set(ctx, pending);
+					ctx.deferred.push(() => rewriteKeyNames(ctx));
+				}
+				pending.push(schema);
+			}
+			json.additionalProperties = processSchema(def.valueType, ctx, {
+				...params,
+				path: [...params.path, "additionalProperties"]
+			});
+		}
+		const keyValues = keyType._zod.values;
+		const omittableOnInput = ctx.io === "input" && inputOptin(def.valueType) !== void 0;
+		if (keyValues && !def.partial && !omittableOnInput) {
+			const validKeyValues = [...keyValues].filter((v) => typeof v === "string" || typeof v === "number");
+			if (validKeyValues.length > 0) json.required = validKeyValues.map(String);
+		}
+	};
 	var nullableProcessor = (schema, ctx, json, params) => {
 		const def = schema._zod.def;
 		const inner = processSchema(def.innerType, ctx, params);
@@ -5504,6 +5738,28 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			right
 		});
 	}
+	var ZodRecord = /*@__PURE__*/ $constructor("ZodRecord", (inst, def) => {
+		_ensureDefaultMemoizer();
+		$ZodRecord.init(inst, def);
+		ZodType.init(inst, def);
+		inst._zod.processJSONSchema = (ctx, json, params) => recordProcessor(inst, ctx, json, params);
+		inst.keyType = def.keyType;
+		inst.valueType = def.valueType;
+	});
+	function record(keyType, valueType, params) {
+		if (!valueType || !valueType._zod) return new ZodRecord({
+			type: "record",
+			keyType: string(),
+			valueType: keyType,
+			...normalizeParams(valueType)
+		});
+		return new ZodRecord({
+			type: "record",
+			keyType,
+			valueType,
+			...normalizeParams(params)
+		});
+	}
 	var ZodEnum = /*@__PURE__*/ $constructor("ZodEnum", (inst, def) => {
 		$ZodEnum.init(inst, def);
 		ZodType.init(inst, def);
@@ -5816,11 +6072,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 	// engine/core/schema.ts
 	var bytes = (text) => new TextEncoder().encode(text).length;
-	var id = string().regex(/^[A-Za-z0-9_-]{1,64}$/);
-	var text$2 = (max, min = 0) => string().max(max).refine((value) => !/[\p{Cs}\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(value) && value.trim().length >= min && (!min || !/[\r\n\t]/.test(value)), "Invalid text or name.");
+	var id$1 = string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+	var text$3 = (max, min = 0) => string().max(max).refine((value) => !/[\p{Cs}\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(value) && value.trim().length >= min && (!min || !/[\r\n\t]/.test(value)), "Invalid text or name.");
 	var resource = {
-		id,
-		name: text$2(100, 1)
+		id: id$1,
+		name: text$3(100, 1)
 	};
 	var channel = strictObject({
 		...resource,
@@ -5831,7 +6087,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"forum",
 			"stage"
 		]),
-		topic: text$2(4096).optional(),
+		topic: text$3(4096).optional(),
 		userLimit: int().min(0).max(1e4).optional(),
 		slowmode: int().min(0).max(21600).optional(),
 		nsfw: boolean().optional()
@@ -5851,8 +6107,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var v1Schema = strictObject({
 		version: literal(1),
 		server: strictObject({
-			name: text$2(100, 2),
-			description: text$2(1e3)
+			name: text$3(100, 2),
+			description: text$3(1e3)
 		}),
 		roles: array(strictObject(resource)).max(249),
 		categories: array(strictObject({
@@ -5862,7 +6118,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"private",
 				"announcements"
 			]),
-			roles: array(id).max(249),
+			roles: array(id$1).max(249),
 			channels: array(channel).max(50)
 		})).max(500)
 	}).superRefine((config, ctx) => {
@@ -5945,6 +6201,66 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 		rejectDuplicateKeys(source);
 		return input;
+	}
+	// engine/core/bot.ts
+	var botModuleIds = [
+		"welcome",
+		"verification",
+		"tickets",
+		"moderation",
+		"events",
+		"polls",
+		"playtesting"
+	];
+	var bot = strictObject({
+		version: literal(1),
+		modules: record(_enum(botModuleIds), boolean())
+	});
+	function validateBot(input) {
+		const result = bot.safeParse(input);
+		if (result.success) return result.data;
+		const issue = result.error.issues[0];
+		if (issue.path[0] === "version") throw new SetupError("Expected bot configuration version 1.");
+		if (issue.code === "unrecognized_keys") throw new SetupError("Unknown bot configuration field.");
+		if (issue.path[0] === "modules") {
+			const key = botModuleIds.find((id) => id === issue.path[1]);
+			if (key) throw new SetupError("Set modules." + key + " to true or false.");
+			throw new SetupError("Provide all seven bot modules as boolean switches.");
+		}
+		throw new SetupError("Expected a version 1 bot configuration with modules.");
+	}
+	function parseBotConfig(text) {
+		return validateBot(readJson(text, 8192, "Bot configuration exceeds 8192 bytes."));
+	}
+	function serializeBotConfig(config) {
+		return JSON.stringify(validateBot(config), null, 2) + "\n";
+	}
+	var administration = strictObject({
+		staffRoleIds: array(id$1).min(1).max(249),
+		testerRoleId: id$1.optional()
+	});
+	var optIn = object({ botManagement: boolean().optional() });
+	var marker = strictObject({
+		autoLink: literal(true),
+		botManagement: literal(true),
+		administration
+	});
+	function parseBotMarker(text) {
+		const input = readJson(text, 8192, "Designer marker exceeds 8192 bytes.");
+		const enabled = optIn.safeParse(input);
+		if (!enabled.success) throw new SetupError("Expected a marker object with an optional boolean botManagement flag.");
+		if (!enabled.data.botManagement) return void 0;
+		const result = marker.safeParse(input);
+		if (!result.success) throw new SetupError("Bot management requires autoLink true and administration with staffRoleIds and an optional testerRoleId. Check IDs and remove unknown fields.");
+		const { staffRoleIds, testerRoleId } = result.data.administration;
+		const roles = new Set(staffRoleIds);
+		if (roles.size !== staffRoleIds.length || testerRoleId && roles.has(testerRoleId)) throw new SetupError("Use distinct staff and tester role IDs in administration.");
+		return result.data.administration;
+	}
+	function validateBotRoles(layout, options) {
+		const roles = new Set(layout.roles.map((role) => role.id));
+		if (options.staffRoleIds.some((id) => !roles.has(id))) throw new SetupError("Check administration.staffRoleIds against the roles in config/server.json.");
+		if (options.testerRoleId && !roles.has(options.testerRoleId)) throw new SetupError("Check administration.testerRoleId against the roles in config/server.json.");
 	}
 	// node_modules/discord-api-types/gateway/v10.js
 	var require_v10$5 = /* @__PURE__ */ __commonJSMin(((exports) => {
@@ -12870,11 +13186,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	function distinct(item, max) {
 		return array(item).max(max).refine((values) => new Set(values).size === values.length);
 	}
-	var roleId = id.or(literal("@bot"));
+	var roleId = id$1.or(literal("@bot"));
 	var override = strictObject({
-		channelId: id,
+		channelId: id$1,
 		roleId: roleId.or(literal("@everyone")).optional(),
-		memberId: id.optional(),
+		memberId: id$1.optional(),
 		allow: distinct(channelFlags, channelFlags.options.length),
 		deny: distinct(channelFlags, channelFlags.options.length)
 	}).refine((row) => Boolean(row.roleId) !== Boolean(row.memberId) && !row.allow.some((flag) => row.deny.includes(flag)));
@@ -12887,8 +13203,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			managed: boolean().optional()
 		})).max(250),
 		members: array(strictObject({
-			id,
-			roleIds: distinct(id, 249),
+			id: id$1,
+			roleIds: distinct(id$1, 249),
 			owner: boolean().optional(),
 			timedOut: boolean().optional()
 		})).max(50),
@@ -12928,10 +13244,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		return data;
 	}
 	var list = array(strictObject({
-		id,
-		channelId: id,
+		id: id$1,
+		channelId: id$1,
 		visibility: _enum(["public", "private"]),
-		memberIds: array(id).max(51).refine((ids) => new Set(ids).size === ids.length),
+		memberIds: array(id$1).max(51).refine((ids) => new Set(ids).size === ids.length),
 		archived: boolean().optional(),
 		locked: boolean().optional(),
 		checkBotReply: boolean().optional()
@@ -13389,16 +13705,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 	}
 	// engine/community/applications.ts
-	function text$1(max) {
+	function text$2(max) {
 		return string().trim().min(1).max(max).refine((value) => !/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(value.replaceAll("\n", "")));
 	}
 	var form = strictObject({
-		availability: text$1(120),
-		motivation: text$1(1e3)
+		availability: text$2(120),
+		motivation: text$2(1e3)
 	});
 	var decision$1 = strictObject({
 		status: _enum(["Approved", "Declined"]),
-		reason: text$1(500)
+		reason: text$2(500)
 	});
 	function createApplications(profiles, muted, requests = /* @__PURE__ */ new Map()) {
 		const members = new Map(profiles.map((profile) => [profile.id, { ...profile }]));
@@ -13464,8 +13780,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			template: string().max(2e3).refine((value) => value.trim() && !unsafe.test(value.replaceAll("\n", "")) && !/[{}]/.test(value.replace(placeholder, "")))
 		})
 	});
+	var sampleName = string().trim().min(1).max(80).refine((value) => !unsafe.test(value));
 	var memberJoined = strictObject({
-		displayName: string().trim().min(1).max(80).refine((value) => !unsafe.test(value)),
+		displayName: sampleName,
 		bot: boolean()
 	});
 	function validate(input) {
@@ -13501,17 +13818,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			restricted: category.access === "announcements"
 		};
 	}
-	function planWelcome(config, settings, event) {
+	function planWelcome(config, settings, event, modules) {
 		const member = memberJoined.safeParse(event);
 		if (!member.success) throw new SetupError("Use a display name with 1–80 printable characters.");
+		if (modules?.welcome === false) return {
+			status: "skipped",
+			reason: "Welcome disabled in bot.json. Offline member join skipped."
+		};
 		if (member.data.bot) return {
 			status: "skipped",
 			reason: "Bot accounts do not receive a welcome."
 		};
+		return previewWelcomeTemplate(config, settings, member.data.displayName);
+	}
+	function previewWelcomeTemplate(config, settings, displayName) {
+		const name = sampleName.safeParse(displayName);
+		if (!name.success) throw new SetupError("Use a display name with 1–80 printable characters.");
 		const { channelId, template } = validate(settings).welcome;
 		const target = publicChannel(config, channelId);
 		const content = plain(template.replace(placeholder, (_, token) => {
-			if (token === "member") return member.data.displayName;
+			if (token === "member") return name.data;
 			if (token === "server") return config.server.name;
 			return "#" + publicChannel(config, token.slice(8)).name;
 		}));
@@ -13533,7 +13859,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	function restrictedRole(config, roleId) {
 		return config.categories.some((category) => category.access !== "standard" && category.roles.includes(roleId));
 	}
-	function planVerification(config, settings, event) {
+	function planVerification(config, settings, event, modules) {
 		const { verification } = validate(settings);
 		if (!verification) return { status: "disabled" };
 		const { rulesChannelId, roleId } = verification;
@@ -13545,6 +13871,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (!member.success) throw new SetupError("Invalid sample member or confirmation.");
 		const { accepted, bot, roleIds } = member.data;
 		if (new Set(roleIds).size !== roleIds.length || roleIds.some((id) => !config.roles.some((role) => role.id === id))) throw new SetupError("Use distinct role IDs from the current server draft.");
+		if (modules?.verification === false) return { status: "disabled" };
 		const target = {
 			rulesChannelId,
 			channelName: channel.name,
@@ -13670,24 +13997,24 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		"Application"
 	]);
 	var categories = category.options;
-	function text(limit) {
+	function text$1(limit) {
 		return string().trim().min(1).max(limit).refine((value) => !/[\p{Cc}\p{Cs}\u202A-\u202E\u2066-\u2069]/u.test(value.replaceAll("\n", "")));
 	}
 	var request = strictObject({
 		category,
-		subject: text(100).refine((value) => !value.includes("\n")),
-		message: text(1500)
+		subject: text$1(100).refine((value) => !value.includes("\n")),
+		message: text$1(1500)
 	});
 	var action = discriminatedUnion("type", [
 		strictObject({
 			type: literal("reply"),
-			message: text(1500)
+			message: text$1(1500)
 		}),
 		strictObject({ type: literal("claim") }),
 		strictObject({ type: literal("release") }),
 		strictObject({
 			type: literal("close"),
-			message: text(500)
+			message: text$1(500)
 		}),
 		strictObject({ type: literal("reopen") })
 	]);
@@ -13766,7 +14093,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var actionLimit = 2e3;
 	var encoder = new TextEncoder();
 	var invalid = "Invalid offline simulation. Check the file format and action history.";
-	function practiceSession(server, profiles, source) {
+	var ModuleDisabled = class extends SetupError {};
+	function requireModule(modules, id) {
+		if (modules && !modules[id]) throw new ModuleDisabled("The " + id + " module is disabled in config/bot.json.");
+	}
+	function practiceSession(server, profiles, source, modules) {
 		const cases = createCasebook(profiles);
 		const tickets = createDesk(profiles, cases.muted);
 		const activities = createActivities(profiles, cases.muted, () => cases.minute);
@@ -13789,8 +14120,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 		const commands = /* @__PURE__ */ new Map();
 		let bytes = encoder.encode(JSON.stringify(state)).length;
-		function record(name, arity, fn) {
+		function record(module, name, arity, fn) {
 			function run(...args) {
+				if (module) requireModule(modules, module);
 				const row = [name, ...args];
 				const size = encoder.encode(JSON.stringify(row)).length + 1;
 				if (actions.length >= actionLimit || bytes + size > 8e5) throw new SetupError("Simulation full. Export your progress and start a new exercise.");
@@ -13806,21 +14138,21 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			});
 			return run;
 		}
-		tickets.open = record("ticket.open", 2, tickets.open);
-		tickets.act = record("ticket.act", 3, tickets.act);
-		cases.issue = record("case.issue", 3, cases.issue);
-		cases.revoke = record("case.revoke", 3, cases.revoke);
-		cases.advance = record("clock.advance", 2, cases.advance);
-		activities.schedule = record("event.schedule", 2, activities.schedule);
-		activities.register = record("event.register", 2, activities.register);
-		activities.leave = record("event.leave", 2, activities.leave);
-		activities.cancel = record("event.cancel", 2, activities.cancel);
-		activities.ask = record("poll.ask", 2, activities.ask);
-		activities.vote = record("poll.vote", 3, activities.vote);
-		activities.close = record("poll.close", 2, activities.close);
-		applications.submit = record("application.submit", 2, applications.submit);
-		applications.withdraw = record("application.withdraw", 2, applications.withdraw);
-		applications.review = record("application.review", 3, applications.review);
+		tickets.open = record("tickets", "ticket.open", 2, tickets.open);
+		tickets.act = record("tickets", "ticket.act", 3, tickets.act);
+		cases.issue = record("moderation", "case.issue", 3, cases.issue);
+		cases.revoke = record("moderation", "case.revoke", 3, cases.revoke);
+		cases.advance = record(null, "clock.advance", 2, cases.advance);
+		activities.schedule = record("events", "event.schedule", 2, activities.schedule);
+		activities.register = record("events", "event.register", 2, activities.register);
+		activities.leave = record("events", "event.leave", 2, activities.leave);
+		activities.cancel = record("events", "event.cancel", 2, activities.cancel);
+		activities.ask = record("polls", "poll.ask", 2, activities.ask);
+		activities.vote = record("polls", "poll.vote", 3, activities.vote);
+		activities.close = record("polls", "poll.close", 2, activities.close);
+		applications.submit = record("playtesting", "application.submit", 2, applications.submit);
+		applications.withdraw = record("playtesting", "application.withdraw", 2, applications.withdraw);
+		applications.review = record("playtesting", "application.review", 3, applications.review);
 		if (source !== void 0) {
 			const data = readJson(source, practiceByteLimit, "Simulation file exceeds 800 KB.");
 			if (!data || typeof data !== "object" || Object.keys(data).length !== 5 || !("version" in data) || data.version !== 1 || !("offline" in data) || data.offline !== true || !("actions" in data) || !Array.isArray(data.actions) || data.actions.length > actionLimit || !("server" in data) || !("roster" in data)) throw new SetupError(invalid);
@@ -13831,7 +14163,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				if (!command) throw new SetupError(invalid);
 				try {
 					command(row.slice(1));
-				} catch {
+				} catch (error) {
+					if (error instanceof ModuleDisabled) throw error;
 					throw new SetupError(invalid);
 				}
 			}
@@ -13912,13 +14245,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 	}
 	async function readOptions(read, prefix) {
-		const marker = readJson(await read(prefix + "discord-designer.json"), 8192, "Designer settings exceed 8 KB.");
+		const text = await read(prefix + "discord-designer.json");
+		const marker = readJson(text, 8192, "Designer settings exceed 8 KB.");
 		const enabled = object({
 			autoLink: literal(true),
 			administration: options
 		}).safeParse(marker);
 		if (!enabled.success) throw new SetupError("Enable administration in discord-designer.json to use project settings.");
-		return enabled.data.administration;
+		return {
+			administration: enabled.data.administration,
+			text
+		};
 	}
 	async function readSamples(files, prefix, administration) {
 		const folder = prefix + "config";
@@ -13933,7 +14270,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 	}
 	async function readAdministration(workspace, prefix) {
-		const administration = await readOptions(workspace.read, prefix);
+		const { administration } = await readOptions(workspace.read, prefix);
 		const [community, samples] = await Promise.allSettled([workspace.read(prefix + "config/community.json").then((text) => ({
 			text,
 			value: parseCommunity(text)
@@ -13968,8 +14305,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		return "";
 	}
 	async function saveCommunity(prefix, value, expected, config, files, write) {
-		const administration = await readOptions(files.read, prefix);
+		const { administration, text } = await readOptions(files.read, prefix);
 		const settings = parseCommunity(value);
+		if (!settings.verification && parseBotMarker(text)) {
+			if (parseBotConfig(await files.read(prefix + "config/bot.json")).modules.verification) throw new SetupError("Disable verification in config/bot.json before removing its rule.");
+		}
 		if (settings.verification) {
 			const issue = verificationProblem(config, await readSamples(files, prefix, administration), settings.verification.roleId);
 			if (issue) throw new SetupError(issue);
@@ -13983,7 +14323,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		await write(path, value);
 		if (await files.read(path) !== value) throw new SetupError("Save could not be verified. Check the community file.");
 	}
-	function simulation(config, data, source) {
+	function simulation(config, data, source, modules) {
 		const { fixture, threads, options } = data;
 		const report = auditPermissions(config, fixture, threads);
 		if (options.staffRoleIds.some((id) => !report.hierarchy.includes(id)) || options.testerRoleId && !report.hierarchy.includes(options.testerRoleId)) throw new SetupError("Check staff and tester role IDs in discord-designer.json.");
@@ -13995,7 +14335,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			staff: data.demo ? member.id === "staff" : member.roleIds.some((id) => options.staffRoleIds.includes(id)),
 			timedOut: !!member.timedOut
 		}));
-		const session = practiceSession(config.server.name, profiles, source);
+		const session = practiceSession(config.server.name, profiles, source, modules);
 		function current() {
 			return {
 				...fixture,
@@ -15908,207 +16248,222 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			key: "d8bk6v"
 		}]]
 	});
-	// src/navigation.ts
-	var designPages = [
-		{
-			name: "Server design",
-			icon: LayoutList,
-			description: "Arrange categories and channels",
-			keywords: "structure design struktur kategorien kanäle"
-		},
-		{
-			name: "Roles",
-			icon: Shield,
-			description: "Edit roles and their order",
-			keywords: "rollen"
-		},
-		{
-			name: "Compare server",
-			icon: GitCompare,
-			description: "Compare a Discord capture to this design",
-			keywords: "discord snapshot unterschiede vergleich vergleichen abgleich"
-		},
-		{
-			name: "Server settings",
-			icon: Settings,
-			description: "Change the server name and description",
-			keywords: "einstellungen beschreibung"
-		}
-	];
-	var modules = [
-		{
-			name: "Administration",
-			icon: LayoutDashboard,
-			description: "Review setup and access checks",
-			keywords: "overview start home übersicht verwaltung"
-		},
-		{
-			name: "Onboarding",
-			icon: MessageCircle,
-			description: "Edit the welcome message and verification",
-			keywords: "welcome rules verify willkommen begrüßung regeln verifizierung"
-		},
-		{
-			name: "Permissions",
-			icon: ShieldCheck,
-			description: "Compare profiles and check channel access",
-			keywords: "matrix view as role bot zugriff rechte berechtigungen"
-		},
-		{
-			name: "Tickets",
-			icon: Ticket,
-			description: "Open or answer a support request",
-			keywords: "help bug hilfe anfrage"
-		},
-		{
-			name: "Moderation",
-			icon: Gavel,
-			description: "Issue a warning or timeout",
-			keywords: "cases verwarnung stummschalten"
-		},
-		{
-			name: "Events",
-			icon: CalendarDays,
-			description: "Schedule an event or sign up",
-			keywords: "waitlist termine veranstaltung anmelden"
-		},
-		{
-			name: "Polls",
-			icon: ChartColumn,
-			description: "Create a poll or vote",
-			keywords: "umfrage abstimmen"
-		},
-		{
-			name: "Playtesting",
-			icon: Gamepad2,
-			description: "Apply to test or review applications",
-			keywords: "tester bewerbung"
-		}
-	];
-	var sections = [
-		{
-			label: "Server",
-			items: designPages
-		},
-		{
-			label: "Community",
-			items: modules.slice(0, 3)
-		},
-		{
-			label: "Simulate",
-			items: modules.slice(3)
-		}
-	];
-	// src/Banner.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$11 = {
-		class: "sky",
-		viewBox: "0 0 300 138",
-		preserveAspectRatio: "xMidYMid slice",
-		"aria-hidden": "true"
+	// src/BotManagement.vue?vue&type=script&setup=true&lang.ts
+	var _hoisted_1$12 = { class: "admin-view bot-management" };
+	var _hoisted_2$12 = { class: "scroll admin-body" };
+	var _hoisted_3$12 = { class: "admin-stack" };
+	var _hoisted_4$12 = { class: "line bot-heading" };
+	var _hoisted_5$12 = { class: "line" };
+	var _hoisted_6$12 = ["disabled"];
+	var _hoisted_7$11 = {
+		key: 0,
+		role: "status"
 	};
-	var _hoisted_2$11 = ["id"];
-	var _hoisted_3$11 = ["id"];
-	var _hoisted_4$11 = ["fill"];
-	var _hoisted_5$11 = [
-		"cx",
-		"cy",
-		"r",
-		"opacity"
+	var _hoisted_8$11 = {
+		key: 1,
+		class: "admin-box"
+	};
+	var _hoisted_9$10 = {
+		key: 2,
+		class: "admin-box",
+		role: "alert"
+	};
+	var _hoisted_10$10 = { class: "warn" };
+	var _hoisted_11$10 = {
+		key: 0,
+		class: "line admin-actions"
+	};
+	var _hoisted_12$8 = {
+		key: 3,
+		class: "bot-grid"
+	};
+	var _hoisted_13$8 = { class: "admin-box bot-status" };
+	var _hoisted_14$8 = { class: "line" };
+	var _hoisted_15$8 = { "aria-live": "polite" };
+	var _hoisted_16$8 = { key: 1 };
+	var _hoisted_17$8 = {
+		key: 2,
+		class: "warn",
+		role: "alert"
+	};
+	var _hoisted_18$7 = { class: "bot-list" };
+	var _hoisted_19$7 = { class: "line bot-total" };
+	var _hoisted_20$7 = { role: "status" };
+	var _hoisted_21$7 = { "aria-hidden": "true" };
+	var _hoisted_22$7 = { key: 0 };
+	var _hoisted_23$7 = ["aria-label", "onClick"];
+	var _hoisted_24$7 = { class: "line" };
+	var _hoisted_25$7 = [
+		"aria-label",
+		"aria-description",
+		"checked",
+		"onChange",
+		"onKeydown"
 	];
-	var _hoisted_6$11 = ["fill"];
-	var _hoisted_7$10 = ["transform"];
-	var _hoisted_8$10 = ["href", "transform"];
-	// src/Banner.vue
-	var Banner_default = /* @__PURE__ */ (0, vue.defineComponent)({
-		__name: "Banner",
-		setup(__props) {
-			const uid = "dsd-" + (0, vue.useId)();
+	var _hoisted_26$7 = { class: "admin-box bot-delivery" };
+	var _hoisted_27$7 = { key: 0 };
+	var _hoisted_28$7 = ["open"];
+	// src/BotManagement.vue
+	var BotManagement_default = /* @__PURE__ */ (0, vue.defineComponent)({
+		__name: "BotManagement",
+		props: {
+			result: {},
+			draft: {},
+			loading: { type: Boolean },
+			validation: {}
+		},
+		emits: [
+			"update:draft",
+			"navigate",
+			"reload",
+			"cancel"
+		],
+		setup(__props, { emit: __emit }) {
+			const props = __props;
+			const emit = __emit;
+			const details = {
+				welcome: {
+					name: "Welcome",
+					icon: MessageCircle,
+					destination: "Onboarding",
+					description: "Greet new members with the welcome template."
+				},
+				verification: {
+					name: "Verification",
+					icon: ShieldCheck,
+					destination: "Onboarding",
+					description: "Grant a member role after accepting the rules."
+				},
+				tickets: {
+					name: "Tickets",
+					icon: Ticket,
+					destination: "Tickets",
+					description: "Open, assign and resolve support requests."
+				},
+				moderation: {
+					name: "Moderation",
+					icon: Gavel,
+					destination: "Moderation",
+					description: "Issue warnings and manage timeouts."
+				},
+				events: {
+					name: "Events",
+					icon: CalendarDays,
+					destination: "Events",
+					description: "Schedule events, sign up and join waitlists."
+				},
+				polls: {
+					name: "Polls",
+					icon: ChartColumn,
+					destination: "Polls",
+					description: "Create polls, vote and close voting."
+				},
+				playtesting: {
+					name: "Playtesting",
+					icon: Gamepad2,
+					destination: "Playtesting",
+					description: "Submit and review playtest applications."
+				}
+			};
+			const saved = (0, vue.computed)(() => props.result?.state === "ready" ? props.result.config : void 0);
+			const current = (0, vue.computed)(() => props.draft ?? saved.value);
+			const changes = (0, vue.computed)(() => botModuleIds.filter((id) => saved.value?.modules[id] !== current.value?.modules[id]));
+			const enabled = (0, vue.computed)(() => botModuleIds.filter((id) => current.value?.modules[id]).length);
+			function toggle(id) {
+				const config = current.value;
+				if (!saved.value || !config) return;
+				emit("update:draft", {
+					...config,
+					modules: {
+						...config.modules,
+						[id]: !config.modules[id]
+					}
+				});
+			}
 			return (_ctx, _cache) => {
-				return (0, vue.openBlock)(), (0, vue.createElementBlock)("svg", _hoisted_1$11, [
-					(0, vue.createElementVNode)("defs", null, [
-						(0, vue.createElementVNode)("linearGradient", {
-							id: uid,
-							x2: "0",
-							y2: "1"
-						}, [..._cache[0] || (_cache[0] = [
-							(0, vue.createElementVNode)("stop", { "stop-color": "#292257" }, null, -1),
-							(0, vue.createElementVNode)("stop", {
-								offset: ".38",
-								"stop-color": "#7355b4"
-							}, null, -1),
-							(0, vue.createElementVNode)("stop", {
-								offset: ".67",
-								"stop-color": "#ed9ec5"
-							}, null, -1),
-							(0, vue.createElementVNode)("stop", {
-								offset: "1",
-								"stop-color": "#443778"
-							}, null, -1)
-						])]),
-						(0, vue.createElementVNode)("linearGradient", {
-							id: uid + "m",
-							x2: ".3",
-							y2: "1"
-						}, [..._cache[1] || (_cache[1] = [(0, vue.createElementVNode)("stop", { "stop-color": "#fff5df" }, null, -1), (0, vue.createElementVNode)("stop", {
-							offset: "1",
-							"stop-color": "#ffbecd"
-						}, null, -1)])], 8, _hoisted_2$11),
-						(0, vue.createElementVNode)("path", {
-							id: uid + "p",
-							d: "M0 0l-2 9h1l-3 6h2l-4 7h3l-5 8h6l1 5h2l1-5h6l-5-8h3l-4-7h2l-3-6h1Z"
-						}, null, 8, _hoisted_3$11)
+				return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_1$12, [(0, vue.createElementVNode)("div", _hoisted_2$12, [(0, vue.createElementVNode)("div", _hoisted_3$12, [(0, vue.createElementVNode)("div", _hoisted_4$12, [(0, vue.createElementVNode)("div", null, [(0, vue.createElementVNode)("small", _hoisted_5$12, [(0, vue.createVNode)((0, vue.unref)(FlaskConical)), _cache[5] || (_cache[5] = (0, vue.createTextVNode)("Offline simulation", -1))]), _cache[6] || (_cache[6] = (0, vue.createElementVNode)("h1", null, "Bot Management", -1))]), (0, vue.createElementVNode)("button", {
+					class: "outline",
+					disabled: __props.loading,
+					onClick: _cache[0] || (_cache[0] = ($event) => emit("reload"))
+				}, [(0, vue.createVNode)((0, vue.unref)(RefreshCw)), _cache[7] || (_cache[7] = (0, vue.createTextVNode)("Reload", -1))], 8, _hoisted_6$12)]), __props.loading && !__props.result ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_7$11, "Reading bot settings from the linked project…")) : !__props.result || __props.result.state === "not-enabled" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_8$11, [..._cache[8] || (_cache[8] = [(0, vue.createElementVNode)("h3", null, "No bot configuration linked", -1), (0, vue.createElementVNode)("p", null, "Link a version 1 config/server.json and enable botManagement in discord-designer.json, then reload.", -1)])])) : __props.result.state !== "ready" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_9$10, [
+					(0, vue.createElementVNode)("h3", null, [(0, vue.createVNode)((0, vue.unref)(TriangleExclamationPoint)), _cache[9] || (_cache[9] = (0, vue.createTextVNode)("Bot settings unavailable", -1))]),
+					(0, vue.createElementVNode)("p", _hoisted_10$10, (0, vue.toDisplayString)(__props.result.message), 1),
+					_cache[12] || (_cache[12] = (0, vue.createElementVNode)("p", null, "Correct the linked project files and reload to try again.", -1)),
+					__props.result.state === "invalid-dependency" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_11$10, [(0, vue.createElementVNode)("button", {
+						class: "outline",
+						onClick: _cache[1] || (_cache[1] = ($event) => emit("navigate", "Onboarding"))
+					}, [_cache[10] || (_cache[10] = (0, vue.createTextVNode)("Onboarding ", -1)), (0, vue.createVNode)((0, vue.unref)(ArrowRight))]), (0, vue.createElementVNode)("button", {
+						class: "outline",
+						onClick: _cache[2] || (_cache[2] = ($event) => emit("navigate", "Permissions"))
+					}, [_cache[11] || (_cache[11] = (0, vue.createTextVNode)("Permissions ", -1)), (0, vue.createVNode)((0, vue.unref)(ArrowRight))])])) : (0, vue.createCommentVNode)("", true)
+				])) : current.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_12$8, [
+					(0, vue.createElementVNode)("section", _hoisted_13$8, [
+						(0, vue.createElementVNode)("small", _hoisted_14$8, [(0, vue.createVNode)((0, vue.unref)(FileBraces)), _cache[13] || (_cache[13] = (0, vue.createTextVNode)("config/bot.json", -1))]),
+						(0, vue.createElementVNode)("h3", _hoisted_15$8, [changes.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [(0, vue.createTextVNode)((0, vue.toDisplayString)(changes.value.length) + " pending " + (0, vue.toDisplayString)(changes.value.length === 1 ? "change" : "changes"), 1)], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [(0, vue.createVNode)((0, vue.unref)(CircleCheck)), _cache[14] || (_cache[14] = (0, vue.createTextVNode)("Saved settings", -1))], 64))]),
+						changes.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(changes.value, (id) => {
+							return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
+								key: id,
+								class: "line bot-change"
+							}, [
+								(0, vue.createElementVNode)("b", null, (0, vue.toDisplayString)(details[id].name), 1),
+								(0, vue.createElementVNode)("span", null, [_cache[15] || (_cache[15] = (0, vue.createElementVNode)("span", { class: "sr-only" }, "Saved ", -1)), (0, vue.createTextVNode)((0, vue.toDisplayString)(__props.result.config.modules[id] ? "Enabled" : "Disabled"), 1)]),
+								(0, vue.createVNode)((0, vue.unref)(ArrowRight), { "aria-hidden": "true" }),
+								(0, vue.createElementVNode)("span", null, [_cache[16] || (_cache[16] = (0, vue.createElementVNode)("span", { class: "sr-only" }, "Draft ", -1)), (0, vue.createTextVNode)((0, vue.toDisplayString)(current.value.modules[id] ? "Enabled" : "Disabled"), 1)])
+							]);
+						}), 128)), _cache[17] || (_cache[17] = (0, vue.createElementVNode)("p", null, "This draft stays in this project view. Switching projects or closing the tab clears it. Simulations use the saved settings.", -1))], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_16$8, "These switches control offline actions. Existing records and permission checks stay available.")),
+						__props.validation ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_17$8, (0, vue.toDisplayString)(__props.validation), 1)) : (0, vue.createCommentVNode)("", true),
+						changes.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+							key: 3,
+							class: "outline",
+							onClick: _cache[3] || (_cache[3] = ($event) => emit("cancel"))
+						}, "Cancel changes")) : (0, vue.createCommentVNode)("", true)
 					]),
-					(0, vue.createElementVNode)("path", {
-						fill: "url(#" + uid + ")",
-						d: "M0 0h300v138H0z"
-					}, null, 8, _hoisted_4$11),
-					((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(74, (i) => {
-						return (0, vue.createElementVNode)("circle", {
-							key: i,
-							cx: i * 109 % 301,
-							cy: i * i * 113 % 71,
-							r: .35 + i % 5 * .1,
-							fill: "#fff",
-							opacity: .3 + i % 7 * .1
-						}, null, 8, _hoisted_5$11);
-					}), 64)),
-					_cache[2] || (_cache[2] = (0, vue.createElementVNode)("path", {
-						fill: "#fff",
-						d: "M65 20l1 3 3 1-3 1-1 3-1-3-3-1 3-1zM244 32l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM100 48l32-16-29 16z",
-						opacity: ".8"
-					}, null, -1)),
-					_cache[3] || (_cache[3] = (0, vue.createElementVNode)("circle", {
-						cx: "196",
-						cy: "57",
-						r: "36",
-						fill: "#ffb5cd",
-						opacity: ".14"
-					}, null, -1)),
-					(0, vue.createElementVNode)("circle", {
-						cx: "196",
-						cy: "57",
-						r: "26",
-						fill: "url(#" + uid + "m)"
-					}, null, 8, _hoisted_6$11),
-					_cache[4] || (_cache[4] = (0, vue.createStaticVNode)("<path fill=\"#ffc8df\" opacity=\".47\" d=\"M118 66l27-3 6-2 24 2 29 3zM214 50l38-5 18 2 30-2v4zM0 42l49 4 24 4H0zM62 65l46-3 18 3z\"></path><path fill=\"#8561b1\" d=\"M0 83l42-30 27 19 14-7 32 19 25-11 13 5 9-4 14 5 10-4 9 2 36-22 11 8 8-1 26 21 24-11v66H0Z\"></path><path fill=\"#554397\" d=\"M0 54l30 17 20-10 15 13 11 2 16 15 12-6 7 3 15-6 27 13 28-8 11 1 43-21 25-11 9 7 31-20v95H0Z\"></path><path fill=\"#392f72\" d=\"M0 68l24 12 4-2 46 20 24-2 43 12 68-13 13-9 10 3 30-16 12-1 26-10v76H0Z\"></path><path fill=\"#211e47\" d=\"M0 64l75 46 63 13 65-10 39-16 28-8 30-12v61H0Z\"></path>", 5)),
-					((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)([0, 1], (side) => {
-						return (0, vue.createElementVNode)("g", {
-							key: side,
-							transform: side ? "translate(300 7) scale(-1 1)" : "",
-							fill: "#16182e"
-						}, [((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(34, (i) => {
-							return (0, vue.createElementVNode)("use", {
-								key: i,
-								href: "#" + uid + "p",
-								transform: "translate(" + i * 3 + " " + (46 + i * 2 + i * 31 % 19) + ") scale(" + (1.75 - i * .04) + ")"
-							}, null, 8, _hoisted_8$10);
-						}), 64))], 8, _hoisted_7$10);
-					}), 64)),
-					_cache[5] || (_cache[5] = (0, vue.createElementVNode)("path", {
-						fill: "#141620",
-						d: "M0 89l49 19 48 11 47 5 18-3 29-8 45-6 64-15v46H0Z"
-					}, null, -1))
-				]);
+					(0, vue.createElementVNode)("section", _hoisted_18$7, [(0, vue.createElementVNode)("div", _hoisted_19$7, [
+						_cache[18] || (_cache[18] = (0, vue.createElementVNode)("h2", null, "Modules", -1)),
+						_cache[19] || (_cache[19] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+						(0, vue.createElementVNode)("small", _hoisted_20$7, (0, vue.toDisplayString)(enabled.value) + " of " + (0, vue.toDisplayString)((0, vue.unref)(botModuleIds).length) + " enabled" + (0, vue.toDisplayString)(changes.value.length ? " in draft" : ""), 1)
+					]), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(botModuleIds), (id) => {
+						return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
+							key: id,
+							class: (0, vue.normalizeClass)(["bot-row", { pending: changes.value.includes(id) }])
+						}, [
+							(0, vue.createElementVNode)("i", _hoisted_21$7, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(details[id].icon)))]),
+							(0, vue.createElementVNode)("h3", null, [(0, vue.createTextVNode)((0, vue.toDisplayString)(details[id].name), 1), changes.value.includes(id) ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_22$7, "Pending")) : (0, vue.createCommentVNode)("", true)]),
+							(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(details[id].description), 1),
+							(0, vue.createElementVNode)("button", {
+								"aria-label": details[id].destination === "Onboarding" ? "Open Onboarding for " + details[id].name : "Open " + details[id].name + " exercise",
+								onClick: ($event) => emit("navigate", details[id].destination)
+							}, [(0, vue.createTextVNode)((0, vue.toDisplayString)(details[id].destination === "Onboarding" ? "Onboarding" : "Exercise"), 1), (0, vue.createVNode)((0, vue.unref)(ChevronRight))], 8, _hoisted_23$7),
+							(0, vue.createElementVNode)("label", _hoisted_24$7, [(0, vue.createTextVNode)((0, vue.toDisplayString)(current.value.modules[id] ? "Enabled" : "Disabled") + " ", 1), (0, vue.createElementVNode)("input", {
+								type: "checkbox",
+								class: "switch",
+								role: "switch",
+								"aria-label": details[id].name,
+								"aria-description": details[id].description,
+								checked: current.value.modules[id],
+								onChange: ($event) => toggle(id),
+								onKeydown: (0, vue.withKeys)((0, vue.withModifiers)(($event) => toggle(id), ["prevent"]), ["enter"])
+							}, null, 40, _hoisted_25$7)])
+						], 2);
+					}), 128))]),
+					(0, vue.createElementVNode)("section", _hoisted_26$7, [
+						(0, vue.createElementVNode)("h3", null, [__props.result.warnings.length ? ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(TriangleExclamationPoint), { key: 0 })) : ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(CircleCheck), { key: 1 })), _cache[20] || (_cache[20] = (0, vue.createTextVNode)("Simulated delivery", -1))]),
+						!__props.result.warnings.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_27$7, "No delivery warnings in the saved project.")) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(__props.result.warnings.length) + " " + (0, vue.toDisplayString)(__props.result.warnings.length === 1 ? "warning" : "warnings") + " in the saved project", 1), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(__props.result.warnings, (warning, index) => {
+							return (0, vue.openBlock)(), (0, vue.createElementBlock)("details", {
+								key: warning.code + "/" + warning.target,
+								open: index === 0
+							}, [
+								(0, vue.createElementVNode)("summary", null, [_cache[21] || (_cache[21] = (0, vue.createTextVNode)("Target ", -1)), (0, vue.createElementVNode)("b", null, (0, vue.toDisplayString)(warning.target), 1)]),
+								(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(warning.message), 1),
+								(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(warning.recommendation), 1)
+							], 8, _hoisted_28$7);
+						}), 128))], 64)),
+						(0, vue.createElementVNode)("button", {
+							class: "outline",
+							onClick: _cache[4] || (_cache[4] = ($event) => emit("navigate", "Permissions"))
+						}, [(0, vue.createVNode)((0, vue.unref)(ShieldCheck)), _cache[22] || (_cache[22] = (0, vue.createTextVNode)("Check permissions", -1))])
+					])
+				])) : (0, vue.createCommentVNode)("", true)])])]);
 			};
 		}
 	});
@@ -16263,56 +16618,975 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			bot: botProfile
 		};
 	}
+	// engine/community/message-catalog.ts
+	var id = string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+	var text = string().max(8192).refine((value) => value.trim() !== "" && !/[\p{Cs}\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value.replaceAll("\n", "")));
+	var field = strictObject({
+		name: text,
+		value: text,
+		inline: boolean().optional()
+	});
+	var embed = strictObject({
+		color: string().regex(/^#[0-9a-f]{6}$/i).optional(),
+		author: text.optional(),
+		title: text.optional(),
+		description: text.optional(),
+		fields: array(field).max(25).optional(),
+		footer: text.optional()
+	}).refine((e) => e.title || e.description || e.author || e.footer || e.fields?.length);
+	var base = {
+		id,
+		label: text,
+		style: _enum([
+			"primary",
+			"secondary",
+			"success"
+		])
+	};
+	var button = discriminatedUnion("action", [
+		strictObject({
+			...base,
+			action: literal("verify")
+		}),
+		strictObject({
+			...base,
+			action: literal("respond"),
+			response: text
+		}),
+		strictObject({
+			...base,
+			action: literal("open"),
+			messageId: id
+		})
+	]);
+	var template = strictObject({
+		id,
+		content: text.optional(),
+		embeds: array(embed).max(10).optional(),
+		buttons: array(button).max(5).optional()
+	}).refine((t) => t.content || t.embeds?.length);
+	var message = strictObject({
+		id,
+		label: text.refine((s) => s.length <= 80 && !s.includes("\n")),
+		templateId: id,
+		channelId: id,
+		threadId: id.optional(),
+		values: record(id, text).optional()
+	});
+	var catalog = strictObject({
+		version: literal(1),
+		templates: array(template).min(1).max(100),
+		messages: array(message).min(1).max(100)
+	});
+	function unique(items, label) {
+		const ids = new Set(items.map((item) => item.id));
+		if (ids.size !== items.length) throw new SetupError("Duplicate " + label + " ID.");
+		return ids;
+	}
+	function validateCatalog(input) {
+		const parsed = catalog.safeParse(input);
+		if (!parsed.success) throw new SetupError("Invalid message catalog at " + (parsed.error.issues[0].path.filter((part) => typeof part === "number" || /^[a-zA-Z]+$/.test(String(part))).join(".") || "root") + ". Check fields and limits.");
+		const data = parsed.data;
+		const templates = unique(data.templates, "template");
+		const messages = unique(data.messages, "message");
+		for (const item of data.messages) if (!templates.has(item.templateId)) throw new SetupError("Unknown template for " + item.id + ".");
+		for (const item of data.templates) {
+			unique(item.buttons ?? [], "button");
+			for (const control of item.buttons ?? []) if (control.action === "open" && !messages.has(control.messageId)) throw new SetupError("Unknown button destination.");
+		}
+		return data;
+	}
+	function parseMessages(source) {
+		return validateCatalog(readJson(source, 262144, "Message catalog exceeds 256 KiB."));
+	}
+	// engine/community/messages.ts
+	var token = /\{(member|server|welcome|(?:channel|value):[A-Za-z0-9_-]{1,64})\}/g;
+	var styles = {
+		primary: 1,
+		secondary: 2,
+		success: 3
+	};
+	function safe(value) {
+		if (/[\p{Cs}\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value.replaceAll("\n", ""))) throw new SetupError("Invalid characters in rendered message.");
+		return value.replaceAll("@", "＠").replaceAll("<", "＜").replaceAll(">", "＞");
+	}
+	function render(layout, community, item, template, displayName, modules) {
+		const used = /* @__PURE__ */ new Set();
+		const values = item.values ?? {};
+		const review = {};
+		function format(source, limit, label) {
+			if (/[{}]/.test(source.replace(token, ""))) throw new SetupError("Unknown placeholder in " + item.id + ".");
+			const result = safe(source.replace(token, (_, key) => {
+				if (key === "member") return displayName;
+				if (key === "server") return layout.server.name;
+				if (key === "welcome") {
+					if (item.threadId || item.channelId !== community.welcome.channelId) throw new SetupError("Welcome placeholder requires the configured welcome channel.");
+					if (modules?.welcome === false) review.welcomeDisabled = true;
+					return previewWelcomeTemplate(layout, community, displayName).content;
+				}
+				const [kind, id] = key.split(":");
+				if (!id) throw new SetupError("Missing placeholder ID.");
+				if (kind === "value") {
+					if (!Object.hasOwn(values, id)) throw new SetupError("Missing template value in " + item.id + ".");
+					used.add(id);
+					return values[id];
+				}
+				const parent = layout.categories.find((c) => c.channels.some((ch) => ch.id === id));
+				const channel = parent?.channels.find((ch) => ch.id === id);
+				if (!channel || parent?.access === "private" || channel.nsfw) throw new SetupError("Unknown or restricted channel placeholder in " + item.id + ".");
+				return "#" + channel.name;
+			}));
+			if (!result.trim() || result.length > limit) throw new SetupError(item.id + " · " + label + " must contain 1–" + limit + " characters after substitution.");
+			return result;
+		}
+		let characters = 0;
+		function part(source, limit, label) {
+			const result = format(source, limit, label);
+			characters += result.length;
+			if (characters > 6e3) throw new SetupError(item.id + " exceeds 6,000 combined embed characters.");
+			return result;
+		}
+		const content = template.content && format(template.content, 2e3, "Content");
+		const embeds = (template.embeds ?? []).map((e) => ({
+			color: e.color ? Number.parseInt(e.color.slice(1), 16) : void 0,
+			author: e.author ? { name: part(e.author, 256, "Author") } : void 0,
+			title: e.title && part(e.title, 256, "Title"),
+			description: e.description && part(e.description, 4096, "Description"),
+			fields: e.fields?.map((f) => ({
+				name: part(f.name, 256, "Field name"),
+				value: part(f.value, 1024, "Field value"),
+				inline: f.inline
+			})),
+			footer: e.footer ? { text: part(e.footer, 2048, "Footer") } : void 0
+		}));
+		const actions = (template.buttons ?? []).filter((button) => button.action !== "verify" || community.verification).map((control) => {
+			if (control.action === "verify" && (item.threadId || community.verification?.rulesChannelId !== item.channelId)) throw new SetupError("Verification buttons require the configured rules channel.");
+			const label = format(control.label, 80, "Button label");
+			if (label.includes("\n")) throw new SetupError("Button labels must fit on one line.");
+			const customId = item.id + ":" + control.id;
+			if (customId.length > 100) throw new SetupError("Button custom ID exceeds 100 characters.");
+			return {
+				...control,
+				label,
+				customId,
+				...control.action === "verify" && modules?.verification === false && { disabled: true },
+				response: control.action === "respond" ? format(control.response, 2e3, "Response") : void 0
+			};
+		});
+		if (Object.keys(values).some((key) => !used.has(key))) throw new SetupError("Unused template value in " + item.id + ".");
+		const components = actions.map((action) => ({
+			type: 2,
+			style: styles[action.style],
+			label: action.label,
+			custom_id: action.customId,
+			...action.disabled && { disabled: true }
+		}));
+		return {
+			payload: {
+				content,
+				embeds,
+				allowed_mentions: {
+					parse: [],
+					replied_user: false
+				},
+				components: components.length ? [{
+					type: 1,
+					components
+				}] : []
+			},
+			characters,
+			actions,
+			...review
+		};
+	}
+	function delivery(bot, item, template) {
+		const { id, channelId, threadId } = item;
+		const channel = bot.channels.find((ch) => ch.channelId === channelId);
+		const thread = channel?.threads.find((t) => t.id === threadId);
+		if (!channel || !channel.permissions.SendMessages || !threadId && channel.type === "forum") return {
+			id,
+			channelId,
+			threadId,
+			error: "Use a text channel, announcement channel or existing thread."
+		};
+		if (threadId && !thread) return {
+			id,
+			channelId,
+			threadId,
+			error: "Unknown thread or incorrect parent."
+		};
+		const checks = [thread ? {
+			name: "Reply in thread",
+			permission: "SendMessagesInThreads",
+			...thread.permissions.SendMessagesInThreads
+		} : {
+			name: "Post in channel",
+			permission: "SendMessages",
+			...channel.permissions.SendMessages
+		}];
+		if (template.embeds?.length) checks.push({
+			name: "Embed links",
+			permission: "EmbedLinks",
+			...channel.permissions.EmbedLinks
+		});
+		const canPost = checks.every((check) => check.allowed);
+		return {
+			id,
+			channelId,
+			threadId,
+			channelName: channel.name,
+			checks,
+			canPost,
+			wouldUnarchive: !!thread?.wouldUnarchive && canPost
+		};
+	}
+	function inspectMessageDelivery(input, bot) {
+		const catalog = validateCatalog(input);
+		const templates = new Map(catalog.templates.map((t) => [t.id, t]));
+		return catalog.messages.map((item) => delivery(bot, item, templates.get(item.templateId)));
+	}
+	function createMessageSession(input) {
+		const { layout, community, threads, modules } = input;
+		const catalog = validateCatalog(input.catalog);
+		const fixture = structuredClone(input.fixture);
+		let report = auditPermissions(layout, fixture, threads);
+		if (!fixture.members.length) {
+			fixture.members.push({
+				id: "guest",
+				roleIds: []
+			});
+			report = auditPermissions(layout, fixture, threads);
+		}
+		const profiles = fixture.members.map((member) => member.id);
+		const templates = new Map(catalog.templates.map((t) => [t.id, t]));
+		const bot = report.members.find((m) => m.id === "bot");
+		const messages = catalog.messages.map((item) => {
+			const plan = delivery(bot, item, templates.get(item.templateId));
+			if (plan.error !== void 0) throw new SetupError(item.id + " · " + plan.error);
+			return {
+				...item,
+				plan: {
+					...plan,
+					channelName: safe(plan.channelName)
+				}
+			};
+		});
+		function preview(messageId, memberId, displayName = memberId) {
+			const item = messages.find((message) => message.id === messageId);
+			const member = fixture.members.find((profile) => profile.id === memberId);
+			if (!item || !member) throw new SetupError("Unknown message or member profile.");
+			if (!displayName.trim() || displayName.length > 80 || displayName.includes("\n")) throw new SetupError("Use a sample name with 1–80 printable characters.");
+			const draft = render(layout, community, item, templates.get(item.templateId), safe(displayName), modules);
+			const channel = report.members.find((m) => m.id === memberId).channels.find((ch) => ch.channelId === item.channelId);
+			const read = channel.threads.find((t) => t.id === item.threadId)?.permissions.ReadMessageHistory ?? channel.permissions.ReadMessageHistory;
+			return {
+				...item.plan,
+				label: item.label,
+				memberId,
+				...draft,
+				visible: read.allowed,
+				canInteract: read.allowed && !member.timedOut
+			};
+		}
+		function interact(messageId, memberId, customId, displayName = memberId) {
+			const current = preview(messageId, memberId, displayName);
+			const action = current.actions.find((button) => button.customId === customId);
+			if (!action || !current.canInteract) throw new SetupError("This interaction is unavailable for the sample member.");
+			if (action.action === "respond") return {
+				status: "response",
+				text: action.response
+			};
+			if (action.action === "open") {
+				if (!preview(action.messageId, memberId, displayName).visible) throw new SetupError("Destination is hidden for this member.");
+				return {
+					status: "open",
+					messageId: action.messageId
+				};
+			}
+			const member = fixture.members.find((m) => m.id === memberId);
+			const result = planVerification(layout, community, {
+				accepted: true,
+				bot: false,
+				roleIds: member.roleIds
+			}, modules);
+			if (result.status === "disabled") throw new SetupError("Verification disabled. No role assigned.");
+			if (result.status === "already-assigned") return {
+				status: "unchanged",
+				text: "This member already has the verification role."
+			};
+			if (result.status !== "assigned") throw new SetupError("Verification unavailable.");
+			const impact = compareRoleAccess(layout, fixture, memberId, result.roleId, threads);
+			const role = fixture.roles.find((role) => role.id === result.roleId);
+			const baseline = compareRoleAccess(layout, fixture, null, result.roleId, threads);
+			if (!impact.assignment.allowed || impact.changes.some((c) => c.review) || baseline.changes.some((c) => c.review) || role.permissions.some((p) => [
+				"Administrator",
+				"ManageRoles",
+				"ManageThreads"
+			].includes(p))) throw new SetupError("Verification blocked. Check role hierarchy and sensitive access.");
+			member.roleIds = result.roleIds;
+			report = auditPermissions(layout, fixture, threads);
+			return {
+				status: "assigned",
+				text: "Rules accepted. Added " + safe(result.roleName) + " to this sample member."
+			};
+		}
+		return {
+			profiles,
+			messages: messages.map(({ id, label, plan }) => ({
+				id,
+				label,
+				channelName: plan.channelName
+			})),
+			preview,
+			interact
+		};
+	}
+	// engine/community/bot.ts
+	function auditServer(config, community, fixture, threads, catalog) {
+		const onboarding = onboardingChannels(community);
+		const { findings, coverage, assignments, newcomer, bot } = inspectSecurity(config, fixture, threads);
+		const channels = new Map(config.categories.flatMap((category) => category.channels.map((channel) => [channel.id, {
+			channel,
+			category
+		}])));
+		for (const id of onboarding) {
+			const target = channels.get(id);
+			const permissions = newcomer.channels.find((channel) => channel.channelId === id)?.permissions;
+			if (!target || target.category.access === "private" || target.channel.nsfw || !["text", "announcement"].includes(target.channel.type) || !permissions?.ViewChannel?.allowed || !permissions.ReadMessageHistory?.allowed) findings.push({
+				severity: "high",
+				code: "ONBOARDING_CHANNEL_UNAVAILABLE",
+				target: id,
+				subjects: ["@everyone"],
+				message: "A welcome or rules reference is missing, unsuitable or unreadable for a new member.",
+				recommendation: "Use a public text or announcement channel with view and history access."
+			});
+		}
+		const welcome = community.welcome.channelId;
+		const destination = bot.channels.find((channel) => channel.channelId === welcome);
+		if (destination && !destination.permissions.SendMessages?.allowed) findings.push({
+			severity: "medium",
+			code: "WELCOME_SEND_BLOCKED",
+			target: welcome,
+			subjects: ["@bot"],
+			message: "The simulated bot cannot post the welcome message.",
+			recommendation: "Check ViewChannel and SendMessages for the bot in this channel before enabling delivery."
+		});
+		if (community.verification) {
+			const { roleId } = community.verification;
+			const assignment = assignments.find((item) => item.roleId === roleId);
+			if (!assignment?.allowed) findings.push({
+				severity: "high",
+				code: "VERIFICATION_ASSIGNMENT_BLOCKED",
+				target: roleId,
+				subjects: ["@bot"],
+				message: assignment?.reason ?? "The verification role is missing.",
+				recommendation: "Use an unmanaged member role below the bot and verify ManageRoles."
+			});
+			const role = fixture.roles.find((item) => item.id === roleId);
+			if (role) {
+				const elevated = role.permissions.filter((p) => [
+					"Administrator",
+					"ManageRoles",
+					"ManageThreads"
+				].includes(p));
+				if (elevated.length) findings.push({
+					severity: "critical",
+					code: "VERIFICATION_PRIVILEGE",
+					target: roleId,
+					subjects: elevated,
+					message: "The self-service verification role grants management permissions.",
+					recommendation: "Choose a member role without management permissions."
+				});
+				const sensitive = compareRoleAccess(config, fixture, null, roleId, threads).changes.filter((change) => change.review && change.scope !== "guild");
+				if (restrictedRole(config, roleId) || sensitive.length) {
+					const targets = new Set(sensitive.map((change) => change.scope + "/" + change.id));
+					for (const category of config.categories) if (category.access !== "standard" && category.roles.includes(roleId)) targets.add("category/" + category.id);
+					findings.push({
+						severity: "high",
+						code: "VERIFICATION_RESTRICTED_ACCESS",
+						target: roleId,
+						subjects: [...targets],
+						message: "Verification would grant restricted access or the role appears in a restricted preset.",
+						recommendation: "Review private visibility, thread management and posting exceptions before selecting a role."
+					});
+				}
+			}
+		}
+		if (catalog) for (const plan of inspectMessageDelivery(catalog, bot)) {
+			if (plan.error !== void 0) {
+				findings.push({
+					severity: "medium",
+					code: "MESSAGE_TARGET_INVALID",
+					target: plan.id,
+					subjects: [plan.threadId ?? plan.channelId],
+					message: plan.error,
+					recommendation: "Review the draft destination and thread parent in config/messages.json."
+				});
+				continue;
+			}
+			const checked = plan.threadId ? threads.some((t) => t.id === plan.threadId && t.checkBotReply) : plan.channelId === welcome;
+			const blocked = plan.checks.filter((check) => !check.allowed && (!checked || check.permission === "EmbedLinks"));
+			if (blocked.length) findings.push({
+				severity: "medium",
+				code: "MESSAGE_SEND_BLOCKED",
+				target: plan.id,
+				subjects: [plan.threadId ?? plan.channelId],
+				message: "The simulated bot lacks " + blocked.map((check) => check.permission).join(" and ") + " for this draft.",
+				recommendation: "Review posting, thread access and EmbedLinks in the message preview."
+			});
+			if (plan.wouldUnarchive && !checked) findings.push({
+				severity: "low",
+				code: "MESSAGE_REOPENS_THREAD",
+				target: plan.id,
+				subjects: [plan.threadId],
+				message: "Delivering this draft would reopen an archived thread.",
+				recommendation: "Review the thread state before replying."
+			});
+		}
+		return {
+			...securityReport(findings),
+			coverage: {
+				...coverage,
+				messages: catalog?.messages.length ?? 0
+			}
+		};
+	}
+	function dependency(name, text, parse) {
+		if (text === void 0) throw new SetupError("Missing config/" + name + ".json.");
+		try {
+			return parse(text);
+		} catch {
+			throw new SetupError("Invalid config/" + name + ".json. Check the file format and references.");
+		}
+	}
+	function checkBotDependencies(config, administration, files) {
+		const layout = dependency("server", files.server, (text) => v1Schema.parse(readJson(text, 15e5, "JSON exceeds 1.5 MB.")));
+		validateBotRoles(layout, administration);
+		const community = dependency("community", files.community, parseCommunity);
+		if (config.modules.verification && !community.verification) throw new SetupError("Add a verification rule with a rules channel and member role in config/community.json or disable verification.");
+		const roleId = community.verification?.roleId;
+		if (roleId && (administration.staffRoleIds.includes(roleId) || roleId === administration.testerRoleId)) throw new SetupError("Verification cannot assign staff or tester roles. Choose an ordinary member role in config/community.json.");
+		try {
+			planVerification(layout, community, {
+				bot: false,
+				accepted: false,
+				roleIds: []
+			});
+			planWelcome(layout, community, {
+				bot: false,
+				displayName: "Alex"
+			});
+		} catch {
+			throw new SetupError("Check the welcome template, channels and verification role in config/community.json.");
+		}
+		const fixture = dependency("permissions", files.permissions, parsePermissions);
+		const threads = files.threads === void 0 ? [] : dependency("threads", files.threads, parseThreads);
+		const catalog = files.messages === void 0 ? void 0 : dependency("messages", files.messages, parseMessages);
+		let report;
+		try {
+			report = auditServer(layout, community, fixture, threads, catalog);
+		} catch {
+			throw new SetupError("Check role, channel and profile references in config/permissions.json and config/threads.json.");
+		}
+		if (catalog) try {
+			const session = createMessageSession({
+				layout,
+				community,
+				fixture,
+				threads,
+				catalog
+			});
+			for (const draft of session.messages) for (const profile of session.profiles) session.preview(draft.id, profile);
+		} catch {
+			throw new SetupError("Check destinations, onboarding references and template limits for all profiles in config/messages.json.");
+		}
+		return report.findings.filter((row) => /^(WELCOME_|ONBOARDING_|VERIFICATION_|MESSAGE_|BOT_THREAD_)/.test(row.code)).map(({ code, target, message, recommendation }) => ({
+			code,
+			target,
+			message,
+			recommendation
+		}));
+	}
+	// src/bot-management.ts
+	function validateBotDraft(saved, draft) {
+		try {
+			const config = parseBotConfig(typeof draft === "string" ? draft : serializeBotConfig(draft));
+			if (config.modules.verification && saved.verificationIssue) return {
+				state: "invalid-dependency",
+				message: saved.verificationIssue
+			};
+			return {
+				...saved,
+				config,
+				text: serializeBotConfig(config)
+			};
+		} catch (error) {
+			return {
+				state: "invalid-config",
+				message: "Check config/bot.json. " + problem(error)
+			};
+		}
+	}
+	async function readBotManagement(workspace, link) {
+		const disabled = {
+			state: "not-enabled",
+			message: "Bot management is not enabled for this project."
+		};
+		const prefix = destination(workspace, link);
+		if (!workspace || !link || link.legacy !== false || prefix === void 0) return disabled;
+		const root = workspace.root;
+		const current = () => workspace.root === root && link.legacy === false && destination(workspace, link) === prefix;
+		let optedIn = false;
+		const inaccessible = () => ({
+			state: "read-error",
+			message: "Could not read the linked project. Check file access and reload.",
+			optedIn
+		});
+		try {
+			resolvePath(root, link.path);
+			const entries = await workspace.list(prefix.slice(0, -1));
+			if (!current()) return disabled;
+			const markerEntry = entries.find((entry) => entry.name === "discord-designer.json");
+			if (!markerEntry) return disabled;
+			if (markerEntry.isDir) return inaccessible();
+			const marker = await workspace.read(prefix + "discord-designer.json");
+			if (!current()) return disabled;
+			let options;
+			try {
+				options = parseBotMarker(marker);
+			} catch (error) {
+				return {
+					state: "invalid-marker",
+					message: "Check discord-designer.json. " + problem(error)
+				};
+			}
+			if (!options) return disabled;
+			optedIn = true;
+			const files = entries.some((entry) => entry.isDir && entry.name === "config") ? await workspace.list(prefix + "config") : [];
+			if (!current()) return disabled;
+			const read = (name) => {
+				const file = files.find((entry) => entry.name === name);
+				if (file?.isDir) throw new Error("Expected a file.");
+				if (file) return workspace.read(prefix + "config/" + name);
+			};
+			const text = await read("bot.json");
+			if (!current()) return disabled;
+			if (text === void 0) return {
+				state: "missing-config",
+				message: "Add a version 1 config/bot.json to the linked project."
+			};
+			let config;
+			try {
+				config = parseBotConfig(text);
+			} catch (error) {
+				return {
+					state: "invalid-config",
+					message: "Check config/bot.json. " + problem(error)
+				};
+			}
+			const [server, community, permissions, threads, messages] = await Promise.all([
+				read("server.json"),
+				read("community.json"),
+				read("permissions.json"),
+				read("threads.json"),
+				read("messages.json")
+			]);
+			if (!current()) return disabled;
+			try {
+				const inputs = {
+					server,
+					community,
+					permissions,
+					threads,
+					messages
+				};
+				const withRules = {
+					...config,
+					modules: {
+						...config.modules,
+						verification: true
+					}
+				};
+				try {
+					const warnings = checkBotDependencies(withRules, options, inputs);
+					return {
+						state: "ready",
+						config,
+						text,
+						warnings
+					};
+				} catch (error) {
+					if (config.modules.verification) throw error;
+					const warnings = checkBotDependencies(config, options, inputs);
+					return {
+						state: "ready",
+						config,
+						text,
+						warnings,
+						verificationIssue: problem(error)
+					};
+				}
+			} catch (error) {
+				return {
+					state: "invalid-dependency",
+					message: problem(error)
+				};
+			}
+		} catch {
+			return current() ? inaccessible() : disabled;
+		}
+	}
+	// src/useBotManagement.ts
+	function useBotManagement(identity, workspace, link) {
+		const saved = (0, vue.shallowRef)();
+		const baseline = (0, vue.shallowRef)();
+		const draft = (0, vue.shallowRef)();
+		const loading = (0, vue.ref)(false);
+		const visible = (0, vue.ref)(false);
+		let request = 0;
+		function cancel() {
+			baseline.value = void 0;
+			draft.value = void 0;
+		}
+		function edit(next) {
+			if (!baseline.value && saved.value?.state === "ready") baseline.value = saved.value;
+			if (!baseline.value) return;
+			const before = baseline.value.config.modules;
+			if (botModuleIds.every((id) => before[id] === next.modules[id])) cancel();
+			else draft.value = next;
+		}
+		async function refresh() {
+			const sequence = ++request;
+			loading.value = true;
+			const result = await readBotManagement(workspace, link());
+			if (sequence !== request) return;
+			loading.value = false;
+			saved.value = result;
+			if (result.state === "ready" && baseline.value?.text === result.text) baseline.value = result;
+			if (result.state === "not-enabled") cancel();
+			if (result.state !== "invalid-marker" && (result.state !== "read-error" || result.optedIn)) visible.value = result.state !== "not-enabled";
+		}
+		(0, vue.watch)(identity, (_, __, cleanup) => {
+			cleanup(() => {
+				request++;
+			});
+			saved.value = void 0;
+			visible.value = false;
+			cancel();
+			refresh();
+		}, {
+			immediate: true,
+			flush: "sync"
+		});
+		const blocked = (0, vue.computed)(() => {
+			if (!saved.value) return "Checking linked settings…";
+			if (saved.value.state !== "not-enabled" && saved.value.state !== "ready") return saved.value.message;
+			return "";
+		});
+		const switches = (0, vue.computed)(() => saved.value?.state === "ready" ? saved.value.config.modules : void 0);
+		const validation = (0, vue.computed)(() => {
+			if (!draft.value || !baseline.value) return "";
+			if (saved.value?.state !== "ready") return blocked.value;
+			if (saved.value.text !== baseline.value.text) return "The module file changed. Your draft is still here. Cancel changes to use the latest settings.";
+			const check = validateBotDraft(saved.value, draft.value);
+			return check.state === "ready" ? "" : check.message;
+		});
+		return {
+			visible,
+			result: (0, vue.computed)(() => baseline.value ?? saved.value),
+			draft,
+			loading,
+			switches,
+			blocked,
+			validation,
+			edit,
+			cancel,
+			refresh
+		};
+	}
+	// src/navigation.ts
+	var designPages = [
+		{
+			name: "Server design",
+			icon: LayoutList,
+			description: "Arrange categories and channels",
+			keywords: "structure design struktur kategorien kanäle"
+		},
+		{
+			name: "Roles",
+			icon: Shield,
+			description: "Edit roles and their order",
+			keywords: "rollen"
+		},
+		{
+			name: "Compare server",
+			icon: GitCompare,
+			description: "Compare a Discord capture to this design",
+			keywords: "discord snapshot unterschiede vergleich vergleichen abgleich"
+		},
+		{
+			name: "Server settings",
+			icon: Settings,
+			description: "Change the server name and description",
+			keywords: "einstellungen beschreibung"
+		}
+	];
+	var modules = [
+		{
+			name: "Administration",
+			icon: LayoutDashboard,
+			description: "Review setup and access checks",
+			keywords: "overview start home übersicht verwaltung"
+		},
+		{
+			name: "Onboarding",
+			icon: MessageCircle,
+			description: "Edit the welcome message and verification",
+			keywords: "welcome rules verify willkommen begrüßung regeln verifizierung"
+		},
+		{
+			name: "Permissions",
+			icon: ShieldCheck,
+			description: "Compare profiles and check channel access",
+			keywords: "matrix view as role bot zugriff rechte berechtigungen"
+		},
+		{
+			name: "Tickets",
+			icon: Ticket,
+			description: "Open or answer a support request",
+			keywords: "help bug hilfe anfrage"
+		},
+		{
+			name: "Moderation",
+			icon: Gavel,
+			description: "Issue a warning or timeout",
+			keywords: "cases verwarnung stummschalten"
+		},
+		{
+			name: "Events",
+			icon: CalendarDays,
+			description: "Schedule an event or sign up",
+			keywords: "waitlist termine veranstaltung anmelden"
+		},
+		{
+			name: "Polls",
+			icon: ChartColumn,
+			description: "Create a poll or vote",
+			keywords: "umfrage abstimmen"
+		},
+		{
+			name: "Playtesting",
+			icon: Gamepad2,
+			description: "Apply to test or review applications",
+			keywords: "tester bewerbung"
+		}
+	];
+	var botPage = {
+		name: "Bot Management",
+		icon: Bot,
+		description: "Manage offline bot modules and delivery checks",
+		keywords: "switches settings botverwaltung module"
+	};
+	var sections = (bot) => [
+		{
+			label: "Server",
+			items: designPages
+		},
+		{
+			label: "Community",
+			items: bot ? [botPage, ...modules.slice(0, 3)] : modules.slice(0, 3)
+		},
+		{
+			label: "Simulate",
+			items: modules.slice(3)
+		}
+	];
+	// src/Banner.vue?vue&type=script&setup=true&lang.ts
+	var _hoisted_1$11 = {
+		class: "sky",
+		viewBox: "0 0 300 138",
+		preserveAspectRatio: "xMidYMid slice",
+		"aria-hidden": "true"
+	};
+	var _hoisted_2$11 = ["id"];
+	var _hoisted_3$11 = ["id"];
+	var _hoisted_4$11 = ["fill"];
+	var _hoisted_5$11 = [
+		"cx",
+		"cy",
+		"r",
+		"opacity"
+	];
+	var _hoisted_6$11 = ["fill"];
+	var _hoisted_7$10 = ["transform"];
+	var _hoisted_8$10 = ["href", "transform"];
+	// src/Banner.vue
+	var Banner_default = /* @__PURE__ */ (0, vue.defineComponent)({
+		__name: "Banner",
+		setup(__props) {
+			const uid = "dsd-" + (0, vue.useId)();
+			return (_ctx, _cache) => {
+				return (0, vue.openBlock)(), (0, vue.createElementBlock)("svg", _hoisted_1$11, [
+					(0, vue.createElementVNode)("defs", null, [
+						(0, vue.createElementVNode)("linearGradient", {
+							id: uid,
+							x2: "0",
+							y2: "1"
+						}, [..._cache[0] || (_cache[0] = [
+							(0, vue.createElementVNode)("stop", { "stop-color": "#292257" }, null, -1),
+							(0, vue.createElementVNode)("stop", {
+								offset: ".38",
+								"stop-color": "#7355b4"
+							}, null, -1),
+							(0, vue.createElementVNode)("stop", {
+								offset: ".67",
+								"stop-color": "#ed9ec5"
+							}, null, -1),
+							(0, vue.createElementVNode)("stop", {
+								offset: "1",
+								"stop-color": "#443778"
+							}, null, -1)
+						])]),
+						(0, vue.createElementVNode)("linearGradient", {
+							id: uid + "m",
+							x2: ".3",
+							y2: "1"
+						}, [..._cache[1] || (_cache[1] = [(0, vue.createElementVNode)("stop", { "stop-color": "#fff5df" }, null, -1), (0, vue.createElementVNode)("stop", {
+							offset: "1",
+							"stop-color": "#ffbecd"
+						}, null, -1)])], 8, _hoisted_2$11),
+						(0, vue.createElementVNode)("path", {
+							id: uid + "p",
+							d: "M0 0l-2 9h1l-3 6h2l-4 7h3l-5 8h6l1 5h2l1-5h6l-5-8h3l-4-7h2l-3-6h1Z"
+						}, null, 8, _hoisted_3$11)
+					]),
+					(0, vue.createElementVNode)("path", {
+						fill: "url(#" + uid + ")",
+						d: "M0 0h300v138H0z"
+					}, null, 8, _hoisted_4$11),
+					((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(74, (i) => {
+						return (0, vue.createElementVNode)("circle", {
+							key: i,
+							cx: i * 109 % 301,
+							cy: i * i * 113 % 71,
+							r: .35 + i % 5 * .1,
+							fill: "#fff",
+							opacity: .3 + i % 7 * .1
+						}, null, 8, _hoisted_5$11);
+					}), 64)),
+					_cache[2] || (_cache[2] = (0, vue.createElementVNode)("path", {
+						fill: "#fff",
+						d: "M65 20l1 3 3 1-3 1-1 3-1-3-3-1 3-1zM244 32l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM100 48l32-16-29 16z",
+						opacity: ".8"
+					}, null, -1)),
+					_cache[3] || (_cache[3] = (0, vue.createElementVNode)("circle", {
+						cx: "196",
+						cy: "57",
+						r: "36",
+						fill: "#ffb5cd",
+						opacity: ".14"
+					}, null, -1)),
+					(0, vue.createElementVNode)("circle", {
+						cx: "196",
+						cy: "57",
+						r: "26",
+						fill: "url(#" + uid + "m)"
+					}, null, 8, _hoisted_6$11),
+					_cache[4] || (_cache[4] = (0, vue.createStaticVNode)("<path fill=\"#ffc8df\" opacity=\".47\" d=\"M118 66l27-3 6-2 24 2 29 3zM214 50l38-5 18 2 30-2v4zM0 42l49 4 24 4H0zM62 65l46-3 18 3z\"></path><path fill=\"#8561b1\" d=\"M0 83l42-30 27 19 14-7 32 19 25-11 13 5 9-4 14 5 10-4 9 2 36-22 11 8 8-1 26 21 24-11v66H0Z\"></path><path fill=\"#554397\" d=\"M0 54l30 17 20-10 15 13 11 2 16 15 12-6 7 3 15-6 27 13 28-8 11 1 43-21 25-11 9 7 31-20v95H0Z\"></path><path fill=\"#392f72\" d=\"M0 68l24 12 4-2 46 20 24-2 43 12 68-13 13-9 10 3 30-16 12-1 26-10v76H0Z\"></path><path fill=\"#211e47\" d=\"M0 64l75 46 63 13 65-10 39-16 28-8 30-12v61H0Z\"></path>", 5)),
+					((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)([0, 1], (side) => {
+						return (0, vue.createElementVNode)("g", {
+							key: side,
+							transform: side ? "translate(300 7) scale(-1 1)" : "",
+							fill: "#16182e"
+						}, [((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(34, (i) => {
+							return (0, vue.createElementVNode)("use", {
+								key: i,
+								href: "#" + uid + "p",
+								transform: "translate(" + i * 3 + " " + (46 + i * 2 + i * 31 % 19) + ") scale(" + (1.75 - i * .04) + ")"
+							}, null, 8, _hoisted_8$10);
+						}), 64))], 8, _hoisted_7$10);
+					}), 64)),
+					_cache[5] || (_cache[5] = (0, vue.createElementVNode)("path", {
+						fill: "#141620",
+						d: "M0 89l49 19 48 11 47 5 18-3 29-8 45-6 64-15v46H0Z"
+					}, null, -1))
+				]);
+			};
+		}
+	});
 	// src/Onboarding.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$10 = { class: "admin-grid" };
-	var _hoisted_2$10 = { class: "admin-box" };
-	var _hoisted_3$10 = ["disabled"];
-	var _hoisted_4$10 = ["value"];
-	var _hoisted_5$10 = ["disabled"];
-	var _hoisted_6$10 = { class: "line admin-actions" };
-	var _hoisted_7$9 = ["disabled"];
+	var _hoisted_1$10 = {
+		key: 0,
+		class: "warn",
+		role: "status"
+	};
+	var _hoisted_2$10 = { class: "admin-grid" };
+	var _hoisted_3$10 = { class: "admin-box" };
+	var _hoisted_4$10 = ["disabled"];
+	var _hoisted_5$10 = ["value"];
+	var _hoisted_6$10 = ["disabled"];
+	var _hoisted_7$9 = { class: "line admin-actions" };
 	var _hoisted_8$9 = ["disabled"];
-	var _hoisted_9$9 = { class: "line" };
-	var _hoisted_10$9 = ["value"];
-	var _hoisted_11$9 = ["disabled"];
-	var _hoisted_12$7 = { class: "admin-box" };
-	var _hoisted_13$7 = { class: "admin-message" };
-	var _hoisted_14$7 = { key: 0 };
-	var _hoisted_15$7 = { class: "admin-box" };
-	var _hoisted_16$7 = { class: "line" };
-	var _hoisted_17$7 = ["checked", "disabled"];
-	var _hoisted_18$6 = ["disabled"];
-	var _hoisted_19$6 = ["value"];
-	var _hoisted_20$6 = ["disabled"];
-	var _hoisted_21$6 = ["value", "disabled"];
-	var _hoisted_22$6 = { class: "admin-box" };
-	var _hoisted_23$6 = {
+	var _hoisted_9$9 = ["disabled"];
+	var _hoisted_10$9 = { class: "line" };
+	var _hoisted_11$9 = ["value"];
+	var _hoisted_12$7 = ["disabled"];
+	var _hoisted_13$7 = { class: "admin-box" };
+	var _hoisted_14$7 = {
+		key: 0,
+		role: "status"
+	};
+	var _hoisted_15$7 = { key: 1 };
+	var _hoisted_16$7 = { class: "admin-message" };
+	var _hoisted_17$7 = { key: 0 };
+	var _hoisted_18$6 = { class: "admin-box" };
+	var _hoisted_19$6 = { class: "line" };
+	var _hoisted_20$6 = ["checked", "disabled"];
+	var _hoisted_21$6 = {
 		key: 0,
 		class: "warn"
 	};
-	var _hoisted_24$6 = { class: "line" };
-	var _hoisted_25$6 = { key: 2 };
-	var _hoisted_26$6 = {
+	var _hoisted_22$6 = { key: 1 };
+	var _hoisted_23$6 = { key: 2 };
+	var _hoisted_24$6 = ["disabled"];
+	var _hoisted_25$6 = ["value"];
+	var _hoisted_26$6 = ["disabled"];
+	var _hoisted_27$6 = ["value", "disabled"];
+	var _hoisted_28$6 = { class: "admin-box" };
+	var _hoisted_29$6 = { key: 0 };
+	var _hoisted_30$6 = {
+		key: 1,
+		role: "status"
+	};
+	var _hoisted_31$6 = {
+		key: 2,
+		class: "warn"
+	};
+	var _hoisted_32$5 = { class: "line" };
+	var _hoisted_33$5 = { key: 4 };
+	var _hoisted_34$4 = {
 		key: 0,
 		class: "warn",
 		role: "alert"
 	};
-	var _hoisted_27$6 = {
+	var _hoisted_35$4 = {
 		key: 1,
 		class: "valid",
 		role: "status"
 	};
-	var _hoisted_28$6 = { class: "line admin-actions" };
-	var _hoisted_29$6 = ["disabled"];
-	var _hoisted_30$6 = ["disabled"];
-	var _hoisted_31$5 = { class: "admin-grid" };
-	var _hoisted_32$5 = ["value"];
-	var _hoisted_33$5 = ["value"];
-	var _hoisted_34$4 = ["disabled"];
+	var _hoisted_36$4 = { class: "line admin-actions" };
+	var _hoisted_37$4 = ["disabled"];
+	var _hoisted_38$4 = ["disabled"];
+	var _hoisted_39$4 = { class: "admin-grid" };
+	var _hoisted_40$2 = ["value"];
+	var _hoisted_41$2 = ["value"];
+	var _hoisted_42$2 = ["disabled"];
 	// src/Onboarding.vue
 	var Onboarding_default = /* @__PURE__ */ (0, vue.defineComponent)({
 		__name: "Onboarding",
 		props: {
+			modules: {},
+			blockedReason: {},
 			settings: {},
 			config: {},
 			actor: {},
@@ -16330,6 +17604,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const props = __props;
 			const emit = __emit;
 			const channels = (0, vue.computed)(() => publicChannels(props.config));
+			const managed = (0, vue.computed)(() => !!props.modules || !!props.blockedReason);
+			const ruleRequired = (0, vue.computed)(() => props.modules?.verification === true);
+			const missingRule = (0, vue.computed)(() => ruleRequired.value && !props.settings.verification);
 			const reference = (0, vue.ref)("");
 			const template = (0, vue.ref)();
 			const review = (0, vue.ref)();
@@ -16354,9 +17631,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				const channel = (id) => "#" + (channels.value.find((c) => c.id === id)?.name ?? id);
 				const role = (id) => props.config.roles.find((r) => r.id === id)?.name ?? id;
 				if (before.welcome.template !== after.welcome.template) rows.push("Replace the welcome message.");
-				if (before.welcome.channelId !== after.welcome.channelId) rows.push("Send welcomes to " + channel(after.welcome.channelId) + ".");
-				if (before.verification && !after.verification) rows.push("Turn off verification.");
-				if (after.verification && (before.verification?.roleId !== after.verification.roleId || before.verification?.rulesChannelId !== after.verification.rulesChannelId)) rows.push("Verify members in " + channel(after.verification.rulesChannelId) + " and grant " + role(after.verification.roleId) + ".");
+				if (before.welcome.channelId !== after.welcome.channelId) rows.push("Set the welcome destination to " + channel(after.welcome.channelId) + ".");
+				if (before.verification && !after.verification) rows.push(managed.value ? "Remove the verification rule." : "Turn off verification.");
+				if (after.verification && (before.verification?.roleId !== after.verification.roleId || before.verification?.rulesChannelId !== after.verification.rulesChannelId)) rows.push("Set the verification rule to " + channel(after.verification.rulesChannelId) + " and the " + role(after.verification.roleId) + " role.");
 				return rows;
 			});
 			const accepted = (0, vue.ref)(false);
@@ -16369,21 +17646,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const error = (0, vue.ref)("");
 			const preview = (0, vue.computed)(() => {
 				try {
-					return planWelcome(props.config, props.settings, {
-						displayName: props.actor || "Member",
-						bot: false
-					});
+					return previewWelcomeTemplate(props.config, props.settings, props.actor || "Member");
 				} catch {
 					return;
 				}
 			});
 			const verification = (0, vue.computed)(() => {
 				try {
+					if (props.blockedReason || props.verificationIssue) return;
 					return planVerification(props.config, props.settings, {
 						accepted: accepted.value,
 						bot: false,
 						roleIds: props.roles
-					});
+					}, props.modules);
 				} catch {
 					return;
 				}
@@ -16395,17 +17670,29 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					return "";
 				}
 			});
-			(0, vue.watch)([() => props.settings, () => props.config], () => {
+			(0, vue.watch)([
+				() => props.settings,
+				() => props.config,
+				ruleRequired,
+				() => props.blockedReason
+			], () => {
 				reviewing.value = false;
 				error.value = status.value = "";
 			}, { deep: true });
-			(0, vue.watch)([() => props.actor, () => props.settings.verification], () => {
+			(0, vue.watch)([
+				() => props.actor,
+				() => props.settings.verification,
+				() => props.modules?.verification,
+				() => props.blockedReason,
+				() => props.verificationIssue
+			], () => {
 				accepted.value = false;
 			}, { deep: true });
 			function restricted(id) {
 				return restrictedRole(props.config, id) || !!(props.samples && privilegedRole(props.samples, id));
 			}
 			function toggle() {
+				if (saving.value || props.settings.verification && ruleRequired.value) return;
 				if (props.settings.verification) delete props.settings.verification;
 				else props.settings.verification = {
 					rulesChannelId: channels.value[0]?.id ?? "",
@@ -16414,7 +17701,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 			async function save() {
 				const value = output.value;
-				if (props.verificationIssue || !reviewing.value || !value || !props.workspace || !props.link || props.source === void 0 || saving.value) return;
+				if (missingRule.value || props.verificationIssue || !reviewing.value || !value || !props.workspace || !props.link || props.source === void 0 || saving.value) return;
 				saving.value = true;
 				error.value = "";
 				try {
@@ -16431,142 +17718,151 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				downloadJson("community.json", output.value);
 			}
 			return (_ctx, _cache) => {
-				return (0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, [(0, vue.createElementVNode)("div", _hoisted_1$10, [
+				return (0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, [
+					__props.blockedReason ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_1$10, "Onboarding simulation paused. " + (0, vue.toDisplayString)(__props.blockedReason), 1)) : (0, vue.createCommentVNode)("", true),
 					(0, vue.createElementVNode)("div", _hoisted_2$10, [
-						_cache[14] || (_cache[14] = (0, vue.createElementVNode)("h3", null, "Welcome message", -1)),
-						(0, vue.createElementVNode)("label", null, [_cache[10] || (_cache[10] = (0, vue.createTextVNode)("Destination ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
-							"onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => __props.settings.welcome.channelId = $event),
-							disabled: saving.value
-						}, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(channels.value, (c) => {
-							return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
-								key: c.id,
-								value: c.id
-							}, "#" + (0, vue.toDisplayString)(c.name), 9, _hoisted_4$10);
-						}), 128))], 8, _hoisted_3$10), [[vue.vModelSelect, __props.settings.welcome.channelId]])]),
-						(0, vue.createElementVNode)("label", null, [_cache[11] || (_cache[11] = (0, vue.createTextVNode)("Message template ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("textarea", {
-							ref_key: "template",
-							ref: template,
-							"onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => __props.settings.welcome.template = $event),
-							rows: "6",
-							maxlength: "2000",
-							disabled: saving.value
-						}, null, 8, _hoisted_5$10), [[vue.vModelText, __props.settings.welcome.template]])]),
-						(0, vue.createElementVNode)("div", _hoisted_6$10, [
-							_cache[12] || (_cache[12] = (0, vue.createElementVNode)("small", null, "Insert", -1)),
-							(0, vue.createElementVNode)("button", {
+						(0, vue.createElementVNode)("div", _hoisted_3$10, [
+							_cache[14] || (_cache[14] = (0, vue.createElementVNode)("h3", null, "Welcome message", -1)),
+							(0, vue.createElementVNode)("label", null, [_cache[10] || (_cache[10] = (0, vue.createTextVNode)("Destination ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
+								"onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => __props.settings.welcome.channelId = $event),
+								disabled: saving.value
+							}, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(channels.value, (c) => {
+								return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
+									key: c.id,
+									value: c.id
+								}, "#" + (0, vue.toDisplayString)(c.name), 9, _hoisted_5$10);
+							}), 128))], 8, _hoisted_4$10), [[vue.vModelSelect, __props.settings.welcome.channelId]])]),
+							(0, vue.createElementVNode)("label", null, [_cache[11] || (_cache[11] = (0, vue.createTextVNode)("Message template ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("textarea", {
+								ref_key: "template",
+								ref: template,
+								"onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => __props.settings.welcome.template = $event),
+								rows: "6",
+								maxlength: "2000",
+								disabled: saving.value
+							}, null, 8, _hoisted_6$10), [[vue.vModelText, __props.settings.welcome.template]])]),
+							(0, vue.createElementVNode)("div", _hoisted_7$9, [
+								_cache[12] || (_cache[12] = (0, vue.createElementVNode)("small", null, "Insert", -1)),
+								(0, vue.createElementVNode)("button", {
+									class: "outline",
+									disabled: saving.value,
+									onClick: _cache[2] || (_cache[2] = ($event) => insert("member"))
+								}, "Member name", 8, _hoisted_8$9),
+								(0, vue.createElementVNode)("button", {
+									class: "outline",
+									disabled: saving.value,
+									onClick: _cache[3] || (_cache[3] = ($event) => insert("server"))
+								}, "Server name", 8, _hoisted_9$9)
+							]),
+							(0, vue.createElementVNode)("div", _hoisted_10$9, [(0, vue.withDirectives)((0, vue.createElementVNode)("select", {
+								"onUpdate:modelValue": _cache[4] || (_cache[4] = ($event) => reference.value = $event),
+								"aria-label": "Channel reference"
+							}, [_cache[13] || (_cache[13] = (0, vue.createElementVNode)("option", { value: "" }, "Link a channel", -1)), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(channels.value, (c) => {
+								return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
+									key: c.id,
+									value: c.id
+								}, "#" + (0, vue.toDisplayString)(c.name), 9, _hoisted_11$9);
+							}), 128))], 512), [[vue.vModelSelect, reference.value]]), (0, vue.createElementVNode)("button", {
 								class: "outline",
-								disabled: saving.value,
-								onClick: _cache[2] || (_cache[2] = ($event) => insert("member"))
-							}, "Member name", 8, _hoisted_7$9),
-							(0, vue.createElementVNode)("button", {
-								class: "outline",
-								disabled: saving.value,
-								onClick: _cache[3] || (_cache[3] = ($event) => insert("server"))
-							}, "Server name", 8, _hoisted_8$9)
+								disabled: saving.value || !reference.value,
+								onClick: _cache[5] || (_cache[5] = ($event) => insert("channel:" + reference.value))
+							}, "Insert", 8, _hoisted_12$7)])
 						]),
-						(0, vue.createElementVNode)("div", _hoisted_9$9, [(0, vue.withDirectives)((0, vue.createElementVNode)("select", {
-							"onUpdate:modelValue": _cache[4] || (_cache[4] = ($event) => reference.value = $event),
-							"aria-label": "Channel reference"
-						}, [_cache[13] || (_cache[13] = (0, vue.createElementVNode)("option", { value: "" }, "Link a channel", -1)), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(channels.value, (c) => {
-							return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
-								key: c.id,
-								value: c.id
-							}, "#" + (0, vue.toDisplayString)(c.name), 9, _hoisted_10$9);
-						}), 128))], 512), [[vue.vModelSelect, reference.value]]), (0, vue.createElementVNode)("button", {
+						(0, vue.createElementVNode)("div", _hoisted_13$7, [
+							(0, vue.createElementVNode)("h3", null, [(0, vue.createVNode)((0, vue.unref)(Bot)), _cache[15] || (_cache[15] = (0, vue.createTextVNode)("Message preview", -1))]),
+							__props.modules?.welcome === false ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_14$7, "Welcome is disabled in Bot Management. You can edit the template, but simulated joins skip this message.")) : __props.blockedReason ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_15$7, "Template preview only. Simulated joins are paused.")) : (0, vue.createCommentVNode)("", true),
+							preview.value?.status === "preview" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 2 }, [
+								(0, vue.createElementVNode)("small", null, "#" + (0, vue.toDisplayString)(preview.value.channelName), 1),
+								(0, vue.createElementVNode)("div", _hoisted_16$7, (0, vue.toDisplayString)(preview.value.content), 1),
+								preview.value.warning ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_17$7, (0, vue.toDisplayString)(preview.value.warning), 1)) : (0, vue.createCommentVNode)("", true)
+							], 64)) : (0, vue.createCommentVNode)("", true),
+							((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(__props.checks, (issue) => {
+								return (0, vue.openBlock)(), (0, vue.createElementBlock)("p", {
+									key: issue,
+									class: "warn"
+								}, (0, vue.toDisplayString)(issue), 1);
+							}), 128))
+						]),
+						(0, vue.createElementVNode)("div", _hoisted_18$6, [
+							(0, vue.createElementVNode)("label", _hoisted_19$6, [(0, vue.createElementVNode)("input", {
+								type: "checkbox",
+								checked: !!__props.settings.verification,
+								disabled: saving.value || ruleRequired.value && !!__props.settings.verification,
+								onChange: toggle
+							}, null, 40, _hoisted_20$6), (0, vue.createTextVNode)(" " + (0, vue.toDisplayString)(managed.value ? "Configure verification rule" : "Enable verification"), 1)]),
+							missingRule.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_21$6, "The saved verification module requires a rule. Choose a rules channel and member role before saving.")) : ruleRequired.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_22$6, "Disable verification in Bot Management and save that change before removing this rule.")) : managed.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_23$6, "The rule sets the channel and role. Turn on verification separately in Bot Management.")) : (0, vue.createCommentVNode)("", true),
+							__props.settings.verification ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 3 }, [
+								(0, vue.createElementVNode)("label", null, [_cache[16] || (_cache[16] = (0, vue.createTextVNode)("Rules channel", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
+									"onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => __props.settings.verification.rulesChannelId = $event),
+									disabled: saving.value
+								}, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(channels.value, (c) => {
+									return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
+										key: c.id,
+										value: c.id
+									}, "#" + (0, vue.toDisplayString)(c.name), 9, _hoisted_25$6);
+								}), 128))], 8, _hoisted_24$6), [[vue.vModelSelect, __props.settings.verification.rulesChannelId]])]),
+								(0, vue.createElementVNode)("label", null, [_cache[17] || (_cache[17] = (0, vue.createTextVNode)("Member role", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
+									"onUpdate:modelValue": _cache[7] || (_cache[7] = ($event) => __props.settings.verification.roleId = $event),
+									disabled: saving.value
+								}, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(__props.config.roles, (r) => {
+									return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
+										key: r.id,
+										value: r.id,
+										disabled: restricted(r.id)
+									}, (0, vue.toDisplayString)(r.name), 9, _hoisted_27$6);
+								}), 128))], 8, _hoisted_26$6), [[vue.vModelSelect, __props.settings.verification.roleId]])]),
+								_cache[18] || (_cache[18] = (0, vue.createElementVNode)("small", null, "Choose an ordinary member role without management or restricted access.", -1))
+							], 64)) : (0, vue.createCommentVNode)("", true)
+						]),
+						(0, vue.createElementVNode)("div", _hoisted_28$6, [_cache[20] || (_cache[20] = (0, vue.createElementVNode)("h3", null, "Verification preview", -1)), __props.blockedReason ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_29$6, "Rule acceptance is paused.")) : __props.modules?.verification === false ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_30$6, "Verification is disabled in Bot Management. Members cannot accept rules or receive the role in this simulation.")) : __props.verificationIssue ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_31$6, "Role assignment blocked in this simulation.")) : verification.value && verification.value.status !== "disabled" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 3 }, [
+							(0, vue.createElementVNode)("label", _hoisted_32$5, [(0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+								type: "checkbox",
+								"onUpdate:modelValue": _cache[8] || (_cache[8] = ($event) => accepted.value = $event)
+							}, null, 512), [[vue.vModelCheckbox, accepted.value]]), (0, vue.createTextVNode)("Accept #" + (0, vue.toDisplayString)(verification.value.channelName) + " rules as " + (0, vue.toDisplayString)(__props.actor || "Member"), 1)]),
+							(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(verification.value.roleName) + " · " + (0, vue.toDisplayString)(verification.value.status), 1),
+							_cache[19] || (_cache[19] = (0, vue.createElementVNode)("small", null, "Simulation only. This leaves profile roles unchanged.", -1))
+						], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_33$5, (0, vue.toDisplayString)(__props.settings.verification ? "Check the selected channel and role." : "Verification is off."), 1))])
+					]),
+					(0, vue.createElementVNode)("div", {
+						ref_key: "review",
+						ref: review,
+						class: "admin-box"
+					}, [
+						_cache[25] || (_cache[25] = (0, vue.createElementVNode)("h3", null, "Community settings", -1)),
+						(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(__props.source === void 0 ? "Export a copy to keep your draft. No community file is linked." : "Changes stay in this tab until you save config/community.json."), 1),
+						error.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_34$4, (0, vue.toDisplayString)(error.value), 1)) : (0, vue.createCommentVNode)("", true),
+						status.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_35$4, (0, vue.toDisplayString)(status.value), 1)) : (0, vue.createCommentVNode)("", true),
+						(0, vue.createElementVNode)("div", _hoisted_36$4, [(0, vue.createElementVNode)("button", {
 							class: "outline",
-							disabled: saving.value || !reference.value,
-							onClick: _cache[5] || (_cache[5] = ($event) => insert("channel:" + reference.value))
-						}, "Insert", 8, _hoisted_11$9)])
-					]),
-					(0, vue.createElementVNode)("div", _hoisted_12$7, [
-						(0, vue.createElementVNode)("h3", null, [(0, vue.createVNode)((0, vue.unref)(Bot)), _cache[15] || (_cache[15] = (0, vue.createTextVNode)("Message preview", -1))]),
-						preview.value?.status === "preview" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [
-							(0, vue.createElementVNode)("small", null, "#" + (0, vue.toDisplayString)(preview.value.channelName), 1),
-							(0, vue.createElementVNode)("div", _hoisted_13$7, (0, vue.toDisplayString)(preview.value.content), 1),
-							preview.value.warning ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_14$7, (0, vue.toDisplayString)(preview.value.warning), 1)) : (0, vue.createCommentVNode)("", true)
-						], 64)) : (0, vue.createCommentVNode)("", true),
-						((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(__props.checks, (issue) => {
-							return (0, vue.openBlock)(), (0, vue.createElementBlock)("p", {
-								key: issue,
-								class: "warn"
-							}, (0, vue.toDisplayString)(issue), 1);
-						}), 128))
-					]),
-					(0, vue.createElementVNode)("div", _hoisted_15$7, [(0, vue.createElementVNode)("label", _hoisted_16$7, [(0, vue.createElementVNode)("input", {
-						type: "checkbox",
-						checked: !!__props.settings.verification,
-						disabled: saving.value,
-						onChange: toggle
-					}, null, 40, _hoisted_17$7), _cache[16] || (_cache[16] = (0, vue.createTextVNode)("Enable verification", -1))]), __props.settings.verification ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [
-						(0, vue.createElementVNode)("label", null, [_cache[17] || (_cache[17] = (0, vue.createTextVNode)("Rules channel", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
-							"onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => __props.settings.verification.rulesChannelId = $event),
-							disabled: saving.value
-						}, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(channels.value, (c) => {
-							return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
-								key: c.id,
-								value: c.id
-							}, "#" + (0, vue.toDisplayString)(c.name), 9, _hoisted_19$6);
-						}), 128))], 8, _hoisted_18$6), [[vue.vModelSelect, __props.settings.verification.rulesChannelId]])]),
-						(0, vue.createElementVNode)("label", null, [_cache[18] || (_cache[18] = (0, vue.createTextVNode)("Member role", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
-							"onUpdate:modelValue": _cache[7] || (_cache[7] = ($event) => __props.settings.verification.roleId = $event),
-							disabled: saving.value
-						}, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(__props.config.roles, (r) => {
-							return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
-								key: r.id,
-								value: r.id,
-								disabled: restricted(r.id)
-							}, (0, vue.toDisplayString)(r.name), 9, _hoisted_21$6);
-						}), 128))], 8, _hoisted_20$6), [[vue.vModelSelect, __props.settings.verification.roleId]])]),
-						_cache[19] || (_cache[19] = (0, vue.createElementVNode)("small", null, "Choose an ordinary member role without management or restricted access.", -1))
-					], 64)) : (0, vue.createCommentVNode)("", true)]),
-					(0, vue.createElementVNode)("div", _hoisted_22$6, [_cache[21] || (_cache[21] = (0, vue.createElementVNode)("h3", null, "Verification preview", -1)), __props.verificationIssue ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_23$6, "Role assignment blocked in this simulation.")) : verification.value && verification.value.status !== "disabled" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [
-						(0, vue.createElementVNode)("label", _hoisted_24$6, [(0, vue.withDirectives)((0, vue.createElementVNode)("input", {
-							type: "checkbox",
-							"onUpdate:modelValue": _cache[8] || (_cache[8] = ($event) => accepted.value = $event)
-						}, null, 512), [[vue.vModelCheckbox, accepted.value]]), (0, vue.createTextVNode)("Accept #" + (0, vue.toDisplayString)(verification.value.channelName) + " rules as " + (0, vue.toDisplayString)(__props.actor || "Member"), 1)]),
-						(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(verification.value.roleName) + " · " + (0, vue.toDisplayString)(verification.value.status), 1),
-						_cache[20] || (_cache[20] = (0, vue.createElementVNode)("small", null, "Simulation only. This leaves profile roles unchanged.", -1))
-					], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_25$6, (0, vue.toDisplayString)(__props.settings.verification ? "Check the selected channel and role." : "Verification is off."), 1))])
-				]), (0, vue.createElementVNode)("div", {
-					ref_key: "review",
-					ref: review,
-					class: "admin-box"
-				}, [
-					_cache[26] || (_cache[26] = (0, vue.createElementVNode)("h3", null, "Community settings", -1)),
-					(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(__props.source === void 0 ? "Export a copy to keep your draft. No community file is linked." : "Changes stay in this tab until you save config/community.json."), 1),
-					error.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_26$6, (0, vue.toDisplayString)(error.value), 1)) : (0, vue.createCommentVNode)("", true),
-					status.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_27$6, (0, vue.toDisplayString)(status.value), 1)) : (0, vue.createCommentVNode)("", true),
-					(0, vue.createElementVNode)("div", _hoisted_28$6, [(0, vue.createElementVNode)("button", {
-						class: "outline",
-						disabled: !output.value,
-						onClick: download
-					}, [(0, vue.createVNode)((0, vue.unref)(Download)), _cache[22] || (_cache[22] = (0, vue.createTextVNode)("Export community.json", -1))], 8, _hoisted_29$6), __props.source !== void 0 ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
-						key: 0,
-						class: "primary",
-						disabled: !__props.dirty || !output.value || saving.value || !!__props.verificationIssue,
-						onClick: _cache[9] || (_cache[9] = ($event) => reviewing.value = !reviewing.value)
-					}, [(0, vue.createVNode)((0, vue.unref)(FileCheck)), (0, vue.createTextVNode)((0, vue.toDisplayString)(reviewing.value ? "Cancel review" : "Review settings"), 1)], 8, _hoisted_30$6)) : (0, vue.createCommentVNode)("", true)]),
-					reviewing.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 2 }, [
-						_cache[25] || (_cache[25] = (0, vue.createElementVNode)("h3", null, "Review changes", -1)),
-						((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(changes.value, (change) => {
-							return (0, vue.openBlock)(), (0, vue.createElementBlock)("p", { key: change }, (0, vue.toDisplayString)(change), 1);
-						}), 128)),
-						(0, vue.createElementVNode)("div", _hoisted_31$5, [(0, vue.createElementVNode)("label", null, [_cache[23] || (_cache[23] = (0, vue.createTextVNode)("Current file", -1)), (0, vue.createElementVNode)("textarea", {
-							readonly: "",
-							rows: "9",
-							value: __props.source
-						}, null, 8, _hoisted_32$5)]), (0, vue.createElementVNode)("label", null, [_cache[24] || (_cache[24] = (0, vue.createTextVNode)("Proposed settings", -1)), (0, vue.createElementVNode)("textarea", {
-							readonly: "",
-							rows: "9",
-							value: output.value
-						}, null, 8, _hoisted_33$5)])]),
-						(0, vue.createElementVNode)("button", {
+							disabled: !output.value || missingRule.value,
+							onClick: download
+						}, [(0, vue.createVNode)((0, vue.unref)(Download)), _cache[21] || (_cache[21] = (0, vue.createTextVNode)("Export community.json", -1))], 8, _hoisted_37$4), __props.source !== void 0 ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+							key: 0,
 							class: "primary",
-							disabled: saving.value,
-							onClick: save
-						}, "Save reviewed settings", 8, _hoisted_34$4)
-					], 64)) : (0, vue.createCommentVNode)("", true)
-				], 512)], 64);
+							disabled: !__props.dirty || !output.value || saving.value || !!__props.verificationIssue || missingRule.value,
+							onClick: _cache[9] || (_cache[9] = ($event) => reviewing.value = !reviewing.value)
+						}, [(0, vue.createVNode)((0, vue.unref)(FileCheck)), (0, vue.createTextVNode)((0, vue.toDisplayString)(reviewing.value ? "Cancel review" : "Review settings"), 1)], 8, _hoisted_38$4)) : (0, vue.createCommentVNode)("", true)]),
+						reviewing.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 2 }, [
+							_cache[24] || (_cache[24] = (0, vue.createElementVNode)("h3", null, "Review changes", -1)),
+							((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(changes.value, (change) => {
+								return (0, vue.openBlock)(), (0, vue.createElementBlock)("p", { key: change }, (0, vue.toDisplayString)(change), 1);
+							}), 128)),
+							(0, vue.createElementVNode)("div", _hoisted_39$4, [(0, vue.createElementVNode)("label", null, [_cache[22] || (_cache[22] = (0, vue.createTextVNode)("Current file", -1)), (0, vue.createElementVNode)("textarea", {
+								readonly: "",
+								rows: "9",
+								value: __props.source
+							}, null, 8, _hoisted_40$2)]), (0, vue.createElementVNode)("label", null, [_cache[23] || (_cache[23] = (0, vue.createTextVNode)("Proposed settings", -1)), (0, vue.createElementVNode)("textarea", {
+								readonly: "",
+								rows: "9",
+								value: output.value
+							}, null, 8, _hoisted_41$2)])]),
+							(0, vue.createElementVNode)("button", {
+								class: "primary",
+								disabled: saving.value || missingRule.value || !!__props.verificationIssue,
+								onClick: save
+							}, "Save reviewed settings", 8, _hoisted_42$2)
+						], 64)) : (0, vue.createCommentVNode)("", true)
+					], 512)
+				], 64);
 			};
 		}
 	});
@@ -16806,79 +18102,89 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	// src/Practice.vue?vue&type=script&setup=true&lang.ts
 	var _hoisted_1$7 = {
 		key: 0,
-		role: "alert",
-		class: "warn"
+		role: "status",
+		class: "admin-box"
 	};
 	var _hoisted_2$7 = {
 		key: 1,
+		role: "alert",
 		class: "warn"
 	};
 	var _hoisted_3$7 = {
+		key: 2,
+		class: "warn"
+	};
+	var _hoisted_4$7 = {
 		key: 0,
 		class: "admin-box"
 	};
-	var _hoisted_4$7 = { class: "admin-grid" };
-	var _hoisted_5$7 = { key: 1 };
-	var _hoisted_6$7 = { key: 0 };
-	var _hoisted_7$6 = ["onClick"];
+	var _hoisted_5$7 = { class: "admin-grid" };
+	var _hoisted_6$7 = { key: 1 };
+	var _hoisted_7$6 = { key: 0 };
 	var _hoisted_8$6 = ["onClick"];
 	var _hoisted_9$6 = ["onClick"];
 	var _hoisted_10$6 = ["onClick"];
-	var _hoisted_11$6 = ["onUpdate:modelValue"];
-	var _hoisted_12$6 = { class: "line" };
-	var _hoisted_13$6 = ["onClick"];
+	var _hoisted_11$6 = ["onClick"];
+	var _hoisted_12$6 = ["onUpdate:modelValue"];
+	var _hoisted_13$6 = { class: "line" };
 	var _hoisted_14$6 = ["onClick"];
-	var _hoisted_15$6 = { class: "admin-box" };
-	var _hoisted_16$6 = { class: "admin-grid" };
-	var _hoisted_17$6 = { class: "line admin-actions" };
-	var _hoisted_18$5 = { key: 0 };
-	var _hoisted_19$5 = ["onUpdate:modelValue"];
-	var _hoisted_20$5 = ["onClick"];
-	var _hoisted_21$5 = {
+	var _hoisted_15$6 = ["onClick"];
+	var _hoisted_16$6 = {
 		key: 0,
 		class: "admin-box"
 	};
-	var _hoisted_22$5 = { class: "admin-grid" };
-	var _hoisted_23$5 = { key: 0 };
-	var _hoisted_24$5 = {
+	var _hoisted_17$6 = { class: "admin-grid" };
+	var _hoisted_18$5 = { class: "line admin-actions" };
+	var _hoisted_19$5 = { key: 0 };
+	var _hoisted_20$5 = ["onUpdate:modelValue"];
+	var _hoisted_21$5 = ["onClick"];
+	var _hoisted_22$5 = {
+		key: 0,
+		class: "admin-box"
+	};
+	var _hoisted_23$5 = { class: "admin-grid" };
+	var _hoisted_24$5 = { key: 0 };
+	var _hoisted_25$5 = {
 		key: 1,
 		class: "line admin-actions"
 	};
-	var _hoisted_25$5 = ["onClick"];
 	var _hoisted_26$5 = ["onClick"];
 	var _hoisted_27$5 = ["onClick"];
-	var _hoisted_28$5 = {
+	var _hoisted_28$5 = ["onClick"];
+	var _hoisted_29$5 = {
 		key: 0,
 		class: "admin-box"
 	};
-	var _hoisted_29$5 = [
+	var _hoisted_30$5 = [
 		"aria-pressed",
 		"disabled",
 		"onClick"
 	];
-	var _hoisted_30$5 = { "aria-hidden": "true" };
-	var _hoisted_31$4 = {
+	var _hoisted_31$5 = { "aria-hidden": "true" };
+	var _hoisted_32$4 = {
 		key: 0,
 		class: "line admin-actions"
 	};
-	var _hoisted_32$4 = ["onClick"];
 	var _hoisted_33$4 = ["onClick"];
-	var _hoisted_34$3 = {
+	var _hoisted_34$3 = ["onClick"];
+	var _hoisted_35$3 = {
 		key: 0,
 		class: "admin-box"
 	};
-	var _hoisted_35$3 = { key: 1 };
-	var _hoisted_36$3 = { class: "admin-message" };
-	var _hoisted_37$3 = { key: 0 };
-	var _hoisted_38$3 = ["onUpdate:modelValue"];
-	var _hoisted_39$3 = { class: "line" };
-	var _hoisted_40$1 = ["onClick"];
+	var _hoisted_36$3 = { key: 1 };
+	var _hoisted_37$3 = { class: "admin-message" };
+	var _hoisted_38$3 = { key: 0 };
+	var _hoisted_39$3 = ["onUpdate:modelValue"];
+	var _hoisted_40$1 = { class: "line" };
 	var _hoisted_41$1 = ["onClick"];
 	var _hoisted_42$1 = ["onClick"];
+	var _hoisted_43$1 = ["onClick"];
 	// src/Practice.vue
 	var Practice_default = /* @__PURE__ */ (0, vue.defineComponent)({
 		__name: "Practice",
 		props: {
+			modules: {},
+			blockedReason: {},
 			session: {},
 			actor: {},
 			staff: { type: Boolean },
@@ -16910,6 +18216,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const availability = (0, vue.ref)("");
 			const motivation = (0, vue.ref)("");
 			const reviews = (0, vue.ref)({});
+			const blocked = (0, vue.computed)(() => {
+				if (props.blockedReason) return props.blockedReason;
+				const id = botModuleIds.find((id) => id === props.page.toLowerCase());
+				if (id && props.modules?.[id] === false) return "The " + props.page + " module is disabled in Bot Management. You can still read records available to this profile.";
+				return "";
+			});
 			const activeStaff = (0, vue.computed)(() => props.staff && !props.muted);
 			const targets = (0, vue.computed)(() => activeStaff.value ? cases.targets(props.actor) : []);
 			const requests = (0, vue.computed)(() => {
@@ -16921,10 +18233,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				props.revision;
 				return tickets.list(props.actor).map((t) => tickets.transcript(props.actor, t.id));
 			});
-			(0, vue.watch)(() => props.page, () => {
+			(0, vue.watch)([() => props.page, blocked], () => {
 				error.value = "";
 			});
 			function run(action) {
+				if (blocked.value) return;
 				error.value = "";
 				try {
 					action();
@@ -17015,11 +18328,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 			return (_ctx, _cache) => {
 				return (0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, [
-					error.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_1$7, (0, vue.toDisplayString)(error.value), 1)) : (0, vue.createCommentVNode)("", true),
-					__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_2$7, "Timed out. Switch to a staff profile to review the case or advance time.")) : (0, vue.createCommentVNode)("", true),
-					__props.page === "Tickets" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 2 }, [
-						!__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_3$7, [
-							(0, vue.createElementVNode)("div", _hoisted_4$7, [(0, vue.createElementVNode)("label", null, [_cache[16] || (_cache[16] = (0, vue.createTextVNode)("Category", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => category.value = $event) }, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(categories), (c) => {
+					blocked.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_1$7, (0, vue.toDisplayString)(blocked.value), 1)) : (0, vue.createCommentVNode)("", true),
+					error.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_2$7, (0, vue.toDisplayString)(error.value), 1)) : (0, vue.createCommentVNode)("", true),
+					__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_3$7, "Timed out. Switch to a staff profile to review the case or advance time.")) : (0, vue.createCommentVNode)("", true),
+					__props.page === "Tickets" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 3 }, [
+						!blocked.value && !__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_4$7, [
+							(0, vue.createElementVNode)("div", _hoisted_5$7, [(0, vue.createElementVNode)("label", null, [_cache[16] || (_cache[16] = (0, vue.createTextVNode)("Category", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => category.value = $event) }, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(categories), (c) => {
 								return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", { key: c }, (0, vue.toDisplayString)(c), 1);
 							}), 128))], 512), [[vue.vModelSelect, category.value]])]), (0, vue.createElementVNode)("label", null, [_cache[17] || (_cache[17] = (0, vue.createTextVNode)("Subject", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 								"onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => subject.value = $event),
@@ -17034,7 +18348,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								onClick: open
 							}, "Open ticket")
 						])) : (0, vue.createCommentVNode)("", true),
-						!threads.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_5$7, "No tickets visible to " + (0, vue.toDisplayString)(__props.actor) + ".", 1)) : (0, vue.createCommentVNode)("", true),
+						!threads.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_6$7, "No tickets visible to " + (0, vue.toDisplayString)(__props.actor) + ".", 1)) : (0, vue.createCommentVNode)("", true),
 						((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(threads.value, (t) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
 								key: t.id,
@@ -17046,39 +18360,39 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 									return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
 										key: i,
 										class: "admin-message"
-									}, [(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(entry.actor) + " · " + (0, vue.toDisplayString)(entry.type), 1), "message" in entry ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_6$7, (0, vue.toDisplayString)(entry.message), 1)) : (0, vue.createCommentVNode)("", true)]);
+									}, [(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(entry.actor) + " · " + (0, vue.toDisplayString)(entry.type), 1), "message" in entry ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_7$6, (0, vue.toDisplayString)(entry.message), 1)) : (0, vue.createCommentVNode)("", true)]);
 								}), 128)),
 								(0, vue.createElementVNode)("button", {
 									class: "outline",
 									onClick: ($event) => exportTicket(t.id)
-								}, "Export transcript", 8, _hoisted_7$6),
-								activeStaff.value && __props.actor !== t.requester ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [t.closed ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+								}, "Export transcript", 8, _hoisted_8$6),
+								!blocked.value && activeStaff.value && __props.actor !== t.requester ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [t.closed ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: 0,
 									class: "outline",
 									onClick: ($event) => run(() => (0, vue.unref)(tickets).act(__props.actor, t.id, { type: "reopen" }))
-								}, "Reopen ticket", 8, _hoisted_8$6)) : !t.assigned ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+								}, "Reopen ticket", 8, _hoisted_9$6)) : !t.assigned ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: 1,
 									class: "outline",
 									onClick: ($event) => run(() => (0, vue.unref)(tickets).act(__props.actor, t.id, { type: "claim" }))
-								}, "Claim ticket", 8, _hoisted_9$6)) : t.assigned === __props.actor ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+								}, "Claim ticket", 8, _hoisted_10$6)) : t.assigned === __props.actor ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: 2,
 									onClick: ($event) => run(() => (0, vue.unref)(tickets).act(__props.actor, t.id, { type: "release" }))
-								}, "Release ticket", 8, _hoisted_10$6)) : (0, vue.createCommentVNode)("", true)], 64)) : (0, vue.createCommentVNode)("", true),
-								!__props.muted && !t.closed && (t.requester === __props.actor || t.assigned === __props.actor) ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [(0, vue.createElementVNode)("label", null, [_cache[19] || (_cache[19] = (0, vue.createTextVNode)("Reply or closing reason", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("textarea", {
+								}, "Release ticket", 8, _hoisted_11$6)) : (0, vue.createCommentVNode)("", true)], 64)) : (0, vue.createCommentVNode)("", true),
+								!blocked.value && !__props.muted && !t.closed && (t.requester === __props.actor || t.assigned === __props.actor) ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [(0, vue.createElementVNode)("label", null, [_cache[19] || (_cache[19] = (0, vue.createTextVNode)("Reply or closing reason", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("textarea", {
 									"onUpdate:modelValue": ($event) => reply.value[t.id] = $event,
 									maxlength: "1500"
-								}, null, 8, _hoisted_11$6), [[vue.vModelText, reply.value[t.id]]])]), (0, vue.createElementVNode)("div", _hoisted_12$6, [(0, vue.createElementVNode)("button", {
+								}, null, 8, _hoisted_12$6), [[vue.vModelText, reply.value[t.id]]])]), (0, vue.createElementVNode)("div", _hoisted_13$6, [(0, vue.createElementVNode)("button", {
 									class: "primary",
 									onClick: ($event) => answer(t.id, "reply")
-								}, "Reply", 8, _hoisted_13$6), __props.actor === t.assigned ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+								}, "Reply", 8, _hoisted_14$6), __props.actor === t.assigned ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: 0,
 									class: "outline",
 									onClick: ($event) => answer(t.id, "close")
-								}, "Close ticket", 8, _hoisted_14$6)) : (0, vue.createCommentVNode)("", true)])], 64)) : (0, vue.createCommentVNode)("", true)
+								}, "Close ticket", 8, _hoisted_15$6)) : (0, vue.createCommentVNode)("", true)])], 64)) : (0, vue.createCommentVNode)("", true)
 							]);
 						}), 128))
-					], 64)) : __props.page === "Moderation" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 3 }, [activeStaff.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [(0, vue.createElementVNode)("div", _hoisted_15$6, [
-						(0, vue.createElementVNode)("div", _hoisted_16$6, [(0, vue.createElementVNode)("label", null, [_cache[21] || (_cache[21] = (0, vue.createTextVNode)("Member", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[3] || (_cache[3] = ($event) => target.value = $event) }, [_cache[20] || (_cache[20] = (0, vue.createElementVNode)("option", { value: "" }, "Choose member", -1)), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(targets.value, (id) => {
+					], 64)) : __props.page === "Moderation" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 4 }, [activeStaff.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [!blocked.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_16$6, [
+						(0, vue.createElementVNode)("div", _hoisted_17$6, [(0, vue.createElementVNode)("label", null, [_cache[21] || (_cache[21] = (0, vue.createTextVNode)("Member", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[3] || (_cache[3] = ($event) => target.value = $event) }, [_cache[20] || (_cache[20] = (0, vue.createElementVNode)("option", { value: "" }, "Choose member", -1)), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(targets.value, (id) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", { key: id }, (0, vue.toDisplayString)(id), 1);
 						}), 128))], 512), [[vue.vModelSelect, target.value]])]), (0, vue.createElementVNode)("label", null, [_cache[22] || (_cache[22] = (0, vue.createTextVNode)("Timeout duration (minutes)", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 							type: "number",
@@ -17095,35 +18409,35 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							"onUpdate:modelValue": _cache[5] || (_cache[5] = ($event) => reason.value = $event),
 							maxlength: "500"
 						}, null, 512), [[vue.vModelText, reason.value]])]),
-						(0, vue.createElementVNode)("div", _hoisted_17$6, [(0, vue.createElementVNode)("button", {
+						(0, vue.createElementVNode)("div", _hoisted_18$5, [(0, vue.createElementVNode)("button", {
 							class: "outline",
 							onClick: _cache[6] || (_cache[6] = ($event) => issue(false))
 						}, "Issue warning"), (0, vue.createElementVNode)("button", {
 							class: "primary",
 							onClick: _cache[7] || (_cache[7] = ($event) => issue(true))
 						}, "Start timeout")])
-					]), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(cases).history(__props.actor), (c) => {
+					])) : (0, vue.createCommentVNode)("", true), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(cases).history(__props.actor), (c) => {
 						return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
 							key: c.id,
 							class: "admin-box"
 						}, [
 							(0, vue.createElementVNode)("h3", null, "#" + (0, vue.toDisplayString)(c.id) + " · " + (0, vue.toDisplayString)(c.target) + " · " + (0, vue.toDisplayString)(c.type) + " · " + (0, vue.toDisplayString)(c.status), 1),
 							(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(c.actor) + " · " + (0, vue.toDisplayString)(c.at) + " min" + (0, vue.toDisplayString)(c.expires ? " until " + c.expires + " min" : "") + " · " + (0, vue.toDisplayString)(c.reason), 1),
-							c.reversal ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_18$5, "Revoked by " + (0, vue.toDisplayString)(c.reversal.actor) + " · " + (0, vue.toDisplayString)(c.reversal.reason), 1)) : (0, vue.createCommentVNode)("", true),
-							c.status === "active" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [(0, vue.createElementVNode)("label", null, [_cache[24] || (_cache[24] = (0, vue.createTextVNode)("Revocation reason", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+							c.reversal ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_19$5, "Revoked by " + (0, vue.toDisplayString)(c.reversal.actor) + " · " + (0, vue.toDisplayString)(c.reversal.reason), 1)) : (0, vue.createCommentVNode)("", true),
+							!blocked.value && c.status === "active" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [(0, vue.createElementVNode)("label", null, [_cache[24] || (_cache[24] = (0, vue.createTextVNode)("Revocation reason", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 								"onUpdate:modelValue": ($event) => explanations.value[c.id] = $event,
 								maxlength: "500"
-							}, null, 8, _hoisted_19$5), [[vue.vModelText, explanations.value[c.id]]])]), (0, vue.createElementVNode)("button", {
+							}, null, 8, _hoisted_20$5), [[vue.vModelText, explanations.value[c.id]]])]), (0, vue.createElementVNode)("button", {
 								class: "outline",
 								onClick: ($event) => run(() => (0, vue.unref)(cases).revoke(__props.actor, c.id, explanations.value[c.id] ?? ""))
-							}, "Revoke", 8, _hoisted_20$5)], 64)) : (0, vue.createCommentVNode)("", true)
+							}, "Revoke", 8, _hoisted_21$5)], 64)) : (0, vue.createCommentVNode)("", true)
 						]);
-					}), 128))], 64)) : (0, vue.createCommentVNode)("", true)], 64)) : __props.page === "Events" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 4 }, [activeStaff.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_21$5, [
+					}), 128))], 64)) : (0, vue.createCommentVNode)("", true)], 64)) : __props.page === "Events" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 5 }, [!blocked.value && activeStaff.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_22$5, [
 						(0, vue.createElementVNode)("label", null, [_cache[25] || (_cache[25] = (0, vue.createTextVNode)("Event title", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 							"onUpdate:modelValue": _cache[8] || (_cache[8] = ($event) => title.value = $event),
 							maxlength: "100"
 						}, null, 512), [[vue.vModelText, title.value]])]),
-						(0, vue.createElementVNode)("div", _hoisted_22$5, [(0, vue.createElementVNode)("label", null, [_cache[26] || (_cache[26] = (0, vue.createTextVNode)("Capacity", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+						(0, vue.createElementVNode)("div", _hoisted_23$5, [(0, vue.createElementVNode)("label", null, [_cache[26] || (_cache[26] = (0, vue.createTextVNode)("Capacity", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 							type: "number",
 							"onUpdate:modelValue": _cache[9] || (_cache[9] = ($event) => capacity.value = $event),
 							min: "1",
@@ -17155,21 +18469,21 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						}, [
 							(0, vue.createElementVNode)("h3", null, (0, vue.toDisplayString)(event.title) + " · " + (0, vue.toDisplayString)(event.status), 1),
 							(0, vue.createElementVNode)("p", null, "Start at " + (0, vue.toDisplayString)(event.startsAt) + " min · " + (0, vue.toDisplayString)(event.attending) + "/" + (0, vue.toDisplayString)(event.capacity) + " going · " + (0, vue.toDisplayString)(event.waiting) + " waiting · " + (0, vue.toDisplayString)(event.place), 1),
-							event.roster?.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_23$5, "Queue · " + (0, vue.toDisplayString)(event.roster.join(", ")), 1)) : (0, vue.createCommentVNode)("", true),
-							!__props.muted && event.status === "Upcoming" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_24$5, [event.place ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+							event.roster?.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_24$5, "Queue · " + (0, vue.toDisplayString)(event.roster.join(", ")), 1)) : (0, vue.createCommentVNode)("", true),
+							!blocked.value && !__props.muted && event.status === "Upcoming" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_25$5, [event.place ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 								key: 0,
 								class: "outline",
 								onClick: ($event) => run(() => (0, vue.unref)(activities).leave(__props.actor, event.id))
-							}, "Leave event", 8, _hoisted_25$5)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+							}, "Leave event", 8, _hoisted_26$5)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 								key: 1,
 								class: "primary",
 								onClick: ($event) => run(() => (0, vue.unref)(activities).register(__props.actor, event.id))
-							}, "Register", 8, _hoisted_26$5)), __props.staff ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+							}, "Register", 8, _hoisted_27$5)), __props.staff ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 								key: 2,
 								onClick: ($event) => run(() => (0, vue.unref)(activities).cancel(__props.actor, event.id))
-							}, "Cancel event", 8, _hoisted_27$5)) : (0, vue.createCommentVNode)("", true)])) : (0, vue.createCommentVNode)("", true)
+							}, "Cancel event", 8, _hoisted_28$5)) : (0, vue.createCommentVNode)("", true)])) : (0, vue.createCommentVNode)("", true)
 						]);
-					}), 128))], 64)) : __props.page === "Polls" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 5 }, [activeStaff.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_28$5, [
+					}), 128))], 64)) : __props.page === "Polls" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 6 }, [!blocked.value && activeStaff.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_29$5, [
 						(0, vue.createElementVNode)("label", null, [_cache[28] || (_cache[28] = (0, vue.createTextVNode)("Question", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 							"onUpdate:modelValue": _cache[11] || (_cache[11] = ($event) => question.value = $event),
 							maxlength: "160"
@@ -17202,21 +18516,21 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 									key: i,
 									class: (0, vue.normalizeClass)(poll.selected === i ? "primary" : "outline"),
 									"aria-pressed": poll.selected === i,
-									disabled: __props.muted || poll.closed,
+									disabled: !!blocked.value || __props.muted || poll.closed,
 									onClick: ($event) => run(() => (0, vue.unref)(activities).vote(__props.actor, poll.id, i))
-								}, [(0, vue.createTextVNode)((0, vue.toDisplayString)(o.label) + " · " + (0, vue.toDisplayString)(o.count), 1), (0, vue.createElementVNode)("span", _hoisted_30$5, (0, vue.toDisplayString)(poll.total ? Math.round(o.count * 100 / poll.total) : 0) + "%", 1)], 10, _hoisted_29$5);
+								}, [(0, vue.createTextVNode)((0, vue.toDisplayString)(o.label) + " · " + (0, vue.toDisplayString)(o.count), 1), (0, vue.createElementVNode)("span", _hoisted_31$5, (0, vue.toDisplayString)(poll.total ? Math.round(o.count * 100 / poll.total) : 0) + "%", 1)], 10, _hoisted_30$5);
 							}), 128)),
-							!poll.closed && !__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_31$4, [poll.selected !== null ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+							!blocked.value && !poll.closed && !__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_32$4, [poll.selected !== null ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 								key: 0,
 								onClick: ($event) => run(() => (0, vue.unref)(activities).vote(__props.actor, poll.id, null))
-							}, "Remove vote", 8, _hoisted_32$4)) : (0, vue.createCommentVNode)("", true), __props.staff ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+							}, "Remove vote", 8, _hoisted_33$4)) : (0, vue.createCommentVNode)("", true), __props.staff ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 								key: 1,
 								onClick: ($event) => run(() => (0, vue.unref)(activities).close(__props.actor, poll.id))
-							}, "Close poll", 8, _hoisted_33$4)) : (0, vue.createCommentVNode)("", true)])) : (0, vue.createCommentVNode)("", true)
+							}, "Close poll", 8, _hoisted_34$3)) : (0, vue.createCommentVNode)("", true)])) : (0, vue.createCommentVNode)("", true)
 						]);
-					}), 128))], 64)) : __props.page === "Playtesting" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 6 }, [
+					}), 128))], 64)) : __props.page === "Playtesting" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 7 }, [
 						_cache[34] || (_cache[34] = (0, vue.createElementVNode)("p", null, "Review decisions never assign a role. Use Permissions to preview changes.", -1)),
-						eligible.value && !__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_34$3, [
+						!blocked.value && eligible.value && !__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_35$3, [
 							(0, vue.createElementVNode)("label", null, [_cache[31] || (_cache[31] = (0, vue.createTextVNode)("Availability", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 								"onUpdate:modelValue": _cache[14] || (_cache[14] = ($event) => availability.value = $event),
 								maxlength: "120"
@@ -17229,7 +18543,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								class: "primary",
 								onClick: submit
 							}, "Apply to playtest")
-						])) : !requests.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_35$3, "Choose a member without staff or tester access to apply.")) : (0, vue.createCommentVNode)("", true),
+						])) : !blocked.value && !requests.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_36$3, "Choose a member without staff or tester access to apply.")) : (0, vue.createCommentVNode)("", true),
 						((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(requests.value, (r) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
 								key: r.id,
@@ -17237,21 +18551,21 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							}, [
 								(0, vue.createElementVNode)("h3", null, (0, vue.toDisplayString)(r.applicant) + " · " + (0, vue.toDisplayString)(r.status), 1),
 								(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(r.availability), 1),
-								(0, vue.createElementVNode)("div", _hoisted_36$3, (0, vue.toDisplayString)(r.motivation), 1),
-								r.reason ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_37$3, (0, vue.toDisplayString)(r.reviewer) + " · " + (0, vue.toDisplayString)(r.reason), 1)) : (0, vue.createCommentVNode)("", true),
-								activeStaff.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(impact(r.applicant)), 1), r.status === "Pending" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [(0, vue.createElementVNode)("label", null, [_cache[33] || (_cache[33] = (0, vue.createTextVNode)("Decision reason", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+								(0, vue.createElementVNode)("div", _hoisted_37$3, (0, vue.toDisplayString)(r.motivation), 1),
+								r.reason ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_38$3, (0, vue.toDisplayString)(r.reviewer) + " · " + (0, vue.toDisplayString)(r.reason), 1)) : (0, vue.createCommentVNode)("", true),
+								activeStaff.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(impact(r.applicant)), 1), !blocked.value && r.status === "Pending" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [(0, vue.createElementVNode)("label", null, [_cache[33] || (_cache[33] = (0, vue.createTextVNode)("Decision reason", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 									"onUpdate:modelValue": ($event) => reviews.value[r.id] = $event,
 									maxlength: "500"
-								}, null, 8, _hoisted_38$3), [[vue.vModelText, reviews.value[r.id]]])]), (0, vue.createElementVNode)("div", _hoisted_39$3, [(0, vue.createElementVNode)("button", {
+								}, null, 8, _hoisted_39$3), [[vue.vModelText, reviews.value[r.id]]])]), (0, vue.createElementVNode)("div", _hoisted_40$1, [(0, vue.createElementVNode)("button", {
 									class: "primary",
 									onClick: ($event) => review(r.id, "Approved")
-								}, "Approve", 8, _hoisted_40$1), (0, vue.createElementVNode)("button", {
+								}, "Approve", 8, _hoisted_41$1), (0, vue.createElementVNode)("button", {
 									class: "outline",
 									onClick: ($event) => review(r.id, "Declined")
-								}, "Decline", 8, _hoisted_41$1)])], 64)) : (0, vue.createCommentVNode)("", true)], 64)) : !__props.muted && r.status === "Pending" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+								}, "Decline", 8, _hoisted_42$1)])], 64)) : (0, vue.createCommentVNode)("", true)], 64)) : !blocked.value && !__props.muted && r.status === "Pending" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: 2,
 									onClick: ($event) => run(() => (0, vue.unref)(applications).withdraw(__props.actor, r.id))
-								}, "Withdraw", 8, _hoisted_42$1)) : (0, vue.createCommentVNode)("", true)
+								}, "Withdraw", 8, _hoisted_43$1)) : (0, vue.createCommentVNode)("", true)
 							]);
 						}), 128))
 					], 64)) : (0, vue.createCommentVNode)("", true)
@@ -17298,6 +18612,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var ProgressPanel_default = /* @__PURE__ */ (0, vue.defineComponent)({
 		__name: "ProgressPanel",
 		props: {
+			policy: {},
 			config: {},
 			identity: {},
 			session: {},
@@ -17348,7 +18663,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			function review(source) {
 				status.value = error.value = "";
 				try {
-					candidate.value = simulation(props.config, props.samples ?? demo(props.config), source);
+					candidate.value = simulation(props.config, props.samples ?? demo(props.config), source, props.policy);
 				} catch (e) {
 					error.value = problem(e);
 				}
@@ -17499,24 +18814,31 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	};
 	var _hoisted_18$4 = { class: "admin-intro" };
 	var _hoisted_19$4 = { class: "line" };
-	var _hoisted_20$4 = { class: "admin-grid setup-grid" };
-	var _hoisted_21$4 = { key: 0 };
+	var _hoisted_20$4 = {
+		key: 0,
+		role: "alert",
+		class: "warn"
+	};
+	var _hoisted_21$4 = { class: "admin-grid setup-grid" };
 	var _hoisted_22$4 = { key: 0 };
-	var _hoisted_23$4 = { class: "exercise-list" };
-	var _hoisted_24$4 = ["onClick"];
-	var _hoisted_25$4 = { key: 0 };
-	var _hoisted_26$4 = {
+	var _hoisted_23$4 = { key: 0 };
+	var _hoisted_24$4 = { class: "exercise-list" };
+	var _hoisted_25$4 = ["onClick"];
+	var _hoisted_26$4 = { key: 1 };
+	var _hoisted_27$4 = {
 		key: 0,
 		class: "line staff-help"
 	};
-	var _hoisted_27$4 = { key: 1 };
-	var _hoisted_28$4 = { key: 4 };
-	var _hoisted_29$4 = { class: "line" };
-	var _hoisted_30$4 = { key: 1 };
+	var _hoisted_28$4 = { key: 1 };
+	var _hoisted_29$4 = { key: 4 };
+	var _hoisted_30$4 = { class: "line" };
+	var _hoisted_31$4 = { key: 1 };
 	// src/Administration.vue
 	var Administration_default = /* @__PURE__ */ (0, vue.defineComponent)({
 		__name: "Administration",
 		props: {
+			switches: {},
+			blockedReason: {},
 			progressStore: {},
 			page: {},
 			workspace: {},
@@ -17525,7 +18847,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			identity: {},
 			drafts: {}
 		},
-		emits: ["dirty", "update:page"],
+		emits: [
+			"refresh",
+			"dirty",
+			"update:page"
+		],
 		setup(__props, { emit: __emit }) {
 			const props = __props;
 			const emit = __emit;
@@ -17560,6 +18886,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const rosterFailed = (0, vue.ref)(false);
 			const confirmReload = (0, vue.ref)(false);
 			const scroll = (0, vue.ref)();
+			const policy = {};
+			(0, vue.watch)([() => props.switches, () => props.blockedReason], () => {
+				for (const id of botModuleIds) policy[id] = !props.blockedReason && (props.switches?.[id] ?? true);
+			}, {
+				immediate: true,
+				flush: "sync"
+			});
 			const sessionState = (0, vue.computed)(() => {
 				reset.value;
 				try {
@@ -17567,7 +18900,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					const data = samples.value ?? demo(props.config);
 					const { findings, newcomer } = inspectSecurity(props.config, data.fixture, data.threads);
 					return {
-						session: simulation(props.config, data),
+						session: simulation(props.config, data, void 0, policy),
 						findings: securityReport(findings),
 						newcomer
 					};
@@ -17631,6 +18964,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			});
 			const staff = (0, vue.computed)(() => session.value?.profiles.find((p) => p.staff && !session.value?.cases.muted(p.id)));
 			const hint = (0, vue.computed)(() => {
+				if (props.blockedReason || botModuleIds.some((id) => page.value.toLowerCase() === id && props.switches?.[id] === false)) return "";
 				if (!profile.value || profile.value.staff && !muted.value) return "";
 				switch (page.value) {
 					case "Events": return "To schedule events, switch to a staff profile.";
@@ -17643,6 +18977,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			});
 			async function load(discard = false) {
 				confirmReload.value = false;
+				if (discard) emit("refresh");
 				if (discard) draft.value = { settings: defaults(props.config) };
 				if (prefix === void 0 || !props.workspace) {
 					reset.value++;
@@ -17727,7 +19062,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						}, [(0, vue.createVNode)((0, vue.unref)(RefreshCw)), _cache[14] || (_cache[14] = (0, vue.createTextVNode)("Reload", -1))], 8, _hoisted_11$4)
 					]),
 					progressOpen.value && session.value && profile.value?.staff && !muted.value ? ((0, vue.openBlock)(), (0, vue.createBlock)(ProgressPanel_default, {
-						key: 0,
+						policy,
+						key: JSON.stringify([__props.switches, __props.blockedReason]),
 						session: session.value,
 						identity: __props.identity,
 						store: __props.progressStore,
@@ -17766,8 +19102,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 									(0, vue.createElementVNode)("span", null, [(0, vue.createVNode)((0, vue.unref)(Users)), (0, vue.createTextVNode)((0, vue.toDisplayString)(session.value?.profiles.length ?? 0) + " profiles", 1)])
 								])
 							]),
+							__props.blockedReason ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_20$4, (0, vue.toDisplayString)(__props.blockedReason), 1)) : (0, vue.createCommentVNode)("", true),
 							_cache[19] || (_cache[19] = (0, vue.createElementVNode)("h3", null, "Server setup", -1)),
-							(0, vue.createElementVNode)("div", _hoisted_20$4, [(0, vue.createElementVNode)("button", {
+							(0, vue.createElementVNode)("div", _hoisted_21$4, [(0, vue.createElementVNode)("button", {
 								class: "admin-tile",
 								onClick: _cache[7] || (_cache[7] = ($event) => page.value = "Onboarding")
 							}, [
@@ -17775,7 +19112,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								(0, vue.createElementVNode)("div", null, [
 									(0, vue.createElementVNode)("b", null, (0, vue.toDisplayString)(dirty.value ? "Continue editing onboarding" : "Welcome & verification"), 1),
 									(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(checks.value[0] ?? (report.value ? "All onboarding checks passed." : "Access checks unavailable.")), 1),
-									checks.value.length > 1 ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_21$4, (0, vue.toDisplayString)(checks.value.length - 1) + " more to review", 1)) : (0, vue.createCommentVNode)("", true)
+									checks.value.length > 1 ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_22$4, (0, vue.toDisplayString)(checks.value.length - 1) + " more to review", 1)) : (0, vue.createCommentVNode)("", true)
 								]),
 								(0, vue.createVNode)((0, vue.unref)(ChevronRight))
 							]), (0, vue.createElementVNode)("button", {
@@ -17786,12 +19123,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								(0, vue.createElementVNode)("div", null, [
 									_cache[17] || (_cache[17] = (0, vue.createElementVNode)("b", null, "Check member access", -1)),
 									_cache[18] || (_cache[18] = (0, vue.createElementVNode)("p", null, "Compare profiles and review permissions.", -1)),
-									sessionState.value.findings?.findings.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_22$4, (0, vue.toDisplayString)(sessionState.value.findings.findings.length) + " access " + (0, vue.toDisplayString)(sessionState.value.findings.findings.length === 1 ? "finding" : "findings"), 1)) : (0, vue.createCommentVNode)("", true)
+									sessionState.value.findings?.findings.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_23$4, (0, vue.toDisplayString)(sessionState.value.findings.findings.length) + " access " + (0, vue.toDisplayString)(sessionState.value.findings.findings.length === 1 ? "finding" : "findings"), 1)) : (0, vue.createCommentVNode)("", true)
 								]),
 								(0, vue.createVNode)((0, vue.unref)(ChevronRight))
 							])]),
 							_cache[20] || (_cache[20] = (0, vue.createElementVNode)("h3", null, "Try a simulation", -1)),
-							(0, vue.createElementVNode)("div", _hoisted_23$4, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(modules).slice(3), (item) => {
+							(0, vue.createElementVNode)("div", _hoisted_24$4, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(modules).slice(3), (item) => {
 								return (0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: item.name,
 									class: "admin-tile",
@@ -17800,18 +19137,20 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 									(0, vue.createElementVNode)("i", null, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(item.icon)))]),
 									(0, vue.createElementVNode)("div", null, [(0, vue.createElementVNode)("b", null, (0, vue.toDisplayString)(item.name), 1), (0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(item.description), 1)]),
 									(0, vue.createVNode)((0, vue.unref)(ChevronRight))
-								], 8, _hoisted_24$4);
+								], 8, _hoisted_25$4);
 							}), 128))]),
-							(0, vue.unref)(prefix) === void 0 ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_25$4, "Link a bot project’s config/server.json to load project settings. Local previews can export community.json.")) : (0, vue.createCommentVNode)("", true)
+							(0, vue.unref)(prefix) === void 0 ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_26$4, "Link a bot project’s config/server.json to load project settings. Local previews can export community.json.")) : (0, vue.createCommentVNode)("", true)
 						], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 3 }, [
 							(0, vue.createElementVNode)("h1", null, (0, vue.toDisplayString)(page.value), 1),
-							hint.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_26$4, [(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(hint.value), 1), staff.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+							hint.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_27$4, [(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(hint.value), 1), staff.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 								key: 0,
 								class: "outline",
 								onClick: _cache[9] || (_cache[9] = ($event) => actor.value = staff.value.id)
-							}, [(0, vue.createTextVNode)("Act as " + (0, vue.toDisplayString)(staff.value.id), 1), (0, vue.createVNode)((0, vue.unref)(ArrowRight))])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_27$4, "No active staff profile available."))])) : (0, vue.createCommentVNode)("", true),
+							}, [(0, vue.createTextVNode)("Act as " + (0, vue.toDisplayString)(staff.value.id), 1), (0, vue.createVNode)((0, vue.unref)(ArrowRight))])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_28$4, "No active staff profile available."))])) : (0, vue.createCommentVNode)("", true),
 							page.value === "Onboarding" ? ((0, vue.openBlock)(), (0, vue.createBlock)(Onboarding_default, {
 								key: 1,
+								modules: __props.switches,
+								"blocked-reason": __props.blockedReason,
 								settings: draft.value.settings,
 								source: draft.value.source,
 								dirty: dirty.value,
@@ -17823,8 +19162,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								checks: checks.value,
 								actor: actor.value,
 								roles: report.value?.members.find((m) => m.id === actor.value)?.roleIds ?? [],
-								onSaved: _cache[10] || (_cache[10] = ($event) => draft.value.source = $event)
+								onSaved: _cache[10] || (_cache[10] = ($event) => {
+									draft.value.source = $event;
+									emit("refresh");
+								})
 							}, null, 8, [
+								"modules",
+								"blocked-reason",
 								"settings",
 								"source",
 								"dirty",
@@ -17850,6 +19194,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								"session",
 								"findings"
 							])) : session.value && profile.value && page.value !== "Permissions" ? ((0, vue.openBlock)(), (0, vue.createBlock)(Practice_default, {
+								modules: __props.switches,
+								"blocked-reason": __props.blockedReason,
 								key: actor.value + ":" + generation.value,
 								session: session.value,
 								actor: actor.value,
@@ -17860,6 +19206,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								config: __props.config,
 								onChanged: _cache[11] || (_cache[11] = ($event) => revision.value++)
 							}, null, 8, [
+								"modules",
+								"blocked-reason",
 								"session",
 								"actor",
 								"staff",
@@ -17867,13 +19215,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								"page",
 								"revision",
 								"config"
-							])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_28$4, "Check the sample members in config/permissions.json and reload."))
+							])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_29$4, "Check the sample members in config/permissions.json and reload."))
 						], 64))
 					], 64))])], 512),
-					(0, vue.createElementVNode)("footer", _hoisted_29$4, [_cache[22] || (_cache[22] = (0, vue.createTextVNode)("Offline only ", -1)), dirty.value && page.value !== "Onboarding" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+					(0, vue.createElementVNode)("footer", _hoisted_30$4, [_cache[22] || (_cache[22] = (0, vue.createTextVNode)("Offline only ", -1)), dirty.value && page.value !== "Onboarding" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 						key: 0,
 						onClick: _cache[12] || (_cache[12] = ($event) => page.value = "Onboarding")
-					}, [_cache[21] || (_cache[21] = (0, vue.createTextVNode)("Unsaved onboarding draft ", -1)), (0, vue.createVNode)((0, vue.unref)(ArrowRight))])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("span", _hoisted_30$4, (0, vue.toDisplayString)(dirty.value ? "Community edits unsaved" : "Save via Progress as staff before leaving or editing the layout."), 1))])
+					}, [_cache[21] || (_cache[21] = (0, vue.createTextVNode)("Unsaved onboarding draft ", -1)), (0, vue.createVNode)((0, vue.unref)(ArrowRight))])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("span", _hoisted_31$4, (0, vue.toDisplayString)(dirty.value ? "Community edits unsaved" : "Save via Progress as staff before leaving or editing the layout."), 1))])
 				])]);
 			};
 		}
@@ -17882,11 +19230,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var snapshotByteLimit = 32e6;
 	var identity = {
 		...resource,
-		resourceId: id.optional()
+		resourceId: id$1.optional()
 	};
 	var mask = string().regex(/^(0|[1-9][0-9]{0,19})$/).refine((value) => value.length < 20 || value <= "18446744073709551615");
 	var rule = strictObject({
-		id,
+		id: id$1,
 		type: union([literal(OverwriteType.Role), literal(OverwriteType.Member)]),
 		allow: mask,
 		deny: mask
@@ -17907,7 +19255,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		channels: array(strictObject({
 			...identity,
 			type: int(),
-			parent_id: id.nullish(),
+			parent_id: id$1.nullish(),
 			permission_overwrites: array(rule).max(251).optional(),
 			settings: settings.optional()
 		})).max(500)
@@ -18237,7 +19585,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		kind: literal("discord-bindings"),
 		guildId: snowflake,
 		links: array(strictObject({
-			resourceId: id,
+			resourceId: id$1,
 			discordId: snowflake
 		})).max(749)
 	});
@@ -18844,6 +20192,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		props: {
 			config: {},
 			workspace: { type: Boolean },
+			bot: { type: Boolean },
 			current: {}
 		},
 		emits: [
@@ -18904,7 +20253,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const matches = (0, vue.computed)(() => {
 				const term = query.value.toLowerCase().trim();
 				const words = term.split(/\s+/);
-				const pages = sections.flatMap((s) => s.items.map((item) => ({
+				const pages = sections(props.bot).flatMap((s) => s.items.map((item) => ({
 					...item,
 					group: s.label,
 					hint: item.name === props.current ? "Current" : "",
@@ -19243,6 +20592,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			paused: { type: Boolean }
 		},
 		emits: [
+			"changed",
 			"add",
 			"select",
 			"bind"
@@ -19312,6 +20662,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			function schedule() {
 				clearTimeout(timer);
 				timer = setTimeout(() => {
+					emit("changed");
 					if (!screen.value && !props.paused) refresh(true);
 				}, 160);
 			}
@@ -20194,15 +21545,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const { active, current, config, projects, saving, error, invalid, persist, select, add, update, history, bind } = useEditor(props.store, props.workspace);
 			const admin = (0, vue.ref)(false);
 			const comparing = (0, vue.ref)(false);
+			const managing = (0, vue.ref)(false);
 			const page = (0, vue.ref)("Administration");
 			const finder = (0, vue.ref)(false);
 			const communityDirty = (0, vue.ref)(false);
 			const workspacePanel = (0, vue.ref)();
-			const location = (0, vue.computed)(() => admin.value ? comparing.value ? "Compare server" : page.value : tab.value === "Roles" ? "Roles" : inspecting.value && !id.value ? "Server settings" : "Server design");
+			const location = (0, vue.computed)(() => admin.value ? comparing.value ? "Compare server" : managing.value ? "Bot Management" : page.value : tab.value === "Roles" ? "Roles" : inspecting.value && !id.value ? "Server settings" : "Server design");
 			function navigate(name) {
 				sidebar.value = false;
+				managing.value = name === "Bot Management";
 				comparing.value = name === "Compare server";
-				if (name === "Compare server") admin.value = true;
+				if (name === "Compare server" || name === "Bot Management") admin.value = true;
 				else if (name === "Server design") {
 					admin.value = false;
 					if (tab.value !== "Structure" || !id.value) switchTab("Structure");
@@ -20239,13 +21592,28 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				current.value?.link?.path,
 				current.value?.link?.legacy
 			]));
+			const { visible: botVisible, result: botResult, draft: botDraft, loading: botLoading, switches, blocked, validation, edit, cancel, refresh } = useBotManagement(adminKey, props.workspace, () => current.value?.link);
+			(0, vue.watch)(botVisible, (visible) => {
+				if (!visible && managing.value && admin.value) navigate("Server design");
+			});
+			function pending(name) {
+				return name === "Onboarding" && communityDirty.value || name === "Bot Management" && !!botDraft.value;
+			}
 			(0, vue.watch)(adminKey, () => {
+				if (managing.value) {
+					managing.value = false;
+					admin.value = false;
+				}
 				visited.value = admin.value && !comparing.value;
 				communityDirty.value = drafts.has(adminKey.value);
 				finder.value = false;
 			});
-			(0, vue.watch)([admin, comparing], ([active, comparison]) => {
-				if (active && !comparison) visited.value = true;
+			(0, vue.watch)([
+				admin,
+				comparing,
+				managing
+			], ([active, comparison, bot]) => {
+				if (active && !comparison && !bot) visited.value = true;
 			});
 			const id = (0, vue.ref)("");
 			const tab = (0, vue.ref)("Structure");
@@ -20601,6 +21969,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							projects: (0, vue.unref)(projects),
 							saved: (0, vue.unref)(saving) === "Saved locally",
 							paused: !!modal.value,
+							onChanged: (0, vue.unref)(refresh),
 							onBind: (0, vue.unref)(bind),
 							onSelect: (0, vue.unref)(select),
 							onAdd: (0, vue.unref)(add)
@@ -20610,6 +21979,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							"projects",
 							"saved",
 							"paused",
+							"onChanged",
 							"onBind",
 							"onSelect",
 							"onAdd"
@@ -20629,6 +21999,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						config: (0, vue.unref)(config),
 						workspace: !!__props.workspace,
 						current: location.value,
+						bot: (0, vue.unref)(botVisible),
 						onClose: _cache[8] || (_cache[8] = ($event) => finder.value = false),
 						onPage: navigate,
 						onSelect: _cache[9] || (_cache[9] = ($event) => choose($event, true)),
@@ -20636,23 +22007,24 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					}, null, 8, [
 						"config",
 						"workspace",
-						"current"
+						"current",
+						"bot"
 					])) : (0, vue.createCommentVNode)("", true),
 					(0, vue.unref)(error) && !modal.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_6, [(0, vue.createTextVNode)((0, vue.toDisplayString)((0, vue.unref)(error)), 1), (0, vue.createElementVNode)("button", { onClick: _cache[10] || (_cache[10] = ($event) => error.value = "") }, [(0, vue.createVNode)((0, vue.unref)(X))])])) : (0, vue.createCommentVNode)("", true),
 					(0, vue.unref)(saving) === "Not saved" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_7, [_cache[52] || (_cache[52] = (0, vue.createTextVNode)(" Save failed. Another window may have changed this project. Export a copy before reloading.", -1)), (0, vue.createElementVNode)("button", { onClick: _cache[11] || (_cache[11] = (...args) => (0, vue.unref)(persist) && (0, vue.unref)(persist)(...args)) }, " Retry ")])) : (0, vue.createCommentVNode)("", true),
 					(0, vue.createElementVNode)("div", _hoisted_8, [
-						(0, vue.createElementVNode)("div", _hoisted_9, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(sections), (group) => {
+						(0, vue.createElementVNode)("div", _hoisted_9, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(sections)((0, vue.unref)(botVisible)), (group) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: group.label }, [(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(group.label), 1), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(group.items, (item) => {
 								return (0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: item.name,
 									"aria-label": item.name,
-									"aria-description": item.name === "Onboarding" && communityDirty.value ? "Unsaved draft" : void 0,
+									"aria-description": pending(item.name) ? "Unsaved draft" : void 0,
 									"aria-current": location.value === item.name ? "page" : void 0,
 									onClick: ($event) => navigate(item.name)
 								}, [
 									((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(item.icon))),
 									(0, vue.createTextVNode)((0, vue.toDisplayString)(item.name), 1),
-									item.name === "Onboarding" && communityDirty.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("i", _hoisted_11)) : (0, vue.createCommentVNode)("", true)
+									pending(item.name) ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("i", _hoisted_11)) : (0, vue.createCommentVNode)("", true)
 								], 8, _hoisted_10);
 							}), 128))], 64);
 						}), 128))]),
@@ -20667,7 +22039,29 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							"workspace",
 							"link"
 						])) : (0, vue.createCommentVNode)("", true)], 1024)),
+						admin.value && managing.value && (0, vue.unref)(botVisible) ? ((0, vue.openBlock)(), (0, vue.createBlock)(BotManagement_default, {
+							key: 0,
+							result: (0, vue.unref)(botResult),
+							draft: (0, vue.unref)(botDraft),
+							loading: (0, vue.unref)(botLoading),
+							validation: (0, vue.unref)(validation),
+							"onUpdate:draft": (0, vue.unref)(edit),
+							onCancel: (0, vue.unref)(cancel),
+							onReload: (0, vue.unref)(refresh),
+							onNavigate: navigate
+						}, null, 8, [
+							"result",
+							"draft",
+							"loading",
+							"validation",
+							"onUpdate:draft",
+							"onCancel",
+							"onReload"
+						])) : (0, vue.createCommentVNode)("", true),
 						visited.value ? (0, vue.withDirectives)(((0, vue.openBlock)(), (0, vue.createBlock)(Administration_default, {
+							switches: (0, vue.unref)(switches),
+							"blocked-reason": (0, vue.unref)(blocked),
+							onRefresh: (0, vue.unref)(refresh),
 							key: adminKey.value,
 							config: (0, vue.unref)(config),
 							workspace: __props.workspace,
@@ -20679,6 +22073,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							"onUpdate:page": _cache[13] || (_cache[13] = ($event) => page.value = $event),
 							onDirty: _cache[14] || (_cache[14] = ($event) => communityDirty.value = $event)
 						}, null, 8, [
+							"switches",
+							"blocked-reason",
+							"onRefresh",
 							"config",
 							"workspace",
 							"link",
@@ -20686,7 +22083,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							"identity",
 							"progress-store",
 							"page"
-						])), [[vue.vShow, admin.value && !comparing.value]]) : (0, vue.createCommentVNode)("", true),
+						])), [[vue.vShow, admin.value && !comparing.value && !managing.value]]) : (0, vue.createCommentVNode)("", true),
 						(0, vue.withDirectives)((0, vue.createElementVNode)("div", _hoisted_12, [(0, vue.createElementVNode)("main", null, [
 							sidebar.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("nav", _hoisted_13, [
 								(0, vue.createElementVNode)("div", _hoisted_14, [(0, vue.createVNode)(Banner_default), (0, vue.createElementVNode)("button", {

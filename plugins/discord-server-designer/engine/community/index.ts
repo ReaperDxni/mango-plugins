@@ -1,6 +1,6 @@
 // Synced from discord-community/src/index.ts by sync-engine.mjs
 import { z } from 'zod'
-import { readJson, SetupError, type Config } from '../core/index.ts'
+import { readJson, SetupError, type BotConfig, type Config } from '../core/index.ts'
 
 const key = /^[A-Za-z0-9_-]{1,64}$/
 const placeholder = /\{(member|server|channel:[A-Za-z0-9_-]{1,64})\}/g
@@ -18,8 +18,9 @@ const community = z.strictObject({
     ),
   }),
 })
+const sampleName = z.string().trim().min(1).max(80).refine(value => !unsafe.test(value))
 const memberJoined = z.strictObject({
-  displayName: z.string().trim().min(1).max(80).refine(value => !unsafe.test(value)),
+  displayName: sampleName,
   bot: z.boolean(),
 })
 
@@ -68,15 +69,25 @@ function publicChannel(config: Config, id: string) {
   return { name: plain(channel.name), restricted: category.access === 'announcements' }
 }
 
-export function planWelcome(config: Config, settings: Community, event: MemberJoined) {
+export function planWelcome(config: Config, settings: Community, event: MemberJoined, modules?: BotConfig['modules']) {
   const member = memberJoined.safeParse(event)
   if (!member.success) throw new SetupError('Use a display name with 1–80 printable characters.')
+  if (modules?.welcome === false) {
+    return { status: 'skipped', reason: 'Welcome disabled in bot.json. Offline member join skipped.' } as const
+  }
   if (member.data.bot) return { status: 'skipped', reason: 'Bot accounts do not receive a welcome.' } as const
+  return previewWelcomeTemplate(config, settings, member.data.displayName)
+}
+
+// Editors and catalog previews can review the template without simulating a join.
+export function previewWelcomeTemplate(config: Config, settings: Community, displayName: string) {
+  const name = sampleName.safeParse(displayName)
+  if (!name.success) throw new SetupError('Use a display name with 1–80 printable characters.')
   const { channelId, template } = validate(settings).welcome
 
   const target = publicChannel(config, channelId)
   const content = plain(template.replace(placeholder, (_, token: string) => {
-    if (token === 'member') return member.data.displayName
+    if (token === 'member') return name.data
     if (token === 'server') return config.server.name
     return '#' + publicChannel(config, token.slice('channel:'.length)).name
   }))
@@ -99,7 +110,7 @@ export function restrictedRole(config: Config, roleId: string) {
 }
 
 // Simulate only. The draft knows category presets, not live permissions or guild bindings.
-export function planVerification(config: Config, settings: Community, event: z.infer<typeof response>) {
+export function planVerification(config: Config, settings: Community, event: z.infer<typeof response>, modules?: BotConfig['modules']) {
   const { verification } = validate(settings)
   if (!verification) return { status: 'disabled' } as const
   const { rulesChannelId, roleId } = verification
@@ -115,6 +126,7 @@ export function planVerification(config: Config, settings: Community, event: z.i
   if (new Set(roleIds).size !== roleIds.length || roleIds.some(id => !config.roles.some(role => role.id === id))) {
     throw new SetupError('Use distinct role IDs from the current server draft.')
   }
+  if (modules?.verification === false) return { status: 'disabled' } as const
   const target = { rulesChannelId, channelName: channel.name, roleId, roleName: plain(roles[0]!.name) }
   if (bot) return { ...target, status: 'skipped', roleIds } as const
   if (roleIds.includes(roleId)) return { ...target, status: 'already-assigned', roleIds } as const

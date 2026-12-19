@@ -5,7 +5,7 @@ import { sections, type Page } from './navigation'
 import { kinds } from './icons'
 import type { Config } from './model'
 
-const props = defineProps<{ config: Config; workspace: boolean; current: Page }>()
+const props = defineProps<{ config: Config; workspace: boolean; bot: boolean; current: Page }>()
 const emit = defineEmits<{
   close: []
   page: [name: Page]
@@ -29,7 +29,7 @@ const actions = [
 const matches = computed(() => {
   const term = query.value.toLowerCase().trim()
   const words = term.split(/\s+/)
-  const pages = sections.flatMap(s => s.items.map(item => ({
+  const pages = sections(props.bot).flatMap(s => s.items.map(item => ({
     ...item, group:s.label, hint:item.name===props.current?'Current':'', run:()=>emit('page',item.name),
   })))
   const tools = actions.filter(a => a.name!=='Workspace' || props.workspace).map(a => ({

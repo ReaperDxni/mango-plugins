@@ -26,6 +26,7 @@ const props = defineProps<{
   paused: boolean
 }>()
 const emit = defineEmits<{
+  changed: []
   add: [project: Project]
   select: [id: string]
   bind: [link?: Link, incoming?: Config]
@@ -103,6 +104,7 @@ async function refresh(auto = false) {
 function schedule() {
   clearTimeout(timer)
   timer = setTimeout(() => {
+    emit('changed')
     if (!screen.value && !props.paused) void refresh(true)
   }, 160)
 }
