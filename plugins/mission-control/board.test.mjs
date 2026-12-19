@@ -332,3 +332,73 @@ test('chats already running on first render get a topic from earlier requests wi
   assert.equal(auto({organizer:{one:{tags:['My topic']}}}),'My topic')
   assert.equal(auto({view:{privacy:true}}),undefined)
 })
+
+test('phone view works at narrow panel widths without changing the saved desktop grouping', () => {
+  const state = {view:{groupBy:'project',projectsBar:true,manual:true},threads:[
+    {id:'a',title:'Result',status:'working',projectPath:'/a',seen:false,messages:[{role:'agent',outcome:'done',parts:[]}]},
+    {id:'b',title:'Question',status:'waiting',projectPath:'/b',messages:[]},
+    {id:'c',title:'Work',status:'running',projectPath:'/a',messages:[]},
+  ]}
+  const b = board(state)
+  const root = () => b.find(n => n.props?.onVnodeMounted && n.props.tabindex === -1)
+  const resize = width => root().props.onVnodeMounted({el:{clientWidth:width}})
+  const phone = () => root().props.class.includes('mc-phone')
+  const toolbar = () => b.find(n=>n.props?.class==='mc-chips mc-toolbar')
+  resize(560)
+  assert.ok(phone())
+  assert.deepEqual(toolbar().children.filter(n=>n?.props?.class==='mc-meter').map(n=>n.props['data-status']),
+    ['waiting','running','finished','error'])
+  assert.equal(b.find(n=>n.type==='section').props['data-status'],'waiting')
+  assert.equal(b.find(n=>n.props?.class==='mc-text-btn mc-display'),undefined)
+  assert.equal(b.find(n=>n.props?.role==='button' && n.props['data-status']==='waiting').props.draggable,false)
+  const running = () => b.find(n=>n.props?.class==='mc-meter' && n.props['data-status']==='running')
+  running().props.onClick()
+  assert.equal(b.find(n=>n.type==='section').props['data-status'],'running')
+  running().props.onClick()
+  b.find(n=>n.props?.['aria-label']==='Project').props.onChange({target:{value:'/a'}})
+  assert.deepEqual(state.view.hiddenProjects,['/b'])
+  b.query().onInput({target:{value:'Work'}})
+  assert.equal(b.find(n=>n.props?.class==='mc-card-title').children,'Work')
+  resize(561)
+  assert.ok(!phone())
+  assert.ok(b.find(n=>n.props?.class==='mc-text-btn mc-display'))
+  assert.equal(b.query().value,'Work')
+  assert.equal(state.view.groupBy,'project')
+  assert.equal(state.view.projectsBar,true)
+  assert.equal(state.view.manual,true)
+})
+
+test('phone view can be enabled on desktop and exited from the reduced settings', () => {
+  const state = {threads:[{id:'one',title:'Testing',projectPath:'/a',status:'running',messages:[]}]}
+  const b = board(state)
+  b.click('Display ▾')
+  b.click('Board')
+  b.click('Phone view')
+  assert.equal(state.view.phoneLayout,true)
+  const reloaded = board(state)
+  reloaded.find(n=>n.props?.['aria-label']==='Filters and display').props.onClick()
+  assert.ok(reloaded.find(n=>n.type==='dialog'))
+  assert.ok(reloaded.find(n=>n.type==='label' && n.children[0]==='Show tags'))
+  assert.equal(reloaded.find(n=>n.children==='Permissions'),undefined)
+  reloaded.click('Exit phone view')
+  assert.equal(state.view.phoneLayout,false)
+  assert.ok(reloaded.find(n=>n.props?.class==='mc-text-btn mc-display'))
+})
+
+test('phone actions and approvals target the selected card without opening desktop menus', () => {
+  const decisions = []
+  const thread = {id:'one',title:'Build',projectPath:'/a',status:'running',messages:[
+    {role:'agent',id:'msg',parts:[{type:'approval',id:'ap',state:'pending',title:'Build',command:'x'.repeat(500)}]},
+  ]}
+  const b = board({threads:[thread],view:{phoneLayout:true},store:{resolveApproval:(...args)=>decisions.push(args)}})
+  b.find(n=>n.props?.class==='mc-more').props.onClick({preventDefault(){},stopPropagation(){}})
+  assert.ok(b.find(n=>n.props?.class==='mc-phone-actions'))
+  assert.equal(b.menu(),undefined)
+  b.click('Close')
+  const allow = b.find(n=>typeof n.children==='function' && n.children()==='Allow')
+  allow.props.onClick()
+  assert.deepEqual(decisions,[['one','msg',0,true]])
+  b.find(n=>n.props?.class==='mc-sum').props.onClick()
+  assert.ok(b.find(n=>n.props?.class==='mc-breakdown'))
+  assert.equal(b.find(n=>n.type==='table'),undefined)
+})

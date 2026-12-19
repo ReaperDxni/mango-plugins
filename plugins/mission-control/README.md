@@ -11,6 +11,40 @@ A board of every agent chat in every open project. Each card is one chat and sho
 
 *Sample chats in Mango's browser preview.*
 
+## Missions
+
+Open a project in Mango desktop with a configured provider. Choose **Missions → New mission** on the board. The first mission opens directly in the form. Execution requires Mango's chat, permission and document storage APIs and is unavailable in the browser preview.
+
+1. Name the mission, choose the project, orchestrator and model, and describe the outcome. Under **Completion, permissions and limits**, include the checks you expect the lead to run.
+2. Choose **Automatic team** to let the lead assign roles, or **Custom team** for a lead and 1–15 specialists. Copy Game Development, Full Stack Development, Bug Investigation, Code Review or Feature Development. Expand roles to edit instructions and specialist providers or models. Add or remove specialists, then **Save as preset** under a new name to keep a copy.
+3. **Create mission** saves a local draft. **Start mission** sends the planning request and may incur charges. Keep secrets out of instructions, messages and reports. Mango stores them locally and shares mission context with the providers you select.
+4. By default, inspect the proposed assignments, dependencies and file ownership before **Approve plan**. The lead reviews completed work and can request corrections. **Approve integration** lets the lead combine results and validate the outcome. Each approval is optional at setup. **Reject** cancels the mission.
+
+### Supervising a mission
+
+- Expand assignments for activity, feedback, attempts and chats. Answer tool requests in Mango. **Message orchestrator** queues a planning turn after active turns finish, even while scheduling is paused. Later turns receive your message. Sending extra prompts directly to an assignment chat can invalidate its report.
+- **Pause scheduling** leaves active turns running. Adjust parallelism (1–8) and budgets in **Brief and execution settings**. Sequential execution uses one slot. Token and USD limits use reported usage. Missing readings after a turn or a reached limit block new turns. Active turns can exceed the budget.
+- For a blocked mission, inspect partial work before **Retry** or **Reassign**, then **Resume scheduling**. **Stop agent** requests a stop for one active assignment where supported. **Cancel mission** permanently ends scheduling and requests stops where supported. Changes remain.
+- **Request review** can reopen a completed mission for corrections and integration.
+- Progress counts completed assignments, including lead turns. **Review all changes** covers reported edits and writes. For Git projects, **Inspect checkout changes** also lists pending changes from other tools, including staged files. These diffs load on selection and can include work by anyone. Verify the lead’s test report before accepting the result.
+
+### Workspace and permissions
+
+Save editor buffers first. For **Ask first**, start with a clean Git checkout or choose a shared mission worktree where available. Mango creates a branch from HEAD and may copy untracked `.env` files. All teammates share that checkout. Leave commits, merges, pushes and worktree cleanup to the user.
+
+Planning, messages and review use Plan mode. **Plan only** extends it to every turn. Mango handles tool permissions. Architectural approval requests are prompt instructions. File ownership coordinates scheduling and flags reported violations without sandboxing agents.
+
+## Phone view
+
+The board switches to a single column when its panel is 560 pixels wide or narrower. On a wider screen, choose **Display → Board → Phone view**. Tap the sliders beside the title and choose **Exit phone view** to return to the desktop layout. Automatic phone view ends when the panel widens.
+
+- **Needs you** comes first. Tap a status count to filter, then tap it again to see every status. Use the search field and project selector to narrow the list.
+- The sliders open filters for status, tags, priority and connected windows, plus switches for tags and timers. Desktop grouping and card sizes are preserved.
+- Use **⋯** for preview, organization, pinning and the available stop or settle action. Approvals stay on the card. Expand the command to read it in full.
+- Tap usage for a compact summary by period. The wider desktop view has the detailed reports.
+
+This layout runs inside the Mango desktop plugin host. The native Mango phone app has a separate plugin catalog. In mobile builds that include Mission Control, enable it under **Settings → Plugins** and tap the radar icon on Home. The desktop ZIP cannot be installed in the phone app.
+
 ## Using it
 
 Open it from the tool strip, the command palette (**Open Mission Control**), `Ctrl/⌘ Shift M`, or `/mission` in a chat.
@@ -109,6 +143,12 @@ node --test *.test.mjs
 ```
 
 Add the folder in **Settings > Plugins > Add from a link > Add local folder**, then press **Reload** after an edit.
+
+### How missions run
+
+`missionHost` creates a fresh Mango chat for each attempt. Provider-managed child chats appear for inspection only. `missionReply` validates structured reports and rejects unknown or circular dependencies. `missionRuntime` schedules up to 24 specialist assignments in waves. In Ask mode overlapping paths serialize work and an empty path list requires exclusive access. The scheduler supplies dependency reports and shared decisions to later turns.
+
+Scheduling runs in the owning window while the plugin is active, even with the board closed. Mango documents store missions and team presets. Revision checks protect writes across windows. The runtime records the chat ID and claims the checkout before sending. On recovery it checks existing chats without replaying uncertain sends. Reopen the project, inspect the chats and workspace, then resume scheduling.
 
 ### Display → Permissions
 
