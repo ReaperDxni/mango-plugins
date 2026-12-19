@@ -901,6 +901,16 @@ button.mc-diff:hover { color: var(--fg); text-decoration: underline; }
 .mc-time { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .mc-group-head .mc-action { flex:none; }
 .mc-group-head { flex-wrap:wrap; }
+.mc-group-head .mc-orchestrator {
+  color:var(--ripe-running-fg); background:color-mix(in srgb, var(--ripe-running) 12%, var(--bg-canvas));
+  gap:6px; border-radius:var(--radius-pill); white-space:nowrap; font-size:var(--text-xs);
+}
+.mc-orchestrator .mc-pip { background:var(--ripe-running); }
+.mc-group-head .mc-orchestrator:is(:hover,:focus-visible) { background:color-mix(in srgb, var(--ripe-running) 22%, var(--bg-canvas)); }
+@container (max-width: 650px) {
+  .mc-group-head:has(.mc-orchestrator) { gap:4px; }
+  .mc-group-head:has(.mc-orchestrator) .mc-action { padding-inline:6px; }
+}
 .mc .mc-toolbar { flex:none; }
 @container (max-width: 870px) {
   .mc-top, .mc-board, .mc-chips { padding-inline: var(--space-3); }
@@ -974,7 +984,7 @@ button.mc-diff:hover { color: var(--fg); text-decoration: underline; }
 .mc-phone .mc-approval .mc-line { justify-content:space-between; }
 .mc-phone .mc-card .mc-options button { width:100%; height:auto; }
 @media (prefers-reduced-motion: no-preference) {
-  .mc-highlights .mc-group[data-status="running"] .mc-pip { animation: mc-pulse 2s ease-in-out infinite; }
+  .mc-highlights :is(.mc-group[data-status="running"], .mc-orchestrator) .mc-pip { animation: mc-pulse 2s ease-in-out infinite; }
   .mc-highlights .mc-card[data-status="finished"] { animation: mc-result 1.2s ease-out; }
   @keyframes mc-pulse { 50% { opacity: .45; } }
   @keyframes mc-result { from { background: color-mix(in srgb, var(--ripe-done) 18%, var(--bg-panel)); } }
@@ -2772,6 +2782,40 @@ export function activate(mango) {
         next?.scrollIntoView({ block: 'nearest' })
       }
 
+      // One mission can create several lead chats. Count each running mission once.
+      const runningByProject = computed(() => {
+        const projects = new Map()
+        if (runtime.error.value || (windowFilter.value && windowFilter.value !== selfId)) return projects
+        for (const m of runtime.missions.value) {
+          if (m.status !== 'running') continue
+          const path = m.config.project
+          if (!projects.has(path)) projects.set(path, [])
+          projects.get(path).push(m)
+        }
+        return projects
+      })
+      const orchestratorBadge = path => {
+        const missions = runningByProject.value.get(path)
+        if (!missions) return null
+        const multiple = missions.length > 1
+        const label = multiple ? missions.length + ' orchestrators running' : 'Orchestrator running'
+        const open = mission => {
+          selectedMission.value = mission.id
+          openMissions()
+        }
+        return h('button', {
+          type: 'button', class: 'mc-action mc-orchestrator',
+          title: multiple ? 'Choose a running mission' : 'Open mission · ' + missions[0].config.name,
+          'aria-haspopup': multiple ? 'menu' : undefined,
+          onClick: e => {
+            if (!multiple) return open(missions[0])
+            mango.ui.contextMenu(e.currentTarget, missions.map(m => ({
+              label: m.config.name, icon: 'network', onSelect: () => open(m),
+            })))
+          },
+        }, [h('span', { class: 'mc-pip', 'aria-hidden': 'true' }), label])
+      }
+
       const filteredFolds = ref([])
       const group = col => {
         const filtering = focus.value !== 'all' || Boolean(view.value.query) ||
@@ -2795,6 +2839,7 @@ export function activate(mango) {
             col.projectPath ? h(ProjectBadge, { path: col.projectPath, size: 'sm' }) : h('span', { class: 'mc-pip' }),
             h('span', { class: 'mc-heading', title: col.projectPath || col.title }, labels.value.get(col.projectPath) ?? col.title),
             h('span', { class: 'mc-count' }, String(col.cards.length)),
+            col.projectPath ? orchestratorBadge(col.projectPath) : null,
             finished.length ? action('Review',()=>startReview(finished.map(c=>c.thread))) : null,
             finished.length ? action('Mark all read', () => finished.forEach(c => markRead(c.thread))) : null,
             col.projectPath && mango.workspace.openProjects().includes(col.projectPath)
@@ -4475,6 +4520,47 @@ const MISSION_CSS = `
 .mc-m-agent > small { display:block; }
 .mc-m-timeline { display:grid; gap:8px; max-height:62vh; overflow:auto; padding-right:6px; user-select:text; }
 .mc-m-timeline p { white-space:pre-wrap; }
+/* A lead owns several independent chats. Only its direct reports share the connector. */
+.mc-m-tree { --branch:var(--line-strong); min-width:0; }
+.mc-m-lead { width:min(100%,760px); margin:auto; box-sizing:border-box; border:1px solid var(--accent-line); }
+.mc-m-rank { display:inline-grid; place-items:center; flex:none; width:34px; height:34px; border-radius:var(--radius-sm); color:var(--accent-ink); background:var(--accent-soft); }
+.mc-m-rank svg { width:19px; height:19px; }
+.mc-m-lead-chats { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr)); }
+.mc-m-reports { list-style:none; margin:0; padding:0 0 0 22px; }
+.mc-m-reports > li { position:relative; padding:12px 0 0 18px; min-width:0; }
+.mc-m-reports > li::before, .mc-m-reports > li::after { content:""; position:absolute; left:0; }
+.mc-m-reports > li::before { top:0; bottom:0; border-left:1px solid var(--branch); }
+.mc-m-reports > li:last-child::before { height:39px; }
+.mc-m-reports > li::after { top:39px; width:18px; border-top:1px solid var(--branch); }
+.mc-m-chat { --tone:var(--line-strong); display:flex; flex-direction:column; gap:9px; min-width:0; padding:13px;
+  background:var(--bg-panel); border:1px solid var(--line); border-top:2px solid var(--tone); border-radius:var(--mc-radius,var(--radius-lg)); }
+.mc-m-chat[data-status=running] { --tone:var(--ripe-running); }
+.mc-m-chat[data-status=completed] { --tone:var(--ripe-done); }
+.mc-m-chat:is([data-status=waiting],[data-status=blocked]) { --tone:var(--ripe-waiting); }
+.mc-m-chat[data-status=failed] { --tone:var(--ripe-error); }
+.mc-m-chat[data-status=queued] { border-style:dashed; background:transparent; }
+.mc-m-chat .mc-m-preview { color:var(--fg-muted); }
+.mc-m-chat .mc-m-tools { margin-top:auto; }
+.mc-m-chat .mc-action { font-size:var(--text-xs); }
+.mc-m-lead-chats .mc-m-chat, .mc-m-branch .mc-m-chat { background:var(--bg-inset); padding:10px; }
+.mc-m-lead-chats .mc-action, .mc-m-branch .mc-action { background:var(--bg-panel); }
+.mc-m-branch { display:grid; gap:8px; margin-left:6px; border-left:1px solid var(--branch); padding-left:10px; }
+.mc-m-branch .mc-m-chat { position:relative; }
+.mc-m-branch .mc-m-chat::before { content:""; position:absolute; top:18px; left:-11px; width:10px; border-top:1px solid var(--branch); }
+.mc-m-branch .mc-m-branch { margin-left:0; padding-left:6px; }
+.mc-m-tree:has(.mc-m-reports) .mc-m-lead { width:100%; }
+@container (min-width:1020px) {
+  .mc-m-tree:has(.mc-m-fan) .mc-m-lead { width:min(100%,760px); }
+  .mc-m-tree:has(.mc-m-fan) .mc-m-lead:has(.mc-m-chat:nth-child(4)) { width:min(100%,1000px); }
+  .mc-m-fan { position:relative; display:grid; grid-template-columns:repeat(var(--reports), minmax(0,1fr)); padding:20px 0 0; }
+  .mc-m-fan::before { content:""; position:absolute; top:0; left:50%; height:20px; border-left:1px solid var(--branch); }
+  .mc-m-fan > li { display:grid; padding:20px 6px 0; }
+  .mc-m-fan > li::before { border-left:0; top:0; width:100%; border-top:1px solid var(--branch); bottom:auto; }
+  .mc-m-fan > li:first-child::before { left:50%; width:50%; }
+  .mc-m-fan > li:last-child::before { width:50%; height:auto; }
+  .mc-m-fan > li:only-child::before { width:0; }
+  .mc-m-fan > li::after { border-top:0; top:0; left:50%; height:20px; border-left:1px solid var(--branch); width:0; }
+}
 @container (min-width:860px) {
   .mc-m-columns { grid-template-columns:minmax(0,2fr) minmax(270px,1fr); align-items:start; }
 }
@@ -4666,8 +4752,9 @@ export function missionPanel(mango, runtime, clock, close, inspectRuns, selectio
   }
   const providerName = t => [agentLabel(t.agent), t.model].filter(Boolean).join(' · ')
   const openChat = id => id && mango.chat.get(id) && action('Open chat', () => mango.chat.show(id))
+  const nativeStatus = t => t.waiting ? 'waiting' : t.active ? 'running' : t.reply?.outcome || 'idle'
   const native = t => h('details', { key:t.id }, [
-    h('summary', {}, [t.title, ' · ', flag(t.waiting ? 'waiting' : t.active ? 'running' : t.reply?.outcome || 'idle')]),
+    h('summary', {}, [t.title, ' · ', flag(nativeStatus(t))]),
     h('div', { class:'mc-m-child' }, [
       line(providerName(t), usage([t]), openChat(t.id)),
       note([t.activity, t.updatedAt && 'Updated ' + ago(t.updatedAt,clock.value),
@@ -4695,45 +4782,120 @@ export function missionPanel(mango, runtime, clock, close, inspectRuns, selectio
   }
   const timer = run => run.elapsedMs != null ? duration(run.elapsedMs) :
     run.startedAt && !run.endedAt ? duration(clock.value - run.startedAt) + ' since dispatch' : ''
-  const assignment = (m,t,runs,enabled) => {
+  // Each dispatch has its own Mango chat. Keep old attempts with their original
+  // role, and only attach provider-managed descendants to the chat that owns them.
+  const listView = ref(null)
+  const foldedTeam = ref(null)
+  const phase = { plan:'Planning', message:'Message', review:'Review', integrate:'Integration' }
+  const taskName = t => t.kind === 'work' ? t.id : phase[t.kind]
+  const chatCard = (id, name, state, contents, key) => h('article', {
+    class:'mc-m-chat', 'data-status':state, 'data-chat':id || undefined, 'aria-label':name, key,
+  }, [
+    line(h('b', {}, name), space(), state && flag(state)),
+    ...contents,
+  ])
+  const branch = children => children?.length ? h('div', { class:'mc-m-branch' }, children.map(child =>
+    chatCard(child.id, child.title, nativeStatus(child), [
+      note([providerName(child), usage([child]), child.updatedAt && 'Updated ' + ago(child.updatedAt,clock.value),
+        child.reply?.elapsedMs != null && duration(child.reply.elapsedMs)].filter(Boolean).join(' · ')),
+      child.activity && note(clip(child.activity,150)),
+      child.files?.length ? h('details', {}, [
+        h('summary', {}, 'Reported files · ' + child.files.length), message(child.files.join('\n')),
+      ]) : null,
+      openChat(child.id), branch(child.children),
+    ], child.id)
+  )) : null
+  const assignment = (m,t,runs,enabled,tree = false) => {
     const history = runs.filter(r => r.taskId === t.id)
     const last = history.at(-1)
-    const live = last?.live
+    const current = last && (last.chatId === t.chatId || (!t.chatId && !last.endedAt && missionActive(t))) ? last : null
+    const previous = current ? history.slice(0,-1) : history
+    const live = current?.live
     const state = runtime.canStop && t.cancelRequested && t.status === 'running' ? 'stopping' :
       live?.waiting || t.waiting ? 'waiting' : t.status
-    const retry = ['failed','blocked','cancelled'].includes(t.status)
+    const retry = missionProblem(t)
     const updated = live?.updatedAt || t.endedAt || t.startedAt
-    const title = t.kind === 'work' ? t.role : ({ plan:'Planning', message:'Message', review:'Review', integrate:'Integration' })[t.kind]
-    return h('details', { key:t.id }, [
-      h('summary', {}, [title + ' · ', flag(state), last && (timer(last) || usage(history)) ? note(' · ' + [timer(last),usage(history)].filter(Boolean).join(' · ')) : null]),
-      stack(
-        line(providerName(live || (t.chatId && last) || t), updated && note('Updated ' + ago(updated,clock.value)), space(), openChat(last?.chatId || t.chatId),
-          enabled && runtime.canStop && t.status === 'running' && !t.cancelRequested && live?.active &&
-            (live.requests == null || live.requests === 1) && (!('reference' in live) || live.reference === t.reference)
-            ? action('Stop agent', () => change(m,'stop',t.id)) : null,
-          enabled && retry ? action('Retry', () => change(m,'retry',t.id)) : null),
-        message(t.instructions),
-        t.kind === 'work' ? note('Ownership · ' + (t.paths.join(', ') || 'Exclusive workspace')) : null,
-        t.feedback && message(t.feedback), message(t.result),
-        last?.files?.length ? message(last.files.join('\n')) : null,
-        ...(live?.children || []).map(native),
-        ...history.slice(0,-1).map((run,index) => line('Attempt ' + (index+1), timer(run), usage([run]), run.error, openChat(run.chatId))),
-        enabled && t.kind === 'work' && (retry || t.status === 'queued') ? line(reassign(m,t)) : null,
-      ),
-    ])
-  }
-  const row = (m,t,runs,enabled) => {
-    const active = runs.find(r => r.taskId === t.id && r.live)?.live
+    const worker = t.kind === 'work'
+    const title = worker ? t.role : phase[t.kind]
     const deps = t.depends.map(id => m.tasks.find(x => x.id === id)).filter(Boolean)
-    const detail = (active?.activity && !active.activity.startsWith('You: Mission Control') && active.activity) || t.instructions
-    const taskName = t => t.kind === 'work' ? t.id : t.kind === 'plan' ? 'Planning' : statusLabel(t.kind)
-    return h('div', { class:'mc-m-group', key:t.id }, [
-      assignment(m,t,runs,enabled),
-      h('div', { class:'mc-m-agent' }, [
-        detail && note((t.kind === 'work' ? t.id + ' · ' : '') + clip(detail,180)),
-        deps.length ? note('Depends on ' + deps.map(d => taskName(d) + ' (' + statusLabel(d.status) + ')').join(', ')) : null,
-        t.error && h('p', { class:'mc-m-error' }, t.error),
+    const activity = live?.activity && !live.activity.startsWith('You: Mission Control') ? live.activity : ''
+    const stop = enabled && runtime.canStop && missionActive(t) && !t.cancelRequested && live?.active &&
+      (live.requests == null || live.requests === 1) && (!('reference' in live) || live.reference === t.reference)
+      ? action('Stop agent', () => change(m,'stop',t.id)) : null
+    const id = current?.chatId || t.chatId
+    const tools = [openChat(id), stop, enabled && retry ? action('Retry', () => change(m,'retry',t.id)) : null]
+    const provider = providerName(live || current || t)
+    const ownership = worker && note('Ownership · ' + (t.paths.join(', ') || 'Exclusive workspace'))
+    const details = [
+      updated && note('Updated ' + ago(updated,clock.value)),
+      message(t.instructions), (!tree || m.status !== 'plan') && ownership, t.feedback && message(t.feedback), message(t.result),
+      current?.files?.length ? message(current.files.join('\n')) : null,
+      enabled && worker && (retry || t.status === 'queued') ? line(reassign(m,t)) : null,
+    ]
+    const dependencies = deps.length ? note('Depends on ' + deps.map(d => taskName(d) + ' (' + statusLabel(d.status) + ')').join(', ')) : null
+    const problem = t.error && h('p', { class:'mc-m-error' }, t.error)
+    if (!tree) {
+      const stats = [current && timer(current), usage(history)].filter(Boolean).join(' · ')
+      return h('div', { class:'mc-m-group', key:t.id }, [
+        h('details', {}, [
+          h('summary', {}, [title + ' · ', flag(state), stats && note(' · ' + stats)]),
+          stack(line(provider, space(), ...tools), ...details,
+            ...(current?.children || []).map(native),
+            ...previous.map((run,i) => stack(
+              line('Attempt ' + (i+1), run.role, timer(run), usage([run]), run.error, openChat(run.chatId)),
+              ...(run.children || []).map(native)))),
+        ]),
+        h('div', { class:'mc-m-agent' }, [
+          note((worker ? t.id + ' · ' : '') + clip(activity || t.instructions,180)), dependencies, problem,
+        ]),
+      ])
+    }
+    const preview = activity || t.result || t.feedback || t.instructions
+    const remaining = deps.filter(d => d.status !== 'completed')
+    const waitingFor = t.status === 'queued' && !worker && (remaining.length
+      ? 'Waiting for ' + clip(remaining.map(taskName).join(', '),90)
+      : t.kind === 'integrate' && m.config.approveIntegration && m.gate === 'integration' ? 'Waiting for your approval' : '')
+    const stats = [worker && t.id, worker && provider, current && timer(current), current && usage([current])].filter(Boolean)
+    const hasDetails = id || worker || t.kind === 'message' || t.error
+    return chatCard(id, title, state, [
+      stats.length ? note(stats.join(' · ')) : null,
+      preview && h('p', { class:'mc-m-preview' }, clip(preview,140)),
+      waitingFor && note(waitingFor),
+      worker && dependencies, problem,
+      m.status === 'plan' && ownership,
+      tools.some(Boolean) ? h('div', { class:'mc-line mc-m-tools' }, tools) : null,
+      hasDetails ? h('details', {}, [
+        h('summary', {}, 'Details'),
+        stack(!worker && provider, ...details, !worker && dependencies),
+      ]) : null,
+      branch(current?.children),
+      previous.length ? h('details', { key:'previous' }, [
+        h('summary', {}, 'Previous chats · ' + previous.length),
+        ...previous.map((run,i) => chatCard(run.chatId, (run.role || title) + ' · Attempt ' + (i+1), null, [
+          note([providerName(run),timer(run),usage([run])].filter(Boolean).join(' · ')),
+          run.error && note(run.error), openChat(run.chatId), branch(run.children),
+        ],run.chatId)),
+      ]) : null,
+    ],t.id)
+  }
+  const hierarchy = (m,lead,leadTasks,specialists,runs,enabled) => {
+    const count = specialists.length
+    const folded = foldedTeam.value === m.id
+    const card = t => assignment(m,t,runs,enabled,true)
+    return h('section', { class:'mc-m-tree', 'aria-label':'Chat hierarchy' }, [
+      h('div', { class:'mc-m-box mc-m-lead' }, [
+        line(h('span', { class:'mc-m-rank', 'aria-hidden':'true' }, [
+          mango.ui.components.Icon ? h(mango.ui.components.Icon, { icon:'network' }) : null,
+        ]), h('div', {}, [h('h3', {}, lead),note('Orchestrator · ' + providerName(m.config))]),space(),
+          count ? h('button', { type:'button', class:'mc-action', 'aria-expanded':String(!folded),
+            onClick:() => { foldedTeam.value = folded ? null : m.id } },
+            (folded ? '▸ Show team' : '▾ Hide team') + ' · ' + count) : null),
+        h('div', { class:'mc-m-lead-chats' }, leadTasks.map(card)),
       ]),
+      count && !folded ? h('ul', {
+        class:'mc-m-reports' + (count <= 4 ? ' mc-m-fan' : ''), style:{ '--reports':count },
+        'aria-label':'Reports to ' + lead,
+      }, specialists.map(t => h('li', { key:t.id }, [card(t)]))) : null,
     ])
   }
   const controls = (m,enabled) => {
@@ -4747,7 +4909,7 @@ export function missionPanel(mango, runtime, clock, close, inspectRuns, selectio
     }
     const send = async () => {
       const text = (await mango.ui.prompt({ title:'Message the orchestrator',
-        body:'Starts a planning turn at the next opportunity, even with scheduling paused. The team receives your message on subsequent turns.' }))?.trim()
+        body:'The lead replies after active chats finish, even if scheduling is paused. Only future turns receive your message.' }))?.trim()
       if (text) await change(m,'message',text)
     }
     const review = async () => {
@@ -4796,13 +4958,16 @@ export function missionPanel(mango, runtime, clock, close, inspectRuns, selectio
       ])
     })),
   )
-  const dashboard = m => {
+  const dashboard = (m,parents) => {
+    const list = listView.value === m.id
     const c = m.config
     const enabled = !['completed','cancelled'].includes(m.status)
     const lead = c.roles[0]?.name || 'Lead Developer'
     const runs = m.runs.map(r => {
-      const live = !r.endedAt && r.chatId && runtime.snapshot(r.chatId)
-      return live ? { ...r, live, tokens:live.tokens, costUsd:live.costUsd, files:live.files } : r
+      const parent = parents.get(r.chatId)
+      const live = !r.endedAt && r.chatId && (parent || runtime.snapshot(r.chatId))
+      return live ? { ...r, live, children:live.children, tokens:live.tokens, costUsd:live.costUsd, files:live.files }
+        : parent ? { ...r, children:parent.children } : r
     })
     const elapsed = m.startedAt && duration((m.endedAt || clock.value) - m.startedAt)
     const completed = m.tasks.filter(t => t.status === 'completed').length
@@ -4821,7 +4986,12 @@ export function missionPanel(mango, runtime, clock, close, inspectRuns, selectio
     ].filter(Boolean)
     return stack(
       box(
-        line(h('h2', {}, c.name), flag(m.status), space(), projectLabel(c.project)),
+        line(h('h2', {}, c.name), flag(m.status), note(projectLabel(c.project)), space(),
+          m.tasks.length ? h('div', { class:'mc-seg', role:'group', 'aria-label':'Mission view' },
+            [['Orchestrator',false],['Assignments',true]].map(([label,asList]) => h('button', {
+              type:'button', 'aria-pressed':String(list === asList),
+              onClick:() => { listView.value = asList ? m.id : null },
+            }, label))) : null),
         m.tasks.length ? line(h('b', {}, completed + ' / ' + m.tasks.length + ' assignments complete'), note(summary.join(' · '))) : null,
         m.tasks.length ? h('progress', { max:m.tasks.length, value:completed, 'aria-label':'Completed assignments' }) : null,
         m.status === 'draft' ? stack(message(c.objective),
@@ -4832,22 +5002,26 @@ export function missionPanel(mango, runtime, clock, close, inspectRuns, selectio
         ...waiting.map(r => line(flag('waiting'), m.tasks.find(t => t.id === r.taskId)?.role,
           r.live.activity, openChat(r.chatId))),
         decision || m.status === 'completed' ? message(report) : null,
+        leadTasks.some(t => t.kind === 'message' && t.status === 'queued')
+          ? note(m.hold ? 'Message queued. Resume scheduling to send it.' : active
+            ? 'Message queued. Waiting for active chats to finish.' : 'Message queued.') : null,
         controls(m,enabled),
         settings(m,enabled),
       ),
+      m.tasks.length && !list ? hierarchy(m,lead,leadTasks,specialists,runs,enabled) : null,
       h('div', { class:'mc-m-columns' }, [
         stack(
-          box(
+          list ? box(
             line(h('h3', {}, lead), note('Orchestrator · ' + providerName(c))),
-            ...leadTasks.map(t => row(m,t,runs,enabled)),
+            ...leadTasks.map(t => assignment(m,t,runs,enabled)),
             specialists.length ? h('details', { open:true, key:'workers' }, [
               h('summary', {}, 'Specialists · ' + specialists.length + ' assignments'),
-              h('div', { class:'mc-m-child' }, specialists.map(t => row(m,t,runs,enabled))),
+              h('div', { class:'mc-m-child' }, specialists.map(t => assignment(m,t,runs,enabled))),
             ]) : null,
-            m.decisions.length ? h('details', { open:decision }, [
-              h('summary', {}, 'Shared decisions'), ...m.decisions.map(message),
-            ]) : null,
-          ),
+          ) : null,
+          m.decisions.length ? box(h('details', { open:decision }, [
+            h('summary', {}, 'Shared decisions'), ...m.decisions.map(message),
+          ])) : null,
           box(h('details', {}, [
             h('summary', {}, 'Review all changes · ' + new Set(files.flatMap(r => r.files)).size + ' reported files'),
             note('Assignment diffs cover reported edits and writes. The current checkout can include changes by anyone.'),
@@ -4867,17 +5041,20 @@ export function missionPanel(mango, runtime, clock, close, inspectRuns, selectio
     const missions = runtime.missions.value
     if (!missions.length && !draft.value) openDraft()
     const m = selected.value === '' && draft.value ? null : missions.find(m => m.id === selected.value) || missions[0]
-    const nativeRoots = runtime.native()
+    const parents = new Map(runtime.native().map(t => [t.id,t]))
+    const managed = parents.size ? new Set(missions.flatMap(mission => mission.runs.map(r => r.chatId))) : new Set()
+    const nativeRoots = [...parents.values()].filter(t => !managed.has(t.id))
+    const back = () => { listView.value = foldedTeam.value = null; close() }
     const problem = runtime.error.value || error.value
     return h('div', { class:'mc-missions', onKeydown:e => {
       if (e.key === 'Escape' && !e.isComposing && !busy.value) {
         e.stopPropagation()
         if (edit.value) edit.value = null
-        else close()
+        else back()
       }
     } }, [
       h('div', { class:'mc-top' }, [
-        action('← Chats', close), h('div', { class:'mc-title' }, 'Missions'),
+        action('← Chats', back), h('div', { class:'mc-title' }, 'Missions'),
         missions.length ? h('select', { class:'mc-filter', value:m?.id || '', 'aria-label':'Select mission', disabled:busy.value,
           onChange:e => { selected.value = e.target.value; edit.value = null; error.value = '' } }, [
           draft.value ? h('option', { value:'' }, 'New mission') : null,
@@ -4892,7 +5069,7 @@ export function missionPanel(mango, runtime, clock, close, inspectRuns, selectio
           note('Native child chats are read-only. Their provider manages delegation and stopping.'),
           ...nativeRoots.map(native),
         ]) : null,
-        m ? dashboard(m) : creator(draft.value),
+        m ? dashboard(m,parents) : creator(draft.value),
       ]),
     ])
   }

@@ -16,7 +16,7 @@ function board(state, projects = ['/a', '/b']) {
     settings: { get: key => key === 'showUsage', onChange: noop }, theme: { addStyles: noop },
     storage: { get: key => state[key], set: (key, value) => { state[key] = structuredClone(value) } },
     workspace: { openProjects: () => projects }, stores: { threads: state.store ?? {}, byId: () => undefined },
-    commands: registry, shortcuts: registry, onDispose: noop, onBeforeClose: noop,
+    data: state.data, commands: registry, shortcuts: registry, onDispose: state.onDispose ?? noop, onBeforeClose: noop,
     chat: { get: id => state.threads?.find(t => t.id === id), list: () => state.threads ?? [], onAgentEvent: fn => { agentEvent = fn }, slashCommands: registry, onStatusChange: fn => { statusEvent = fn }, onTurnEnd: fn => { endEvent = fn }, send: state.send },
     ui: {
       components: {}, tabs: { register: tab => { component = tab.view.component } },
@@ -40,6 +40,49 @@ function board(state, projects = ['/a', '/b']) {
   const query = () => find(n => n.props?.class === 'mc-search').props
   return { select, click, query, warnings, menu: () => menu, find, agentEvent, statusEvent, endEvent }
 }
+
+test('a folded project links to its running missions and keeps the original chat count', async t => {
+  const missions = ['North', 'South'].map(id => ({
+    id, version: 1, owner: 'main', status: 'paused', events: [], decisions: [], runs: [],
+    config: { project: '/b', name: id, roles: [], agent: 'codex', limit: 1 },
+    tasks: [{ id, chatId: id, role: 'Lead Developer', kind: 'review', status: 'running', depends: [] }],
+  }))
+  const b = board({
+    view: { groupBy: 'project', collapsed: ['project:/b'] },
+    threads: missions.map(m => ({ id: m.id, title: m.id + ' · Lead Developer', status: 'running', projectPath: '/b', messages: [] })),
+    onDispose: fn => t.after(fn),
+    data: {
+      list: async collection => collection === 'missions' ? missions.map(data => ({ id: data.id, data, rev: 1 })) : [],
+      get: async () => null,
+      write: async ops => ops.map(op => ({ ...op, rev: op.expectedRev + 1 })),
+    },
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  const badge = () => b.find(n => n.props?.class === 'mc-action mc-orchestrator')
+  const resume = () => b.find(n => typeof n.children === 'function' && n.children() === 'Resume scheduling').props.onClick()
+  assert.equal(badge(), undefined)
+  b.click('Missions')
+  await resume()
+  await b.click('← Chats')
+  const project = b.find(n => n.props?.key === 'project:/b')
+  const header = project.children[0].children
+  assert.equal(header.find(n => n.props?.class === 'mc-count').children, '2')
+  assert.equal(header.find(n => n.props?.class === 'mc-action mc-orchestrator').children[1], 'Orchestrator running')
+  assert.equal(project.children[1], null)
+  badge().props.onClick()
+  assert.equal(b.find(n => n.type === 'h2').children, 'North')
+  b.find(n => n.props?.['aria-label'] === 'Select mission').props.onChange({ target: { value: 'South' } })
+  await resume()
+  await b.click('← Chats')
+  assert.equal(badge().children[1], '2 orchestrators running')
+  badge().props.onClick({ currentTarget: {} })
+  assert.deepEqual(b.menu().map(item => item.label), ['North', 'South'])
+  b.menu()[0].onSelect()
+  assert.equal(b.find(n => n.type === 'h2').children, 'North')
+  await b.click('Pause scheduling')
+  await b.click('← Chats')
+  assert.equal(badge().props.title, 'Open mission · South')
+})
 
 test('saved filters restore a specific project and search without changing sensitive settings', async () => {
   const state = { name: '  Work  ', view: { hiddenProjects: ['/b'], editsForNew: true, notifications: false } }

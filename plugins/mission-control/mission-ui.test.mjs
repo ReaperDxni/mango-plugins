@@ -12,7 +12,7 @@ function panel(missions = []) {
   const mango = {
     vue:{ h, ref }, workspace:{ activeProject:() => '/repo', openProjects:() => ['/repo'] },
     ui:{ components:{ Button:'button' }, prompt:async () => 'Team copy', toast:o => assert.fail(o.body) },
-    chat:{ get:id => ({ id }) },
+    chat:{ get:id => ({ id }), show:id => calls.push(['show',id]) },
   }
   const runtime = {
     error:ref(''), missions:ref(missions), presets:ref([]), canStop:false,
@@ -32,7 +32,7 @@ function panel(missions = []) {
   const label = name => nodes().find(x => x.tag === 'label' && x.children[0] === name).children[1].attrs
   const button = name => nodes().find(x => x.tag === 'button' && x.children[0] === name)
   const click = name => button(name).attrs.onClick()
-  return { runtime, calls, nodes, label, button, click }
+  return { runtime, calls, nodes, label, button, click, visit }
 }
 
 function mission(status, config = missionConfig({ name:'Work', project:'/repo', objective:'Build', agent:'codex' })) {
@@ -88,4 +88,60 @@ test('plan and integration controls only appear at their respective checkpoints'
   assert.ok(!button('Cancel mission'))
   assert.ok(button('Request review'))
   assert.deepEqual(calls,[['mission','approve'],['mission','approve']])
+})
+
+test('the orchestrator groups lead chats above peers, with native children under the owning chat only', async () => {
+  const m = mission('running')
+  const task = (id,kind,role,status,depends = []) => ({ id,kind,role,status,depends,paths:[],agent:'codex',
+    instructions:'Work on '+id,chatId:status==='queued'?null:id+'-chat' })
+  m.tasks = [
+    task('plan','plan','Lead Developer','completed'),
+    task('map','work','Level Designer','completed'),
+    task('trees','work','Environment Artist','running',['map']),
+    task('qa','work','QA Tester','queued',['trees']),
+    task('review','review','Lead Developer','queued',['map','trees','qa']),
+    task('update','message','Lead Developer','queued'),
+  ]
+  m.runs = m.tasks.filter(t => t.chatId).map(t => ({ taskId:t.id,chatId:t.chatId,role:t.role,
+    agent:t.agent,endedAt:t.status === 'completed' ? 1000 : null,files:[] }))
+  const { runtime, calls, nodes, click, visit } = panel([m])
+  runtime.native = () => [{ id:'map-chat', children:[
+    { id:'child', title:'Terrain study', children:[{ id:'inner', title:'Check slopes' }] },
+  ] }]
+  const card = id => nodes().find(n => n.attrs?.['data-chat'] === id)
+  const reports = () => nodes().find(n => n.attrs?.['aria-label'] === 'Reports to Lead Developer')
+  const ids = node => visit(node).map(n => n.attrs?.['data-chat']).filter(Boolean)
+  assert.deepEqual(ids(nodes().find(n => n.attrs?.class === 'mc-m-box mc-m-lead')),['plan-chat'])
+  assert.deepEqual(ids(reports()),['map-chat','child','inner','trees-chat'])
+  assert.deepEqual(ids(card('child')),['child','inner'])
+  assert.deepEqual(ids(card('trees-chat')),['trees-chat'])
+  assert.equal(nodes().filter(x => x === 'Terrain study').length,1)
+  assert.equal(reports().children.length,3)
+  assert.ok(visit(reports().children[2]).includes('Depends on trees (Running)'))
+  assert.ok(!visit(reports().children[2]).includes('Open chat'))
+  assert.ok(nodes().includes('Message queued. Waiting for active chats to finish.'))
+  for (const id of ['plan-chat','map-chat','inner','trees-chat']) {
+    await visit(card(id)).find(n => n.tag === 'button' && n.children[0] === 'Open chat').attrs.onClick()
+    assert.deepEqual(calls.at(-1),['show',id])
+  }
+  await click('▾ Hide team · 3')
+  assert.ok(!reports() && card('plan-chat'))
+  await click('▸ Show team · 3')
+  await click('Assignments')
+  assert.ok(!reports() && nodes().includes('Specialists · 3 assignments'))
+  await click('Orchestrator')
+  assert.ok(reports())
+})
+
+test('queued reassignments keep previous chats and their original roles separate from the next attempt', async () => {
+  const m = mission('blocked')
+  m.tasks = [{ id:'ui', role:'Designer', kind:'work', agent:'claude', paths:[], depends:[], status:'queued', chatId:null }]
+  m.runs = [{ taskId:'ui', chatId:'prior', role:'Developer', agent:'codex', endedAt:1000, files:[], error:'Missing asset' }]
+  const { nodes, click, calls } = panel([m])
+  assert.ok(nodes().includes('Designer'))
+  assert.ok(nodes().includes('Developer · Attempt 1'))
+  assert.equal(nodes().filter(n => n === 'Open chat').length,1)
+  assert.ok(nodes().some(n => n.attrs?.['aria-label'] === 'Designer' && !n.attrs['data-chat']))
+  await click('Open chat')
+  assert.deepEqual(calls,[['show','prior']])
 })

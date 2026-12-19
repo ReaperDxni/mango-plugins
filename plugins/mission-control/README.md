@@ -22,7 +22,10 @@ Open a project in Mango desktop with a configured provider. Choose **Missions �
 
 ### Supervising a mission
 
-- Expand assignments for activity, feedback, attempts and chats. Answer tool requests in Mango. **Message orchestrator** queues a planning turn after active turns finish, even while scheduling is paused. Later turns receive your message. Sending extra prompts directly to an assignment chat can invalidate its report.
+- In **Project** view, **Orchestrator running** appears beside the chat count while a mission runs in this window. Click it to open the mission or choose among several running missions. The button stays visible when the project is collapsed. Pausing scheduling hides it even if individual chats are still working.
+- **Orchestrator** shows the lead’s planning, review, integration and message chats above the specialists. Provider-managed child chats appear under their parent. The connecting lines show who reports to whom. **Depends on** lists prerequisites for each assignment.
+- Choose **Open chat** on a card to inspect the conversation. Dashed cards are queued assignments without a new chat yet. Find earlier attempts under **Previous chats**. Use **Hide team** to collapse the specialists or **Assignments** to switch to the detailed list.
+- **Message orchestrator** queues a planning turn. Once active chats finish, the lead handles the message before scheduling more work, even while scheduling is paused. Future turns receive your instructions. Messages are unavailable during final integration. Answer tool requests in Mango. Sending extra prompts directly to an assignment chat can invalidate its report.
 - **Pause scheduling** leaves active turns running. Adjust parallelism (1–8) and budgets in **Brief and execution settings**. Sequential execution uses one slot. Token and USD limits use reported usage. Missing readings after a turn or a reached limit block new turns. Active turns can exceed the budget.
 - For a blocked mission, inspect partial work before **Retry** or **Reassign**, then **Resume scheduling**. **Stop agent** requests a stop for one active assignment where supported. **Cancel mission** permanently ends scheduling and requests stops where supported. Changes remain.
 - **Request review** can reopen a completed mission for corrections and integration.
