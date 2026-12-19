@@ -228,3 +228,50 @@
 .dsd .workspace-summary summary {cursor:pointer;font-weight:550}
 .dsd .workspace-summary ul {max-height:105px;margin:6px 0 0;padding-left:20px;overflow-wrap:anywhere;user-select:text;color:var(--muted)}
 .dsd .workspace-summary li+li {margin-top:4px}
+
+.dsd .work-area,.dsd .design-view {display:flex;flex:1;min-width:0;min-height:0}
+.dsd .design-view {flex-direction:column}
+.dsd nav.reveal {position:absolute;display:flex;inset:0 auto 0 0;z-index:4;width:min(290px,95%)}
+.dsd .left-toggle {display:flex}
+.dsd .scrim {position:absolute;inset:0;z-index:3}
+.dsd .toolbar .open-menu {display:none}
+.dsd .toolbar .open-finder {border:1px solid var(--edge);background:var(--base);height:35px;font-size:13px;width:clamp(150px,18%,310px);padding:0 10px;flex-shrink:0}
+.dsd .open-finder kbd {font:12px monospace;border:1px solid var(--edge);padding:2px 6px;border-radius:4px}
+.dsd .toolbar .project {max-width:20%}
+.dsd .finder {width:min(540px,94vw);overflow:hidden}
+.dsd .find-field {padding:12px 16px;border-bottom:1px solid var(--edge)}
+.dsd .find-field input {border:none;background:none;outline:0;padding:8px 0}
+.dsd .find-field:focus-within {border-color:var(--lav)}
+.dsd .find-list {padding:6px 12px 14px;max-height:min(65vh,490px)}
+.dsd .find-list small {display:block;padding:13px 10px 6px;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.dsd .find-list button {width:100%;justify-content:start;padding:10px;color:var(--text);gap:12px}
+.dsd .find-list button svg,.dsd .find-list .hint {color:var(--muted);font-size:12px;max-width:38%}
+.dsd .find-list button[data-active=true] {background:var(--tint);color:var(--lav)}
+.dsd .find-list p {padding:22px}
+.dsd .heading {flex-wrap:wrap}
+@container canvas (max-width:490px) {
+  .dsd .heading {gap:8px;margin-bottom:12px}
+  .dsd .heading h1 {width:100%}
+  .dsd .heading .space {display:none}
+  .dsd .heading button {flex:1}
+}
+@container designer (max-width:1250px) {
+  .dsd .toolbar .brand b {display:none}
+}
+@container designer (max-width:925px) {
+  .dsd .toolbar button.outline:not(.workspace-trigger) span,.dsd .toolbar button.primary span {display:none}
+}
+@container designer (max-width:759px) {
+  .dsd .toolbar .brand,.dsd .toolbar .open-finder {display:none}
+  .dsd .toolbar .open-menu {display:flex;flex-shrink:0;color:var(--text);font-size:13px}
+  .dsd .toolbar .project {max-width:34%;gap:5px;font-size:13px}
+  .dsd .toolbar button.workspace-trigger {flex-shrink:0;max-width:36%}
+  .dsd .toolbar button.workspace-trigger span {display:block}
+}
+@container designer (max-width:550px) {
+  .dsd .toolbar button[title$="configuration"] {display:none}
+  .dsd .toolbar .project {max-width:35%}
+  .dsd .toolbar .workspace-trigger {font-size:12px}
+  .dsd .toolbar .workspace-trigger svg {display:none}
+}
+.dsd .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

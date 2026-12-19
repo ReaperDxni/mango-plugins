@@ -12,11 +12,18 @@ Mango loads one module from a blob URL. Vite compiles the Vue single-file compon
 | src/structure.ts | Resource lookup, moves, duplication, deletion and advisory checks |
 | src/projects.ts | Templates, independent sessions, validated edits, undo stacks and ordered revision-aware writes |
 | src/editor.ts | Reactive project selection, storage status and recovery feedback |
+| src/navigation.ts, src/Finder.vue | Shared destinations, task search and keyboard navigation |
 | src/Dashboard.vue, src/Inspector.vue | Shared visual editor, JSON dialog and offline preview |
 | src/workspace.ts | Path rules, file and draft fingerprints, reviews and checked writes |
 | src/WorkspacePanel.vue | File selection, refresh lifecycle, comparison, conflict handling and clipboard prompt |
 | src/main.ts | Native Mango registration, local document storage, project file events, file access and Git refresh |
 | src/preview.ts | Browser-only development entry with IndexedDB persistence |
+
+## Administration
+
+The plugin bundles the browser-safe simulation code under `engine/`. From the plugin directory a maintainer can refresh this snapshot with `node sync-engine.mjs /path/to/trusted/bot-checkout`. Review the diff, including the preset builder and non-null assertions for indexed access, before testing and rebuilding. The sync tool uses a fixed source allowlist. It never ships with the runtime entry point. Ordinary builds need only this repository and the locked npm packages.
+
+`src/administration.ts` binds synthetic profiles to stable IDs. The Vue administration view owns the simulation clock and per-project community drafts. A shared casebook enforces timeouts across tickets, activities and applications. View As and the read-only profile matrix evaluate the current practice timeouts. The findings list uses the original fixture for reproducibility. The project marker enables file loading, staff and playtester samples. It grants no real privileges.
 
 ## File synchronization
 
@@ -28,7 +35,7 @@ File baselines stay outside undo history. Undoing an incoming reload creates a l
 
 1. **Foundation, delivered.** Offline document model, local projects, built plugin, validation, legacy import/export, preview and automated tests.
 2. **Visual designer, partially delivered.** Basic structure and role editing, drag ordering, inspector, undo and autosave work. Next add multiselect, bulk edits, role metadata, richer templates and custom artwork. Version 0.2 adds persistent file links, conflict detection and automatic refresh through Mango file events. Version 0.3 adds opt-in V1 discovery, workspace-specific project selection and Mango environment paths.
-3. **Permissions and simulation.** Model overwrites and members separately from access presets. Test owner, administrator, role combinations and category synchronization against [Discord permissions](https://docs.discord.com/developers/topics/permissions). Add explanations, a matrix and View As.
-4. **Content.** Add validated messages, embeds, onboarding and local previews.
+3. **Permissions and simulation, partially delivered.** Version 0.4 adds profile and bot views, a channel permission matrix, overwrite reasons, access findings, role previews and community exercises. Test owner, administrator, role combinations and category synchronization against [Discord permissions](https://docs.discord.com/developers/topics/permissions). Add an editable matrix.
+4. **Content, partially delivered.** Welcome and verification settings include a local preview. Embeds and richer messages remain planned.
 5. **Review and recovery.** Compare stable IDs across snapshots, classify risks, export plans and support restore points. Explore agent-reviewed patches via explicit chat drafts and Git diffs. The current slash command opens the tab. There is no automatic agent conversation, skill installation, Git commit or GitHub operation.
 6. **Optional Discord integration, subject to explicit approval.** Start with a separate read-only adapter and mock fixtures. Keep guild mappings and credentials outside configuration. Any future write adapter needs approvals, rate limiting, backups and audit records. Deleted message history may be unrecoverable. Persistent bot services would remain optional.

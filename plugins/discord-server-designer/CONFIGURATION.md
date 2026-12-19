@@ -54,3 +54,24 @@ Channel settings follow the [Discord channel resource](https://docs.discord.com/
 An unversioned root must contain `roles` as a list of names and `categories` as an ordered list. Each category requires `name` and `access`. Optional `roles`, `text` and `voice` arrays contain names. The adapter resolves exact role names, creates fresh IDs and places text before voice in each category. The import dialog supplies the server name. There is no dependency on another repository.
 
 Legacy export displays a warning about the absent server name and internal IDs. Empty lists and default settings are implicit. It blocks conversion for a nonempty description, unsupported channel types, text following voice in one category, or nondefault channel settings. Choose version 1 to preserve those details. The import dialog and workspace picker accept legacy documents. Linked legacy files keep the original format. The designer matches unchanged role and category names and channel names and types within each category. An external rename or move may produce new IDs and appear as a removal and an addition. A legacy server name stays local. Link metadata, including paths and fingerprints, never appears in JSON exports. The JSON editor requires version 1.
+
+## Administration files
+
+These optional project files remain separate from the server layout and legacy export. Activate them with the [administration marker](README.md#administration-040). Each file uses version 1. Only an existing, validated community file can be replaced from Administration.
+
+- `config/community.json` holds a welcome destination and a template of up to 2,000 characters, with optional verification. Supported substitutions are `{member}`, `{server}` and `{channel:ID}`. Channel IDs must resolve to unrestricted, non-NSFW text or announcement channels. Posting restrictions produce a preview warning.
+- `config/permissions.json` contains baseline permissions, a highest-first role hierarchy including every server role and `@bot`, sample members and optional channel overrides. Include an empty `overwrites` array if no exceptions apply. See [permission validation](engine/core/permission-fixture.ts).
+- `config/threads.json` contains sample thread scenarios. Use `{"version":1,"threads":[]}` for none. See [thread validation](engine/core/thread-permissions.ts).
+
+Example community settings for a layout containing the referenced IDs
+
+```json
+{
+  "version": 1,
+  "welcome": {
+    "channelId": "lobby",
+    "template": "Welcome to {server}, {member}! Read {channel:rules}."
+  },
+  "verification": { "rulesChannelId": "rules", "roleId": "member" }
+}
+```

@@ -259,6 +259,7 @@ function openFile() {
     fail(e)
   }
 }
+defineExpose({ show })
 </script>
 
 <template>

@@ -1,0 +1,218 @@
+<script setup lang="ts">
+import { downloadJson } from './download'
+import { computed, ref, watch } from 'vue'
+import { categories, type Ticket } from '../engine/tickets/index.ts'
+import { compareRoleAccess } from '../engine/core/permissions.ts'
+import { problem, type Session } from './administration'
+import type { Config } from './model'
+const props = defineProps<{
+  session: Session; actor: string; staff: boolean; muted: boolean; page: string; revision: number; config: Config
+}>()
+const emit = defineEmits<{ changed: [] }>()
+const { tickets, cases, activities, applications } = props.session
+const error = ref('')
+const category = ref<Ticket['category']>('Support')
+const subject = ref('')
+const message = ref('')
+const reply = ref<Record<number, string>>({})
+const reason = ref('')
+const explanations = ref<Record<number, string>>({})
+const target = ref('')
+const minutes = ref(10)
+const title = ref('')
+const capacity = ref(8)
+const startsIn = ref(30)
+const question = ref('')
+const options = ref('')
+const closesIn = ref(30)
+const availability = ref('')
+const motivation = ref('')
+const reviews = ref<Record<number, string>>({})
+const activeStaff = computed(() => props.staff && !props.muted)
+const targets = computed(() => activeStaff.value ? cases.targets(props.actor) : [])
+const requests = computed(() => {
+  props.revision
+  return applications.list(props.actor)
+})
+const eligible = computed(() => !props.staff && !props.session.profiles.find(p => p.id===props.actor)?.enrolled &&
+  !requests.value.some(r => r.status==='Approved' || r.status==='Pending'))
+const threads = computed(() => {
+  props.revision
+  return tickets.list(props.actor).map(t => tickets.transcript(props.actor,t.id))
+})
+watch(() => props.page, () => { error.value = '' })
+function run(action: () => void) {
+  error.value = ''
+  try { action(); emit('changed') } catch (e) { error.value = problem(e) }
+}
+function exportTicket(id: number) {
+  const ticket = tickets.transcript(props.actor, id)
+  downloadJson('ticket-' + id + '.json', JSON.stringify({ offline: true, ticket }, null, 2) + '\n')
+}
+function open() {
+  run(() => {
+    tickets.open(props.actor, { category: category.value, subject: subject.value, message: message.value })
+    subject.value = message.value = ''
+  })
+}
+function answer(id: number, type: 'reply' | 'close') {
+  run(() => {
+    tickets.act(props.actor, id, { type, message: reply.value[id] ?? '' })
+    delete reply.value[id]
+  })
+}
+function issue(timeout: boolean) {
+  run(() => {
+    cases.issue(props.actor, target.value, timeout ? { type: 'timeout', minutes: minutes.value, reason: reason.value }
+      : { type: 'warning', reason: reason.value })
+    reason.value = ''
+  })
+}
+function schedule() {
+  run(() => {
+    activities.schedule(props.actor, { title: title.value, capacity: capacity.value, startsIn: startsIn.value })
+    title.value = ''
+  })
+}
+function ask() {
+  run(() => {
+    activities.ask(props.actor, { question: question.value, options: options.value.trim().split('\n'), closesIn: closesIn.value })
+    question.value = options.value = ''
+  })
+}
+function submit() {
+  run(() => {
+    applications.submit(props.actor, { availability: availability.value, motivation: motivation.value })
+    availability.value = motivation.value = ''
+  })
+}
+function review(id: number, status: 'Approved' | 'Declined') {
+  run(() => applications.review(props.actor, id, { status, reason: reviews.value[id] ?? '' }))
+}
+function impact(member: string) {
+  const role = props.config.roles.find(r => r.id===props.session.testerRoleId)
+  if (!role) return 'No tester role configured.'
+  const result = compareRoleAccess(props.config, props.session.current(), member, role.id, props.session.threads)
+  return role.name + ' · ' + result.changes.length + ' hypothetical permission changes · ' + result.assignment.reason
+}
+</script>
+<template>
+  <p v-if="error" role="alert" class="warn">{{ error }}</p>
+  <p v-if="muted" class="warn">Timed out. Switch to a staff profile to review the case or advance time.</p>
+  <template v-if="page==='Tickets'">
+    <div v-if="!muted" class="admin-box">
+      <div class="admin-grid">
+        <label>Category<select v-model="category"><option v-for="c in categories" :key="c">{{ c }}</option></select></label>
+        <label>Subject<input v-model="subject" maxlength="100"></label>
+      </div>
+      <label>Request<textarea v-model="message" maxlength="1500" /></label>
+      <button class="primary" @click="open">Open ticket</button>
+    </div>
+    <p v-if="!threads.length">No tickets visible to {{ actor }}.</p>
+    <div v-for="t in threads" :key="t.id" class="admin-box">
+      <h3>#{{ t.id }} · {{ t.subject }}</h3>
+      <small>{{ t.category }} · {{ t.requester }} · {{ t.closed?'Closed':t.assigned ?? 'Unassigned' }}</small>
+      <div v-for="(entry,i) in t.history" :key="i" class="admin-message"><small>{{ entry.actor }} · {{ entry.type }}</small>
+        <div v-if="'message' in entry">{{ entry.message }}</div>
+      </div>
+      <button class="outline" @click="exportTicket(t.id)">Export transcript</button>
+      <template v-if="activeStaff && actor!==t.requester">
+        <button v-if="t.closed" class="outline" @click="run(()=>tickets.act(actor,t.id,{type:'reopen'}))">Reopen ticket</button>
+        <button v-else-if="!t.assigned" class="outline" @click="run(()=>tickets.act(actor,t.id,{type:'claim'}))">Claim ticket</button>
+        <button v-else-if="t.assigned===actor" @click="run(()=>tickets.act(actor,t.id,{type:'release'}))">Release ticket</button>
+      </template>
+      <template v-if="!muted && !t.closed && (t.requester===actor || t.assigned===actor)">
+        <label>Reply or closing reason<textarea v-model="reply[t.id]" maxlength="1500" /></label>
+        <div class="line"><button class="primary" @click="answer(t.id,'reply')">Reply</button>
+          <button v-if="actor===t.assigned" class="outline" @click="answer(t.id,'close')">Close ticket</button></div>
+      </template>
+    </div>
+  </template>
+  <template v-else-if="page==='Moderation'">
+    <template v-if="activeStaff">
+      <div class="admin-box">
+        <div class="admin-grid">
+          <label>Member<select v-model="target"><option value="">Choose member</option><option v-for="id in targets" :key="id">{{ id }}</option></select></label>
+          <label>Timeout duration (minutes)<input type="number" v-model.number="minutes" min="1" max="1440"></label>
+        </div>
+        <label>Case reason<input v-model="reason" maxlength="500"></label>
+        <div class="line admin-actions">
+          <button class="outline" @click="issue(false)">Issue warning</button>
+          <button class="primary" @click="issue(true)">Start timeout</button>
+        </div>
+      </div>
+      <div v-for="c in cases.history(actor)" :key="c.id" class="admin-box">
+        <h3>#{{ c.id }} · {{ c.target }} · {{ c.type }} · {{ c.status }}</h3>
+        <p>{{ c.actor }} · {{ c.at }} min{{ c.expires ? ' until '+c.expires+' min' : '' }} · {{ c.reason }}</p>
+        <p v-if="c.reversal">Revoked by {{ c.reversal.actor }} · {{ c.reversal.reason }}</p>
+        <template v-if="c.status==='active'">
+          <label>Revocation reason<input v-model="explanations[c.id]" maxlength="500"></label>
+          <button class="outline" @click="run(()=>cases.revoke(actor,c.id,explanations[c.id] ?? ''))">Revoke</button>
+        </template>
+      </div>
+    </template>
+  </template>
+  <template v-else-if="page==='Events'">
+    <div v-if="activeStaff" class="admin-box">
+      <label>Event title<input v-model="title" maxlength="100"></label>
+      <div class="admin-grid">
+        <label>Capacity<input type="number" v-model.number="capacity" min="1" max="500"></label>
+        <label>Starts in (minutes)<input type="number" v-model.number="startsIn" min="1" max="1440"></label>
+      </div>
+      <button class="primary" @click="schedule">Schedule event</button>
+    </div>
+    <div v-for="event in activities.events(actor)" :key="event.id" class="admin-box">
+      <h3>{{ event.title }} · {{ event.status }}</h3>
+      <p>Start at {{ event.startsAt }} min · {{ event.attending }}/{{ event.capacity }} going · {{ event.waiting }} waiting · {{ event.place }}</p>
+      <p v-if="event.roster?.length">Queue · {{ event.roster.join(', ') }}</p>
+      <div v-if="!muted && event.status==='Upcoming'" class="line admin-actions">
+        <button v-if="event.place" class="outline" @click="run(()=>activities.leave(actor,event.id))">Leave event</button>
+        <button v-else class="primary" @click="run(()=>activities.register(actor,event.id))">Register</button>
+        <button v-if="staff" @click="run(()=>activities.cancel(actor,event.id))">Cancel event</button>
+      </div>
+    </div>
+  </template>
+  <template v-else-if="page==='Polls'">
+    <div v-if="activeStaff" class="admin-box">
+      <label>Question<input v-model="question" maxlength="160"></label>
+      <label>Options (one per line)<textarea v-model="options"/></label>
+      <label>Closes in (minutes)<input type="number" v-model.number="closesIn" min="1" max="1440"></label>
+      <button class="primary" @click="ask">Create poll</button>
+    </div>
+    <div v-for="poll in activities.polls(actor)" :key="poll.id" class="admin-box">
+      <h3>{{ poll.question }}</h3>
+      <small>{{ poll.closed?'Closed':'Closes at '+poll.closesAt+' min' }} · Votes {{ poll.total }}</small>
+      <button v-for="(o,i) in poll.options" :key="i" :class="poll.selected===i?'primary':'outline'"
+        :aria-pressed="poll.selected===i" :disabled="muted || poll.closed" @click="run(()=>activities.vote(actor,poll.id,i))">
+        {{ o.label }} · {{ o.count }}<span aria-hidden="true">{{ poll.total ? Math.round(o.count * 100 / poll.total) : 0 }}%</span>
+      </button>
+      <div v-if="!poll.closed && !muted" class="line admin-actions">
+        <button v-if="poll.selected!==null" @click="run(()=>activities.vote(actor,poll.id,null))">Remove vote</button>
+        <button v-if="staff" @click="run(()=>activities.close(actor,poll.id))">Close poll</button>
+      </div>
+    </div>
+  </template>
+  <template v-else-if="page==='Playtesting'">
+    <p>Review decisions never assign a role. Use Permissions to preview changes.</p>
+    <div v-if="eligible && !muted" class="admin-box">
+      <label>Availability<input v-model="availability" maxlength="120"></label>
+      <label>Motivation<textarea v-model="motivation" maxlength="1000"/></label>
+      <button class="primary" @click="submit">Apply to playtest</button>
+    </div>
+    <p v-else-if="!requests.length">Choose a member without staff or tester access to apply.</p>
+    <div v-for="r in requests" :key="r.id" class="admin-box">
+      <h3>{{ r.applicant }} · {{ r.status }}</h3>
+      <p>{{ r.availability }}</p><div class="admin-message">{{ r.motivation }}</div>
+      <p v-if="r.reason">{{ r.reviewer }} · {{ r.reason }}</p>
+      <template v-if="activeStaff">
+        <small>{{ impact(r.applicant) }}</small>
+        <template v-if="r.status==='Pending'">
+          <label>Decision reason<input v-model="reviews[r.id]" maxlength="500"></label>
+          <div class="line"><button class="primary" @click="review(r.id,'Approved')">Approve</button>
+            <button class="outline" @click="review(r.id,'Declined')">Decline</button></div>
+        </template>
+      </template>
+      <button v-else-if="!muted && r.status==='Pending'" @click="run(()=>applications.withdraw(actor,r.id))">Withdraw</button>
+    </div>
+  </template>
+</template>

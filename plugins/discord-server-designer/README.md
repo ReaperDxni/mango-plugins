@@ -10,6 +10,41 @@ Plan a Discord server in an offline Mango tab. Create projects, arrange channels
 
 The checked-in module and stylesheet are ready to use. No package installation or server is needed in Mango.
 
+## Find your way around (0.5.0)
+
+The sidebar groups the layout editor, community settings and simulations. Choose **Menu** in narrow tabs to reach the same pages and file actions. Choose **Preview** to open the server tree alongside the editor.
+
+- **Find a task** searches pages, actions, categories, channels and roles. Type `/` when the designer has focus outside a field, enter a search term and use the arrow keys and Enter. Prefix a channel name with `#` to search only channels. The search also recognizes common German task names.
+- **Server design → Add channel** lets you select the destination category before creating a channel. **Roles** and **Server settings** open directly from the navigation.
+- **Administration** shows setup checks. Select a check to open its settings. In **Onboarding**, insert member, server and channel placeholders at the cursor. Review a summary of your edits alongside both JSON versions before saving.
+- In an exercise, the **Act as** shortcut switches to an available staff profile. Use the profile selector to switch back. A profile change clears unfinished forms for that profile. Submitted exercises stay available according to each profile’s access.
+
+## Administration (0.4.0)
+
+Choose **Administration** under **Community**. The tab runs locally with the current layout. Review the channel and profile checks. Unlinked projects use three fictional profiles and a simplified permission model for practice.
+
+For a linked V1 bot project, extend the root `discord-designer.json` with the simulation role IDs. Replace the sample IDs with stable IDs from your layout. The tester role is optional.
+
+```json
+{
+  "autoLink": true,
+  "administration": {
+    "staffRoleIds": ["moderator"],
+    "testerRoleId": "playtester"
+  }
+}
+```
+
+Open **Administration** to read the project's version 1 `config/community.json`, `config/permissions.json` and `config/threads.json`. The latter two define offline samples. Use **Reload** to read updates from disk. Confirming reload discards community edits and resets practice data. See [file formats](CONFIGURATION.md#administration-files).
+
+- **Onboarding** previews welcome messages and verification for the selected profile. Choose a public destination and a member role without private access or restricted posting privileges. The preview flags references a newcomer cannot read. When verification is enabled, saving rechecks the role against the project profiles, channel exceptions and bot hierarchy. Staff, tester and management roles are excluded. Save server edits first. Use **Review settings** and **Save reviewed settings** to replace the linked community file, or download **Export community.json**. Community drafts stay in the tab until saved or exported. They do not use server autosave.
+- **Permissions** shows profile or bot access, including explanations for individual channels and threads. Clear **Visible only** to inspect hidden channels. Preview adding a role and review findings. Choose **Compare profiles** for a read-only channel matrix. Pick a permission, use **Differences only** to show where access varies and select a cell to see the reason. The matrix includes active practice timeouts. This models sample data and cannot certify real Discord access.
+- **Tickets** lets a member open a request. Switch **Act as** to another staff profile, claim the ticket, reply and close it. Use **Export transcript** on a visible ticket to download its simulated history as JSON. **Moderation** supports warnings, timeouts and revocation. A timeout blocks participation until it expires or is revoked.
+- **Events** and **Polls** share the simulation clock. As staff, create an event or poll. Switch profiles to register, join the waitlist or vote. Switch back to staff and use **Advance** to move time forward.
+- **Playtesting** supports applications, withdrawals and staff decisions. A decision leaves roles unchanged.
+
+Practice records stay in memory and reset on project, link or layout changes, confirmed reload and tab close. Changing profiles or switching between the two views preserves the exercise. No actions reach Discord.
+
 ## Open a bot project automatically (0.3.0)
 
 To opt in, place `discord-designer.json` containing `{ "autoLink": true }` next to the repository's `config` directory. Open that repository as a Mango project, then open the designer. This works in local and Mango environment projects with file access. The designer also recognizes a same-named checkout inside a wrapper folder if it is the only visible directory or JSON entry. Stick to one project root so your drafts stay together.
@@ -20,7 +55,7 @@ Opening the tab never writes to the workspace or starts the bot. After saving re
 
 ## Link a workspace file manually
 
-1. Open a Mango project and launch the designer. Select **Workspace** (the chain icon in narrow tabs). Browse to your server JSON, including files in subfolders. Opening a file creates a linked designer project or selects the existing link. **Open another file** keeps the first project intact. For a new draft use **Create linked file** and review the new version 1 file before confirming.
+1. Open a Mango project and launch the designer. Select **Workspace**. Browse to your server JSON, including files in subfolders. Opening a file creates a linked designer project or selects the existing link. **Open another file** keeps the first project intact. For a new draft use **Create linked file** and review the new version 1 file before confirming.
 2. Edit the structure normally. **Saved locally** refers to your draft. Select **Review changes** for a resource summary and both JSON documents. **Save reviewed changes** replaces the linked file in its original format and refreshes Mango's Git status. No Git commit or push runs. Review Git Changes and keep backups.
 3. To work with an agent, select **Linked → Copy agent prompt**. Paste it into a Mango chat in the same project and add your request, for example “Create a private Beta category for Testers.” The prompt contains the relative path and editing instructions. You choose whether to send it. Use **Open in Mango** for manual file edits.
 4. The active linked project checks its file on opening, Mango file and project events, and window focus. Agent edits and branch changes can trigger these events. A clean, idle draft reloads automatically. Unsaved editor buffers are invisible to the plugin. Save in the editor first. Use **Refresh** in the link dialog if an external editor generated no Mango event.
@@ -31,7 +66,7 @@ The active Mango project root must match the link. Links stay local to the desig
 ## Editing offline
 
 - **Import** opens a UTF-8 JSON file or accepts pasted JSON. It creates a separate project. The file picker can open files in your workspace. See [configuration and compatibility](CONFIGURATION.md).
-- Select a category or channel in either column. Edit the inspector and leave the field to apply. Use the category's **+** for channels. Drag to a row to reorder, or to a category header to append a channel. The inspector also has position buttons and a category selector. The new category's access preset applies immediately.
+- Select a category or channel in the main list or in **Preview**. Edit the inspector and leave the field to apply. Use the category's **+** for channels. Drag to a row to reorder, or to a category header to append a channel. The inspector also has position buttons and a category selector. The new category's access preset applies immediately.
 - Right-click a resource or use its action menu to edit, duplicate or delete. Deletion requires confirmation. Removing a category also removes its channels. Removing a role clears its category references.
 - **Roles** edits custom role names and order. The built-in @everyone role is fixed. Category settings assign roles to access presets. These presets describe intent. They do not measure effective access.
 - **JSON** opens a version 1 editor for the current configuration. **Validate and apply** replaces the configuration as one undoable edit. Select the validation badge for structural warnings. Invalid changes are rejected.
@@ -42,7 +77,7 @@ The active Mango project root must match the link. Links stay local to the desig
 
 Local projects belong to the plugin's installation and can be reopened from different Mango projects. Each has an independent document and history. The browser preview uses its own IndexedDB database per origin. Moving data between these stores requires export and import. A stale revision cannot overwrite a newer draft. If a save fails, export the in-memory copy before reloading. The editor loads the project list when mounted. Concurrent windows do not merge changes.
 
-This release edits server names and descriptions, categories, five channel types, basic roles and access presets. It has no Discord client, live state, permission matrix, member simulation, content designer, deployment plans or automatic file writes. The banner is sample artwork. Custom icons and banners are planned.
+This release edits server names and descriptions, categories, five channel types, basic roles and access presets. It has no Discord client, live state, editable permission matrix, embed editor, deployment plans or automatic file writes. The banner is sample artwork. Custom icons and banners are planned.
 
 ## Development
 

@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { downloadJson } from './download'
 import { computed, nextTick, ref, watch } from 'vue'
 import {
   Layers,
+  Menu,
   ChevronDown,
   Plus,
   FolderOpen,
@@ -13,7 +15,6 @@ import {
   Settings,
   Search,
   ChevronRight,
-  LayoutList,
   Shield,
   Braces,
   CircleCheck,
@@ -35,6 +36,9 @@ import {
   PanelLeft,
   FileJson,
 } from '@lucide/vue'
+import Administration from './Administration.vue'
+import Finder from './Finder.vue'
+import { sections, type Module, type Page } from './navigation'
 import WorkspacePanel from './WorkspacePanel.vue'
 import type { Workspace } from './workspace'
 import { create, starter, type Storage } from './projects'
@@ -62,6 +66,52 @@ const { active, current, config, projects, saving, error, invalid, persist, sele
   props.store,
   props.workspace,
 )
+const admin = ref(false)
+const page = ref<Module>('Administration')
+const finder = ref(false)
+const communityDirty = ref(false)
+const workspacePanel = ref<InstanceType<typeof WorkspacePanel>>()
+const location = computed<Page>(() => admin.value ? page.value : tab.value === 'Roles' ? 'Roles'
+  : inspecting.value && !id.value ? 'Server settings' : 'Server design')
+function navigate(name: Page) {
+  sidebar.value = false
+  if (name === 'Server design') {
+    admin.value = false
+    if (tab.value !== 'Structure' || !id.value) switchTab('Structure')
+  } else if (name === 'Roles') {
+    admin.value = false
+    switchTab('Roles')
+  } else if (name === 'Server settings') {
+    admin.value = false
+    choose('')
+  } else {
+    page.value = name
+    admin.value = true
+  }
+}
+function task(action:string) {
+  if (action === 'Workspace') return workspacePanel.value?.show()
+  if (action === 'Add role') {
+    navigate('Roles')
+    show('role',action)
+    return
+  }
+  navigate('Server design')
+  if (action === 'Server preview') sidebar.value = true
+  else if (action === 'Add channel') newChannel(selection.value.category ?? categories.value[0])
+  else if (action === 'Add category') show('category',action)
+  else if (action === 'Edit JSON') openJSON()
+  else show(action)
+}
+const visited = ref(false)
+const drafts = new Map<string, import('./Administration.vue').Draft>()
+const adminKey = computed(() => JSON.stringify([current.value?.id, current.value?.link?.root, current.value?.link?.path, current.value?.link?.legacy]))
+watch(adminKey, () => {
+  visited.value = admin.value
+  communityDirty.value = drafts.has(adminKey.value)
+  finder.value = false
+})
+watch(admin, active => { if (active) visited.value = true })
 const id = ref('')
 const tab = ref('Structure')
 const sidebar = ref(false)
@@ -108,6 +158,7 @@ function quantity(n: number, word: string, plural = word + 's') {
 }
 function switchTab(label: string) {
   tab.value = label
+  center.value?.scrollTo(0,0)
   inspecting.value = false
   id.value = ''
 }
@@ -145,6 +196,7 @@ watch(
   },
 )
 function choose(key: string, reveal = false) {
+  admin.value = false
   id.value = key
   tab.value = selection.value.role ? 'Roles' : 'Structure'
   inspecting.value = true
@@ -176,8 +228,8 @@ function openProject(key: string) {
   close()
   select(key)
 }
-function newChannel(c: Category) {
-  parent.value = c.id
+function newChannel(c?: Category) {
+  parent.value = c?.id ?? ''
   show('channel', 'Add channel')
 }
 function actions(key: string) {
@@ -262,11 +314,7 @@ async function readFile() {
   }
 }
 function download() {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([output.value], { type: 'application/json' }))
-  a.download = legacy.value ? 'discord-legacy.json' : 'discord-server.json'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  downloadJson(legacy.value ? 'discord-legacy.json' : 'discord-server.json', output.value)
 }
 async function copy() {
   try {
@@ -295,7 +343,13 @@ async function saveWorkspace() {
   }
 }
 function keydown(e: KeyboardEvent) {
-  if (modal.value || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+  if (modal.value || finder.value || (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,dialog,[contenteditable]'))) return
+  if (e.key === '/' && !e.altKey && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault()
+    finder.value = true
+    return
+  }
+  if (admin.value) return
   if (e.key === 'Escape') {
     inspecting.value = false
     sidebar.value = false
@@ -361,6 +415,7 @@ watch(root, (el, _, onCleanup) => {
   <div ref="root" class="dsd" tabindex="-1" @keydown="keydown">
     <template v-if="current">
       <header class="line toolbar">
+        <button class="open-menu" aria-label="Menu" @click="finder=true"><Menu />Menu</button>
         <div class="brand line">
           <span class="logo"><Layers /></span><b>Discord Server Designer</b>
         </div>
@@ -371,19 +426,27 @@ watch(root, (el, _, onCleanup) => {
         </button>
         <button title="New project" @click="show('New project')"><Plus /></button>
         <span class="space" />
+        <button class="open-finder" aria-label="Find a task" @click="finder=true"><Search />Find a task<span class="space"/><kbd>/</kbd></button>
+        <span class="space"/>
+        <template v-if="!admin">
         <button title="Undo (Ctrl/⌘ Z)" :disabled="!active?.canUndo" @click="history('undo')"><Undo2 /></button>
         <button title="Redo (Ctrl/⌘ Shift Z)" :disabled="!active?.canRedo" @click="history('redo')"><Redo2 /></button>
         <span class="vline" />
-        <WorkspacePanel v-if="workspace" :key="current.id" :workspace="workspace" :current="current"
+        </template>
+        <WorkspacePanel ref="workspacePanel" v-if="workspace" :key="current.id" :workspace="workspace" :current="current"
           :projects="projects" :saved="saving==='Saved locally'" :paused="!!modal"
           @bind="bind" @select="select" @add="add"/>
+        <template v-if="!admin">
         <button class="outline" title="Import configuration" @click="show('Import configuration')">
           <Upload /><span>Import</span>
         </button>
         <button class="primary" title="Export configuration" @click="show('Export configuration')">
           <Download /><span>Export</span>
         </button>
+        </template>
       </header>
+      <Finder v-if="finder" :config="config" :workspace="!!workspace" :current="location" @close="finder=false"
+        @page="navigate" @select="choose($event,true)" @action="task"/>
       <div v-if="error && !modal" class="line alert" role="alert">
         {{ error }}<button @click="error = ''"><X /></button>
       </div>
@@ -394,8 +457,23 @@ watch(root, (el, _, onCleanup) => {
           Retry
         </button>
       </div>
+      <div class="work-area">
+        <div class="admin-menu scroll" role="navigation" aria-label="Designer navigation">
+          <template v-for="group in sections" :key="group.label">
+            <small>{{ group.label }}</small>
+            <button v-for="item in group.items" :key="item.name" :aria-label="item.name"
+              :aria-description="item.name==='Onboarding' && communityDirty ? 'Unsaved draft' : undefined"
+              :aria-current="location===item.name?'page':undefined"
+              @click="navigate(item.name)">
+              <component :is="item.icon"/>{{ item.name }}<i v-if="item.name==='Onboarding' && communityDirty" title="Unsaved draft" aria-hidden="true"/>
+            </button>
+          </template>
+        </div>
+        <Administration v-if="visited" v-show="admin" :key="adminKey" :config="config" :workspace="workspace"
+          :link="current.link" :drafts="drafts" :identity="adminKey" v-model:page="page" @dirty="communityDirty=$event"/>
+        <div v-show="!admin" class="design-view">
       <main>
-        <nav :class="{ reveal: sidebar }">
+        <nav v-if="sidebar" class="reveal">
           <div class="cover">
             <Banner />
             <button title="Server settings" @click="choose('')">
@@ -454,15 +532,7 @@ watch(root, (el, _, onCleanup) => {
         </nav>
         <div class="board">
           <div class="line tabs">
-            <button class="left-toggle" title="Show server preview" @click="sidebar = true"><PanelLeft /></button>
-            <button
-              v-for="(icon, label) in { Structure: LayoutList, Roles: Shield }"
-              :key="label"
-              :class="{ active: tab === label }"
-              @click="switchTab(label)"
-            >
-              <component :is="icon" />{{ label }}
-            </button>
+            <button class="left-toggle" title="Show server preview" @click="sidebar = true"><PanelLeft />Preview</button>
             <button
               title="Edit configuration JSON"
               @click="openJSON"
@@ -486,10 +556,11 @@ watch(root, (el, _, onCleanup) => {
             <div class="line heading">
               <h1>{{ tab === 'Structure' ? 'Server structure' : 'Server roles' }}</h1>
               <span class="space" />
-              <button class="outline" v-if="tab === 'Structure'" @click="show('category', 'Add category')">
-                <Plus />Add category
-              </button>
-              <button v-else class="outline" @click="show('role', 'Add role')"><Plus />Add role</button>
+              <template v-if="tab==='Structure'">
+                <button class="outline" @click="show('category', 'Add category')"><Plus />Add category</button>
+                <button class="primary" v-if="categories.length" @click="newChannel(selection.category ?? categories[0])"><Plus />Add channel</button>
+              </template>
+              <button v-else class="primary" @click="show('role', 'Add role')"><Plus />Add role</button>
             </div>
             <div v-if="tab === 'Structure'" class="line stats">
               <Folder />{{ quantity(categories.length, 'category', 'categories') }} <i /> <Hash />{{
@@ -578,10 +649,12 @@ watch(root, (el, _, onCleanup) => {
           @type="changeType"
         />
       </main>
-      <footer class="line">
+      <footer v-if="!admin" class="line">
         <WifiOff />Offline mode<span class="vline" /><HardDrive /><span role="status">{{ saving }}</span>
         <span class="space" /><FileJson />Schema v1
       </footer>
+        </div>
+      </div>
     </template>
     <p v-else>{{ error || 'Opening local projects…' }}</p>
     <dialog ref="dialog" @cancel.prevent="close" :aria-label="title">
@@ -704,8 +777,15 @@ watch(root, (el, _, onCleanup) => {
           </p>
           <button class="primary">Change type</button>
         </template>
+        <template v-else-if="modal==='channel' && !categories.length">
+          <p>Channels belong to a category. Create your first category to get started.</p>
+          <button type="button" class="primary" @click="show('category','Add category')">Add category</button>
+        </template>
         <template v-else>
           <label>Name<input autofocus required v-model="name" maxlength="100" /></label>
+          <label v-if="modal==='channel'">Category<select v-model="parent" required>
+            <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </select></label>
           <label v-if="modal === 'channel'"
             >Channel type<select v-model="channelType">
               <option v-for="t in types" :key="t" :value="t">{{ labels[t] }}</option>

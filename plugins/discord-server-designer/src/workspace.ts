@@ -14,6 +14,7 @@ export interface Workspace {
   read(path: string): Promise<string>
   save(path: string, value: string): Promise<void>
   replace(path: string, value: string, expected: string): Promise<void>
+  saveCommunity(link: Link, value: string, expected: string, config: Config): Promise<void>
   open(path: string): void
   subscribe(handler: () => void): () => void
 }

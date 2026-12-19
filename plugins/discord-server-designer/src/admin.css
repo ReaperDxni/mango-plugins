@@ -1,0 +1,90 @@
+.dsd .admin,.dsd .admin-view {display:flex;flex:1;min-width:0;min-height:0}
+.dsd .admin-view {flex-direction:column}
+.dsd .admin-menu {width:clamp(185px,17%,225px);flex-shrink:0;border-right:1px solid var(--edge);background:var(--surface);padding:10px 12px}
+.dsd .admin-menu small,.dsd .admin-intro small {display:block;text-transform:uppercase;letter-spacing:1.55px;font-weight:650;font-size:10px}
+.dsd .admin-menu small {padding:16px 12px 8px}
+.dsd .admin-menu button {width:100%;justify-content:start;padding:9px 10px;gap:10px;margin:2px 0}
+.dsd .admin-menu button[aria-current] {background:var(--tint);color:var(--lav)}
+.dsd .admin-menu i {width:6px;height:6px;border-radius:50%;background:#efb966}
+.dsd .admin-tools {background:var(--surface);border-bottom:1px solid var(--edge);padding:10px 20px;flex-wrap:wrap;font-size:13px}
+.dsd .admin-tools small:first-child {color:var(--lav);margin-right:12px}
+.dsd .admin-tools label {white-space:nowrap;color:var(--muted)}
+.dsd .admin-tools select,.dsd .admin-tools input {width:auto;max-width:170px;padding:6px 9px;font-size:13px}
+.dsd .admin-tools input {width:73px}
+.dsd .admin-tools button {background:var(--hover);padding:7px 10px;color:var(--text)}
+.dsd .admin-body {flex:1;padding:clamp(14px,2.4cqw,38px);container:admin / inline-size}
+.dsd .admin-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:1090px;margin:0 auto;overflow-wrap:anywhere}
+.dsd .admin-intro {position:relative;isolation:isolate;overflow:hidden;padding:24px;border-radius:14px;background:#211e47;color:white}
+.dsd .admin-intro .sky {position:absolute;inset:0 0 0 auto;height:100%;width:55%;z-index:-1;mask-image:linear-gradient(to right,transparent,#000 64%)}
+.dsd .admin-intro small {color:#bfaeff}
+.dsd .admin-intro h1 {margin:4px 0 16px;font-size:26px;max-width:70%}
+.dsd .admin-intro .line {gap:16px;flex-wrap:wrap}
+.dsd .admin-intro span {display:flex;gap:6px;align-items:center;color:#e3defc;font-size:13px}
+.dsd .admin-grid {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.dsd .admin-box,.dsd button.admin-tile {background:var(--surface);border-radius:12px;border:1px solid var(--edge);padding:18px}
+.dsd .admin-box {display:flex;flex-direction:column;gap:12px;min-width:0}
+.dsd .admin-box button {align-self:flex-start;max-width:100%;text-align:left}
+.dsd .admin-box details {border-top:1px solid var(--edge);padding-top:10px}
+.dsd .admin-box summary {cursor:pointer;font-size:13px}
+.dsd .admin-box details p {margin:7px 0}
+.dsd .admin-message {white-space:pre-wrap;background:var(--base);padding:13px 15px;border-radius:8px;user-select:text}
+.dsd .admin-actions {flex-wrap:wrap}
+.dsd button.admin-tile {gap:14px;justify-content:start;text-align:left;color:var(--text);min-height:88px}
+.dsd button.admin-tile:hover {background:var(--raised);border-color:var(--lav)}
+.dsd .admin-tile b {font-weight:600;font-size:15px}
+.dsd .admin-tile p {margin-top:5px;font-weight:400}
+.dsd .admin-tile>svg {margin-left:auto;color:var(--muted)}
+.dsd .admin-tile i {width:39px;height:39px;background:var(--tint);color:var(--lav);border-radius:11px;display:grid;place-items:center;flex-shrink:0}
+.dsd .admin-tile i svg {width:21px;height:21px}
+.dsd .admin-tile:nth-child(3n+2) i {color:var(--good);background:color-mix(in srgb,var(--good) 10%,transparent)}
+.dsd .admin-tile:nth-child(3n) i {color:#e9a964;background:#e9a96418}
+@container admin (max-width:620px) {
+  .dsd .admin-grid {grid-template-columns:minmax(0,1fr)}
+  .dsd button.admin-tile {min-height:74px;padding:13px}
+  .dsd .admin-box,.dsd .admin-intro {padding:14px}
+}
+@container designer (max-width:759px) {
+  .dsd .admin-menu,.dsd .admin-tools small:first-child {display:none}
+  .dsd .admin-tools {padding:8px 12px}
+  .dsd .admin footer {font-size:11px;padding:0 10px}
+}
+.dsd .admin-box .line>select {flex:1}
+.dsd .admin-box .line>button {flex-shrink:0}
+.dsd .admin-box .line>button.primary,.dsd .admin-box .line>button.outline {align-self:center}
+.dsd .admin-box .warn,.dsd .admin-stack .warn {color:var(--danger)}
+.dsd .admin-box p.valid {color:var(--good)}
+.dsd .admin-box button {overflow-wrap:anywhere}
+.dsd .matrix {max-height:52vh;isolation:isolate}
+.dsd .matrix table {width:100%;border-spacing:3px;font-size:12px}
+.dsd .matrix th {padding:6px;min-width:91px;max-width:145px;font-weight:550;background:var(--surface)}
+.dsd .matrix th:first-child {position:sticky;left:0;text-align:left;min-width:125px;box-shadow:-4px 0 var(--surface)}
+.dsd .matrix thead th {position:sticky;top:0;z-index:1;box-shadow:0 -4px var(--surface);color:var(--muted)}
+.dsd .matrix thead th:first-child {z-index:2}
+.dsd .matrix th small {display:block;text-transform:uppercase;font-size:10px;letter-spacing:1px;color:var(--lav)}
+.dsd .matrix td {padding:0}
+.dsd .matrix button {width:100%;border-radius:5px}
+.dsd .matrix button.allow {color:var(--good);background:color-mix(in srgb,var(--good) 10%,var(--surface))}
+.dsd .matrix button.deny {color:var(--muted);background:var(--hover)}
+.dsd .matrix button:is(:hover,:focus-visible,[aria-pressed=true]) {outline:2px solid var(--lav);outline-offset:-2px}
+.dsd .matrix th svg {vertical-align:middle;margin-right:4px}
+.dsd .staff-help {background:var(--tint);padding:12px 16px;border-radius:10px;justify-content:space-between;flex-wrap:wrap}
+.dsd .staff-help p {color:var(--text)}
+.dsd .admin-stack>h3 {font-size:16px;margin-top:8px}
+.dsd .setup-grid small {display:block;margin-top:5px;color:var(--lav)}
+.dsd .setup-grid button:first-child i {color:var(--good);background:var(--hover)}
+.dsd .setup-grid button:first-child i:has(.lucide-triangle-alert) {color:#efb966}
+.dsd .exercise-list {background:var(--surface);border:1px solid var(--edge);border-radius:12px;overflow:hidden}
+.dsd .exercise-list button.admin-tile {width:100%;border:0;border-radius:0;padding:12px 18px;min-height:62px}
+.dsd .exercise-list button+button {border-top:1px solid var(--edge)}
+.dsd .exercise-list button>div {display:flex;flex:1;align-items:center;gap:12px}
+.dsd .exercise-list button b {min-width:110px;font-size:14px}
+.dsd .exercise-list button p {margin:0}
+.dsd .exercise-list i {width:33px;height:33px;border-radius:9px}
+.dsd .admin footer button {color:var(--lav)}
+@container admin (max-width:620px) {
+  .dsd .exercise-list button>div {display:grid;gap:4px}
+  .dsd .exercise-list button.admin-tile {padding:11px 12px}
+  .dsd .admin-intro .line {gap:8px}
+  .dsd .admin-intro span {font-size:12px}
+  .dsd .admin-intro .sky {opacity:.55}
+}
