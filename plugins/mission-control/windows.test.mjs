@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { linkWindows, windowActivity, buildBoard } from './main.js'
+import { linkWindows, windowActivity, buildBoard, orchestratorCatalog } from './main.js'
 
 const running = id => ({
   id, title: id, projectPath: '/project-' + id, agent: 'codex', status: 'running', updatedAt: 100,
@@ -78,4 +78,17 @@ test('two windows discover existing runs, route clicks, retain completed chats a
   await until(() => a.peers.value.get('other')?.length === 0)
   b.close()
   await until(() => !a.peers.value.has('other'))
+})
+
+test('waiting children stay visible and attached to their own orchestrator across windows', () => {
+  const parent = { ...running('lead'), team:{run:'one',persona:'lead'} }
+  const child = { ...running('check'), projectPath:parent.projectPath, parentId:parent.id }
+  child.messages[0].parts.push({ type:'approval', state:'pending', command:'private' })
+  const snapshot = windowActivity([parent,child], new Map())
+  assert.ok(!JSON.stringify(snapshot).includes('private'))
+  const threads = snapshot.map(row => ({...row, remoteWindow:'peer', messages:[]}))
+  const {byChat} = orchestratorCatalog([],threads)
+  assert.equal(byChat.get('check')?.id,'one')
+  const cards = buildBoard({threads}).flatMap(col => col.cards)
+  assert.equal(cards.find(card => card.thread.id === 'check')?.status,'waiting')
 })

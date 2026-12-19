@@ -7,13 +7,15 @@ A board of every agent chat in every open project. Each card is one chat and sho
 - what it is **doing right now**: a pending approval or question, the tool that is running, or its last words,
 - what it has **used**: tokens, the cost when the agent's CLI reports one, and how full its context window is.
 
-![Mission Control, grouped by status](screenshot.png)
+![A dedicated Mango team board with phase progress, tasks and member chats](screenshot.png)
 
-*Sample chats in Mango's browser preview.*
+*Sample run in a browser preview with simulated Mango data.*
 
-## Run insights in 1.5.0
+## Team boards and run insights in 1.5.0
 
-Select a run under **Mango Orchestrators** and expand **Run insights** below the team name. The progress bar counts completed phases and excludes skipped phases.
+A Mango run opens in **Team** view, with the lead and worker chats together. Each card shows the member’s role or name. Use **Board options** to group by status, project or agent. Each run remembers its own grouping during the session.
+
+Select a run under **Mango Orchestrators** and expand **Run insights** below the team name. The active phase opens automatically. The progress bar counts completed phases and excludes skipped phases.
 
 - Expand a phase to inspect its goal, checks, assignments, summary and review findings. Expand a task for its brief and reported result.
 - **Team workload** shows assignments across the run, including working and failed tasks. Chat filters do not change these counts.

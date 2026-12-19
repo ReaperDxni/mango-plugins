@@ -559,8 +559,8 @@ function runRoster(h, entry, chats, preview) {
       return h('div', { key:person.id, class:'mc-insight-person' }, [
         h('div', null, [
           h('strong', null, name),
-          (person.role || person.focus) && meta([person.role, person.focus].filter(Boolean).join(' · ')),
-          meta(assigned.length ? `${done} of ${assigned.length} ${assigned.length === 1 ? 'task' : 'tasks'} done` : 'No tasks assigned'),
+          h('span', { class:'mc-insight-total' }, assigned.length ? `${done} of ${assigned.length} ${assigned.length === 1 ? 'task' : 'tasks'} done` : 'No tasks assigned'),
+          (person.role || person.focus) && meta([person.role, !active.some(t => t.title === person.focus) && person.focus].filter(Boolean).join(' · ')),
           ...active.map(task => h('div', { key:task.id }, [
             badge(task.status, task.status === 'failed' ? 'Failed' : 'Working'),
             task.title && ' ' + task.title,
@@ -601,7 +601,7 @@ function comparator(sort, pinned, starts) {
 /**
  * Turn the chats into columns of cards.
  *   threads        every chat (archived ones too)
- *   groupBy        'status' | 'project' | 'agent'
+ *   groupBy        'status' | 'project' | 'agent' | 'team' (one Mango run)
  *   hiddenProjects project paths the person switched off
  *   query          search text
  *   showArchived   include archived chats
@@ -636,7 +636,8 @@ export function buildBoard({
   const cards = []
   for (const thread of visible) {
     const isChild = Boolean(thread.parentId) && ids.has(thread.parentId)
-    if (isChild && !showSubagents && !hasApproval(thread)) {
+    // A peer cannot send approval handles. Keep waiting children visible without losing their team.
+    if (isChild && !showSubagents && !hasApproval(thread) && !(thread.remoteWindow && thread.status === 'waiting')) {
       if (!children.has(thread.parentId)) children.set(thread.parentId, [])
       children.get(thread.parentId).push(thread)
     } else {
@@ -659,7 +660,9 @@ export function buildBoard({
   cards.sort(ordered)
 
   let columns
-  if (groupBy === 'project') {
+  if (groupBy === 'team') {
+    columns = cards.length ? [{ key:'team:chats', title:'Team chats', cards }] : []
+  } else if (groupBy === 'project') {
     const paths = [...new Set([...openProjects.filter(p => !hidden.has(p)), ...cards.map(c => c.thread.projectPath)])]
     columns = paths.map(path => ({
       key: `project:${path}`,
@@ -876,6 +879,15 @@ button.mc-sum:hover, button.mc-sum[aria-expanded="true"] { color: var(--fg); }
 .mc-pin svg { width: 13px; height: 13px; }
 .mc-recon { margin-top: var(--space-1); font-size: var(--text-xs); color: var(--ripe-waiting-fg); }
 .mc-card .mc-foot { font-variant-numeric: tabular-nums; justify-content: flex-end; }
+.mc-board[data-layout="team"][data-size="Medium"] { --mc-size: 235px; }
+.mc-board[data-layout="team"][data-size="Small"] { --mc-size: 205px; }
+/* Keep the cards reachable in shallow split panes with insights or settings open. */
+.mc-run-board:not(.mc-phone) { overflow-y:auto; }
+.mc-run-board:not(.mc-phone) .mc-layout { min-height:min(230px,55vh); }
+.mc-current-phase { color:var(--accent-ink); min-width:0; max-width:100%; }
+.mc-persona { display:inline-flex; align-items:center; gap:4px; max-width:55%; overflow:hidden; font-weight:550; color:var(--fg-subtle); }
+.mc-persona svg { width:13px; height:13px; flex:none; }
+.mc-persona[data-role="lead"] { color:var(--accent-ink); }
 .mc-ctx { height: 3px; border-radius: 2px; background: var(--line-soft); overflow: hidden; margin-top: 2px; }
 .mc-ctx > i { display: block; height: 100%; background: var(--fg-faint); border-radius: 2px; }
 .mc-ctx[data-high="true"] > i { background: var(--ripe-waiting); }
@@ -1314,7 +1326,7 @@ export function windowActivity(chats, starts, allowSettle = false) {
       team: t.team?.run ? { run:t.team.run, persona:t.team.persona } : undefined,
       canSettle: allowSettle && Boolean(settlementAction(t)),
       start: inPlay(t) ? starts.get(id) ?? runStart(t) : undefined,
-      parentId: hasApproval(t) ? undefined : parentId })
+      parentId })
   }
   return rows
 }
@@ -1561,7 +1573,8 @@ export function activate(mango) {
   const command = async (t, op, args) => {
     if (view.value.privacy || t.archived) throw Error('Chat unavailable in this window')
     if (op === 'search' && typeof args.query === 'string' && args.query.trim()) {
-      return localBoardChats(mango).filter(x => !x.archived && deepMatch(x, args.query)).map(x => x.id)
+      const scope = Array.isArray(args.ids) ? new Set(args.ids) : null
+      return localBoardChats(mango).filter(x => !x.archived && (!scope || scope.has(x.id)) && deepMatch(x, args.query)).map(x => x.id)
     }
     if (op === 'runs') {
       return t.messages.filter(m => !m.idle && m.role === 'agent' && (m.outcome || m.usage))
@@ -1863,10 +1876,11 @@ export function activate(mango) {
     props: ['ctx'],
     setup({ ctx } = {}) {
       const target = scoped ? ctx?.state || {} : null
+      const mangoBoard = target?.kind === 'mango'
       const key = scoped && target.kind + ':' + target.id
       if (scoped && !dashboardViews.has(key)) {
         dashboardViews.set(key, {
-          layout:ref({ groupBy:'status', query:'', hiddenProjects:[], hiddenGroups:[], collapsed:[],
+          layout:ref({ groupBy:mangoBoard ? 'team' : 'status', query:'', hiddenProjects:[], hiddenGroups:[], collapsed:[],
             order:{}, dashboard:false, showSubagents:true, showArchived:false, sort:'urgency' }),
           display:ref({ list:false, folded:false }), dismissed:ref(new Set()),
           focus:ref('all'), tag:ref(''), priority:ref(''), window:ref(''), period:ref('all'),
@@ -1974,13 +1988,20 @@ export function activate(mango) {
         if (!deep || privacy || !query.trim()) return
         let live = true
         const delay = setTimeout(async () => {
-          const sources = [...peers.value.values()].map(rows=>rows.find(t=>t.direct)).filter(Boolean)
-          const ids = await Promise.all(sources.map(t=>request(t,'search',{query}).catch(()=>[])))
-          if (live) remoteMatches.value = new Set(ids.flat())
+          // Send the filter only to windows holding this board's chats, once per window.
+          const sources = new Map()
+          for (const t of threads()) {
+            if (!t.remoteWindow || !t.direct) continue
+            if (!sources.has(t.remoteWindow)) sources.set(t.remoteWindow, { chat:t, ids:[] })
+            sources.get(t.remoteWindow).ids.push(t.id)
+          }
+          const results = await Promise.all([...sources.values()].map(({chat, ids}) =>
+            request(chat, 'search', {query, ids}).catch(() => [])))
+          if (live) remoteMatches.value = new Set(results.flat())
         }, 250)
         cleanup(() => { live = false; clearTimeout(delay) })
       }, { immediate:true })
-      const grouping = computed(() => phone.value ? 'status' : view.value.groupBy)
+      const grouping = computed(() => !phone.value ? view.value.groupBy : mangoBoard ? 'team' : 'status')
       const columns = computed(() =>
         buildBoard({
           threads: threads().filter(t => filtered(t) && !dismissed.value.has(t.id) && !dismissed.value.has(t.parentId)),
@@ -2755,8 +2776,8 @@ export function activate(mango) {
 
       const dashboardLink = (entry, col) => {
         if (!entry) return null
+        if (scoped || col.team) return null
         const badge = entry.readOnly ? h('span', { class:'mc-meta' }, 'Read-only') : null
-        if (scoped || col.team) return badge
         const label = entry.kind === 'mango' ? 'Mango Orchestrator' : entry.kind === 'mission' ? 'Plugin mission' : 'Provider-managed team'
         return line(action(label, () => openDashboard(entry)), badge,
           h('span', { class:'mc-heading', title:entry.name }, entry.name))
@@ -2772,6 +2793,8 @@ export function activate(mango) {
         const entry = catalog.value.byChat.get(id)
         const writable = !entry?.readOnly
         const option = writable && settlement(thread)
+        const persona = mangoBoard && entry?.run?.personas?.find(p =>
+          p.id === thread.team?.persona || entry.run.chats?.[p.id] === id)
         if (thread.remoteWindow) return h('div', {
           class: 'mc-card', key: id, role: 'button', tabindex: 0, 'data-status': status,
           onContextmenu: e => cardMenu(e, thread),
@@ -2861,7 +2884,10 @@ export function activate(mango) {
           ]),
           h('div', { class: 'mc-card-title', title: thread.title }, thread.title || 'Untitled chat'),
           h('div', { class: 'mc-details' }, [
-            h('span', { class: 'mc-project', title: thread.projectPath, style: {color:view.value.styles[thread.projectPath]} }, [
+            persona ? h('span', { class:'mc-persona', title:persona.focus || persona.name, 'data-role':persona.role }, [
+              h(Icon, { icon:persona.role === 'lead' ? 'network' : 'bot' }),
+              persona.name && persona.name !== thread.title ? persona.name : persona.role === 'lead' ? 'Lead' : 'Worker',
+            ]) : h('span', { class: 'mc-project', title: thread.projectPath, style: {color:view.value.styles[thread.projectPath]} }, [
               h(ProjectBadge, { path: thread.projectPath, size: 'sm' }),
               h('span', { class: 'mc-heading' }, labels.value.get(thread.projectPath)),
             ]),
@@ -3211,7 +3237,8 @@ export function activate(mango) {
         patch({ savedViews: [...savedViews.value.filter(v => v !== previous), entry] })
       }
       const loadView = entry => {
-        const { projects, query, groupBy, sort, showArchived, hiddenGroups } = entry
+        const { projects, query, sort, showArchived, hiddenGroups } = entry
+        const groupBy = !mangoBoard && entry.groupBy === 'team' ? 'status' : entry.groupBy
         const hiddenProjects = projects ? projectPaths.value.filter(path => !projects.includes(path)) : []
         if (projects && hiddenProjects.length === projectPaths.value.length) {
           mango.ui.toast({ title: 'Open a project from this view first', kind: 'warning' })
@@ -3480,7 +3507,7 @@ export function activate(mango) {
         if (scoped ? detailsOpen.value : missionsOpen.value) return h('div', {
           class: ['mc', phone.value && 'mc-phone', view.value.oled && 'mc-oled'],
           key: 'missions', onVnodeMounted: observeWidth, style: { '--mc-radius': view.value.radius + 'px' },
-        }, [renderMissions()])
+        }, [renderMissions(), review.value ? reviewDialog() : null])
         const usage = view.value.showSummary && mango.settings.get('showUsage') ? totals.value : null
 
         const summary = view.value.showSummary
@@ -3510,7 +3537,7 @@ export function activate(mango) {
               usage?.tokens ? formatTokens(usage.tokens) + ' tokens' : '',
             ].filter(Boolean).join(' · '))
           : null
-        return h('div', { onVnodeMounted:observeWidth, tabindex: -1, style:{'--mc-radius':view.value.radius+'px','--mc-spacing':view.value.spacing+'px'}, class: ['mc', phone.value && 'mc-phone', view.value.oled && 'mc-oled', view.value.highlights && 'mc-highlights', view.value.compact && 'mc-compact', !phone.value && view.value.dashboard && 'mc-dashboard'], onKeydown: onKey }, [
+        return h('div', { onVnodeMounted:observeWidth, tabindex: -1, style:{'--mc-radius':view.value.radius+'px','--mc-spacing':view.value.spacing+'px'}, class: ['mc', mangoBoard && 'mc-run-board', phone.value && 'mc-phone', view.value.oled && 'mc-oled', view.value.highlights && 'mc-highlights', view.value.compact && 'mc-compact', !phone.value && view.value.dashboard && 'mc-dashboard'], onKeydown: onKey }, [
           teamNav(),
           scoped && teamHeader(),
           team.value?.run && runInsights(h, team.value, runRoster(h, team.value, teamChats.value, openPreview)),
@@ -3534,7 +3561,7 @@ export function activate(mango) {
             role:'group', 'aria-label':'Board options',
           }, [
             'Group by',
-            seg([['status', 'Status'], ['project', 'Project'], ['agent', 'Agent']], view.value.groupBy, v => patch({ groupBy: v })),
+            seg([...(mangoBoard ? [['team', 'Team']] : []), ['status', 'Status'], ['project', 'Project'], ['agent', 'Agent']], view.value.groupBy, v => patch({ groupBy: v })),
             h('button', { type: 'button', class: 'mc-text-btn mc-display',
               'aria-expanded': String(displayOpen.value),
               onClick: () => {
@@ -3654,7 +3681,7 @@ export function activate(mango) {
                       ? h(Button, { variant: 'secondary', onClick: () => patch({ showArchived: true }) }, () => 'Show archived chats')
                       : h(Button, { variant: 'secondary', onClick: reset }, () => 'Reset filters and show groups'),
                   ])
-                : h('div', { class: 'mc-board', 'data-size': view.value.size }, shown.map(group)),
+                : h('div', { class: 'mc-board', 'data-size': view.value.size, 'data-layout':grouping.value }, shown.map(group)),
           ]),
         ])
       }
@@ -4967,9 +4994,14 @@ function runInsights(h, entry, roster) {
     ]),
     copy('Fixes', round.fixed),
   ]
+  const activePhase = planned.find(p => ['working','reviewing','fixing'].includes(p.status))
   const phaseRow = (phase, index) => {
     const tasks = phase.tasks || []
-    return h('details', { class:'mc-phase', key:phase.id }, [
+    return h('details', {
+      class:'mc-phase', key:phase.id,
+      // Open the initial working phase once. Live updates preserve the reader's choices.
+      onVnodeMounted:({el}) => { if (phase === activePhase) el.open = true },
+    }, [
       h('summary', {}, [
         h('strong', {}, (index + 1) + '. ' + phase.title),
         tasks.length ? meta(completed(tasks) + ' / ' + tasks.length + (tasks.length === 1 ? ' task' : ' tasks')) : null,
@@ -4992,6 +5024,7 @@ function runInsights(h, entry, roster) {
       h('strong', {}, 'Run insights'),
       planned.length ? h('progress', { class:'mc-insights-progress', max:planned.length, value:done, 'aria-label':progress }) : null,
       meta(progress),
+      activePhase && h('span', { class:'mc-heading mc-current-phase', title:activePhase.title }, activePhase.title),
     ]),
     h('div', { class:'mc-insights-body' }, [
       h('div', { class:'mc-insights-phases' }, [
@@ -5025,7 +5058,7 @@ const MISSION_CSS = `
 .mc-insights-progress { flex:0 1 160px; min-width:60px; height:6px; border:none; border-radius:var(--radius-pill); overflow:hidden; background:var(--line-soft); accent-color:var(--accent); }
 .mc-insights-progress::-webkit-progress-bar { background:var(--line-soft); }
 .mc-insights-progress::-webkit-progress-value { background:var(--accent); border-radius:inherit; }
-.mc-insights-body { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(280px,1fr); align-items:start; gap:var(--space-4); box-sizing:border-box; max-height:min(38vh,420px); overflow:auto; scrollbar-width:thin; padding:var(--space-3) var(--insight-pad); border-top:1px solid var(--line-soft); background:var(--bg-canvas); }
+.mc-insights-body { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(280px,1fr); align-items:start; gap:var(--space-4); box-sizing:border-box; max-height:min(43vh,460px); overflow:auto; scrollbar-width:thin; padding:var(--space-3) var(--insight-pad); border-top:1px solid var(--line-soft); background:var(--bg-canvas); }
 .mc-insights-phases, .mc-insights-team { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); }
 .mc-insights-body :is(h3,h4) { font-size:var(--text-sm); margin:0; font-weight:650; }
 .mc-phase, .mc-insight-person { background:var(--bg-panel); border:1px solid var(--line-soft); border-radius:var(--radius-md); }
@@ -5040,6 +5073,7 @@ const MISSION_CSS = `
 .mc-insights details > summary > strong { flex:1 1 9em; }
 .mc-phase > .mc-insight-meta { display:block; margin:var(--space-2) var(--space-3); }
 .mc-insight-person > div:first-child { flex:1 1 10em; }
+.mc-insight-total { margin-left:var(--space-2); color:var(--fg-muted); font-size:var(--text-xs); }
 .mc-insight-person .mc-text-btn { color:var(--accent-ink); padding:var(--space-1); border-radius:var(--radius-sm); }
 .mc-insight-person .mc-text-btn:hover { background:var(--accent-soft); }
 .mc-insight-person .mc-insight-state { margin-block:2px; }

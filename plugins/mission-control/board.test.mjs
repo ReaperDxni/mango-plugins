@@ -963,3 +963,51 @@ test('roster only previews the current conversation matching project, run and pe
     assert.equal(previews().length,0,id)
   }
 })
+
+test('assignment diffs open and close inside the dedicated mission details tab', async t => {
+  const role = 'Developer'
+  const mission = {
+    id:'release', version:1, owner:'main', status:'completed', events:[], decisions:[],
+    config:{ project:'/b', name:'Release', roles:[], agent:'codex', limit:1 },
+    tasks:[{ id:'task', chatId:'chat', role, kind:'work', paths:[], status:'completed', depends:[] }],
+    runs:[{ taskId:'task', chatId:'chat', replyId:'reply', role, files:['main.js'] }],
+  }
+  const b = board({
+    threads:[{ id:'chat', title:role, status:'working', projectPath:'/b', messages:[{ id:'reply', role:'agent',
+      parts:[{ type:'tool', tool:'edit', status:'ok', target:'main.js', diff:[{ kind:'add', text:'edited' }] }] }] }],
+    onDispose:fn => t.after(fn),
+    data:{ list:async collection => collection === 'missions' ? [{ id:mission.id, data:mission, rev:1 }] : [],
+      get:async () => null, write:async () => [] },
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  b.click('Missions')
+  b.fromDirectory('Release')
+  b.click('Team details')
+  b.click('Inspect assignment diffs')
+  const dialog = () => b.find(n => n.type === 'dialog' && n.props['aria-label'] === 'Reported file changes')
+  assert.ok(dialog())
+  dialog().props.onCancel()
+  assert.ok(!dialog())
+  assert.equal(b.find(n => n.type === 'h2').children,'Release')
+})
+
+test('Mango boards start with one team grid and keep grouping changes per run', async t => {
+  const b = await runBoards(t,[mangoRun('one','Build',{lead:'a',worker:'b'}),mangoRun('two','Test',{lead:'c'})],[
+    {id:'a',status:'running'}, {id:'b',status:'working'}, {id:'c',status:'working'},
+  ])
+  const group = key => b.find(n => n.props?.key === key)
+  b.openRun('one')
+  assert.ok(group('team:chats'))
+  assert.ok(b.card('a') && b.card('b') && !b.card('c'))
+  b.options()
+  b.click('Status')
+  assert.ok(group('status:running') && group('status:recent'))
+  b.openRun('two')
+  assert.ok(group('team:chats'))
+  assert.ok(!b.card('a') && !b.card('b') && b.card('c'))
+  b.openRun('one')
+  assert.ok(group('status:running'))
+  b.options()
+  b.click('Team')
+  assert.ok(group('team:chats'))
+})
