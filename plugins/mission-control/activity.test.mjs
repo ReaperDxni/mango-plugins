@@ -199,3 +199,20 @@ test('untitled chatless runs never fall back to the goal or prompt for a handoff
   assert.match(text, /draft/i)
   assert.doesNotMatch(text, /PRIVATE_SENTINEL|undefined/)
 })
+
+test('activity and handoff keep the original phase number after a skipped phase', () => {
+  const run = {
+    title:'Migration', status:'running',
+    phases:[
+      { id:'plan', title:'Plan', status:'done' },
+      { id:'import', title:'Import', status:'done', skipped:true },
+      { id:'export', title:'Export', status:'working' },
+    ],
+    events:[{ kind:'phase-started', at:123, phase:2 }],
+  }
+  assert.match(runActivity(run)[0].meta, /Phase 3.*Export/)
+  const text = runHandoff(run)
+  assert.match(text, /Phase 3.*Export/)
+  assert.match(text, /1\s*\/\s*2 phases/)
+  assert.doesNotMatch(text, /Import/)
+})

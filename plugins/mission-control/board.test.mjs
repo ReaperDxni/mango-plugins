@@ -1189,3 +1189,24 @@ test('native run tools follow live events and keep disclosure, filters and copy 
   assert.equal(b.warnings.at(-1).kind,'error')
   assert.deepEqual(b.calls,[])
 })
+
+test('Status launchers show real phase progress without counting skipped phases or inventing a plan', () => {
+  const working = mangoRun('work','Implementation',{})
+  working.phases = [
+    { id:'first', title:'Plan', status:'done' },
+    { id:'skip', title:'Removed', status:'done', skipped:true },
+    { id:'work', title:'Build', status:'working' },
+  ]
+  const planning = {...mangoRun('initial','New team',{}),phases:[]}
+  const b = board({threads:[],orchestrator:{runs:[working,planning]}})
+  const launch = () => b.find(hasClass('mc-launch-progress'))
+  const count = () => b.find(n => n.type === 'progress', launch()).props
+  assert.equal(b.all(hasClass('mc-launch-progress')).length,1)
+  assert.equal(count().max,2)
+  assert.equal(count().value,1)
+  assert.match(renderedText(launch()),/Build/)
+  working.phases[2].status = 'done'
+  assert.equal(count().value,2)
+  assert.doesNotMatch(renderedText(launch()),/Build/)
+  assert.equal(b.all(hasClass('mc-team-launch')).length,2)
+})

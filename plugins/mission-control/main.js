@@ -3295,7 +3295,10 @@ export function activate(mango) {
         const names = entry.run?.personas?.length
           ? entry.run.personas.map(p => p.name || p.role).filter(Boolean)
           : col.cards.map(c => c.thread.title).filter(Boolean)
-        const summary = [teamSummary(entry, item?.project), ...names].join(' · ')
+        const progress = phaseProgress(entry.run)
+        const summary = [teamSummary(entry, item?.project, progress), ...names].join(' · ')
+        const { planned:phases, activePhase:active, done:completed } = progress
+        const caption = active?.title || (completed === phases.length ? 'Phases complete' : 'Phase progress')
         const visible = visibleCards(col)
         const ids = visible.map(c => c.thread.id)
         return h('section', { class:'mc-group mc-team', key:col.key }, [
@@ -3306,6 +3309,10 @@ export function activate(mango) {
               h('strong', { class:'mc-heading', title }, title),
               h('span', { class:'mc-heading', title:summary }, summary),
             ]),
+            phases.length ? h('span', { class:'mc-launch-progress', title:caption }, [
+              h('span', { class:'mc-heading' }, caption),
+              h('progress', { class:'mc-insights-progress', max:phases.length, value:completed, 'aria-label':'Completed phases' }),
+            ]) : null,
             h('span', { class:'mc-m-open' }, 'Open Mission Control ↗'),
           ]),
           visible.length ? h('div', { class:'mc-cards' }, visible.map(c => card(c,col,ids))) : null,
@@ -5193,7 +5200,7 @@ export function activityTimeline(h, run, filters = {}, onFilter) {
       select('persona', 'Activity persona', [['all','Everyone'], ...activityPeople(run)]),
     ]),
     rows.length ? h('div', { class:'mc-activity-list', tabindex:0, role:'list', 'aria-label':'Recent activity' },
-      rows.map(row => h('div', { class:'mc-activity-row', role:'listitem', 'data-category':row.category }, [
+      rows.map(row => h('div', { class:'mc-activity-row', role:'listitem', 'data-category':row.category, 'data-kind':row.kind }, [
         h('time', { class:'mc-activity-time', title:row.at ? new Date(row.at).toLocaleString('en') : 'Time unavailable' },
           row.at ? time.format(row.at) : '—'),
         h('span', { class:'mc-activity-label' }, row.label),
@@ -5203,14 +5210,20 @@ export function activityTimeline(h, run, filters = {}, onFilter) {
   ])
 }
 
+// Progress excludes skipped work. Keep the original phase list for numbering and event indexes.
+function phaseProgress(run) {
+  const planned = Array.isArray(run?.phases) ? run.phases.filter(p => p && !p.skipped) : []
+  const activePhase = planned.find(p => ['working','reviewing','fixing'].includes(p.status))
+  return { planned, activePhase, done:planned.filter(p => p.status === 'done').length }
+}
+
 function runInsights(h, entry, roster) {
   const run = entry?.run
   if (entry?.kind !== 'mango' || !run?.id) return null
 
   const phases = run.phases || []
-  const planned = phases.filter(p => !p.skipped)
+  const { planned, done, activePhase } = phaseProgress(run)
   const completed = items => items.filter(item => item.status === 'done').length
-  const done = completed(planned)
   const name = id => run.personas?.find(p => p.id === id)?.name || id
   const meta = text => h('span', { class:'mc-insight-meta' }, text)
   const state = status => status ? h('span', { class:'mc-insight-state', 'data-state':status },
@@ -5236,7 +5249,6 @@ function runInsights(h, entry, roster) {
     ]),
     copy('Fixes', round.fixed),
   ]
-  const activePhase = planned.find(p => ['working','reviewing','fixing'].includes(p.status))
   const phaseRow = (phase, index) => {
     const tasks = phase.tasks || []
     return h('details', {
@@ -5340,12 +5352,11 @@ export async function copyRunHandoff(run) {
   await navigator.clipboard.writeText(runHandoff(run))
 }
 
-function teamSummary(entry, project = projectLabel(entry.project)) {
-  const phases = entry.run?.phases?.filter(p => !p.skipped)
+function teamSummary(entry, project = projectLabel(entry.project), { planned, done } = phaseProgress(entry.run)) {
   const state = entry.run?.archived ? 'Archived' : entry.status === 'working' ? 'Idle'
     : entry.status.charAt(0).toUpperCase() + entry.status.slice(1)
   return [entry.name !== project && project, state, entry.readOnly && 'Read-only',
-    phases?.length && phases.filter(p => p.status === 'done').length + ' / ' + phases.length + ' phases',
+    planned.length && done + ' / ' + planned.length + ' phases',
   ].filter(Boolean).join(' · ')
 }
 
@@ -5367,7 +5378,12 @@ const MISSION_CSS = `
 .mc-activity-row { display:grid; grid-template-columns:9em minmax(0,1fr); column-gap:var(--space-3); padding:var(--space-2) var(--space-3); border-inline-start:2px solid var(--line-soft); }
 .mc-activity-row:first-child { border-color:var(--accent); background:var(--bg-canvas); }
 .mc-activity-time, .mc-activity-meta { color:var(--fg-muted); font-size:var(--text-xs); }
-.mc-activity-time { font-variant-numeric:tabular-nums; grid-row:1 / span 2; }
+.mc-activity-time { display:flex; align-items:baseline; gap:var(--space-2); font-variant-numeric:tabular-nums; grid-row:1 / span 2; }
+.mc-activity-time::before { content:''; flex:none; width:6px; height:6px; border-radius:50%; background:var(--fg-faint); }
+.mc-activity-row:is([data-kind$="started"],[data-kind="resumed"]) .mc-activity-time::before { background:var(--ripe-running); }
+.mc-activity-row:is([data-kind$="done"],[data-kind="fixed"],[data-kind="built"]) .mc-activity-time::before { background:var(--ripe-done); }
+.mc-activity-row[data-kind$="failed"] .mc-activity-time::before { background:var(--ripe-error); }
+.mc-activity-row:is([data-kind="paused"],[data-kind="stopped"]) .mc-activity-time::before { background:var(--ripe-waiting); }
 .mc-activity-label { font-weight:550; }
 .mc-activity-meta { grid-column:2; }
 .mc-activity-empty { margin:0; padding:var(--space-3); text-align:center; color:var(--fg-muted); background:var(--bg-canvas); }
@@ -5512,6 +5528,11 @@ const MISSION_CSS = `
 .mc .mc-team-launch { min-width:0; text-align:left; font-family:inherit; border:1px solid var(--line-soft); background:var(--bg-panel); color:inherit; border-radius:var(--radius-lg); padding:14px; cursor:pointer; }
 .mc-team-launch:is(:hover,:focus-visible) { border-color:var(--accent-line); background:var(--bg-hover); }
 .mc-team-description { display:grid; min-width:0; gap:5px; flex:1; color:var(--fg-muted); }
+.mc-launch-progress { display:grid; gap:7px; grid-template-columns:minmax(0,1fr); flex:0 0 clamp(146px,18cqw,260px); margin-inline:var(--space-4); color:var(--fg-subtle); font-size:var(--text-xs); }
+.mc-launch-progress progress { display:block; width:100%; }
+@container (max-width:850px) {
+  .mc-launch-progress { display:none; }
+}
 .mc-team-description strong { font-size:var(--text-md); color:var(--fg); }
 .mc-team-kind { color:var(--accent-ink); font-size:var(--text-xs); font-weight:550; }
 @container (max-width:680px) {

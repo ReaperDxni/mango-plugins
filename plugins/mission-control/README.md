@@ -7,11 +7,13 @@ A board of every agent chat in every open project. Each card is one chat and sho
 - what it is **doing right now**: a pending approval or question, the tool that is running, or its last words,
 - what it has **used**: tokens, the cost when the agent's CLI reports one, and how full its context window is.
 
-![A dedicated Mango team board with phase progress, tasks and member chats](screenshot.png)
+![A dedicated Mango team board with activity, phase progress and member chats](screenshot.png)
 
 *Sample run in a browser preview with simulated Mango data.*
 
 ## Live activity and handoff in 1.7.0
+
+**All chats → Status** displays the active phase and a progress bar beside each planned Mango run on wide boards. The completed count excludes skipped phases. Phase numbers in the activity feed and copied handoff follow the original plan.
 
 Open a native run from **Mango Orchestrators**. Select **Activity** below **Run insights** to see the newest synced events first. Filter by category and team member together. Select **All activity** and **Everyone** to reset. Each tab keeps its own filters. The list scrolls independently and starts collapsed. It works without loaded chats and shows only the history Mango retains.
 
