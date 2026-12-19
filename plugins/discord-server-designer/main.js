@@ -13920,11 +13920,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (!enabled.success) throw new SetupError("Enable administration in discord-designer.json to use project settings.");
 		return enabled.data.administration;
 	}
-	async function readSamples(read, prefix, administration) {
-		const [permissions, threads] = await Promise.all([read(prefix + "config/permissions.json"), read(prefix + "config/threads.json")]);
+	async function readSamples(files, prefix, administration) {
+		const folder = prefix + "config";
+		const [permissions, entries] = await Promise.all([files.read(folder + "/permissions.json"), files.list(folder)]);
+		const entry = entries.find((file) => file.name === "threads.json");
+		if (entry?.isDir) throw new SetupError("Expected config/threads.json to be a file.");
+		const threads = entry ? parseThreads(await files.read(folder + "/threads.json")) : [];
 		return {
 			fixture: parsePermissions(permissions),
-			threads: parseThreads(threads),
+			threads,
 			options: administration
 		};
 	}
@@ -13933,7 +13937,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const [community, samples] = await Promise.allSettled([workspace.read(prefix + "config/community.json").then((text) => ({
 			text,
 			value: parseCommunity(text)
-		})), readSamples(workspace.read, prefix, administration)]);
+		})), readSamples(workspace, prefix, administration)]);
 		return {
 			community,
 			samples
@@ -13963,21 +13967,21 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (!impact.assignment.allowed) return "Verification role unavailable. " + impact.assignment.reason + ".";
 		return "";
 	}
-	async function saveCommunity(prefix, value, expected, config, read, write) {
-		const administration = await readOptions(read, prefix);
+	async function saveCommunity(prefix, value, expected, config, files, write) {
+		const administration = await readOptions(files.read, prefix);
 		const settings = parseCommunity(value);
 		if (settings.verification) {
-			const issue = verificationProblem(config, await readSamples(read, prefix, administration), settings.verification.roleId);
+			const issue = verificationProblem(config, await readSamples(files, prefix, administration), settings.verification.roleId);
 			if (issue) throw new SetupError(issue);
 		}
-		const disk = loadFile(await read(prefix + "config/server.json"));
+		const disk = loadFile(await files.read(prefix + "config/server.json"));
 		if (disk.legacy || format(disk.config) !== format(config)) throw new SetupError("Review and sync the server design before saving community settings.");
 		parseCommunity(expected);
 		validateSettings(disk.config, settings);
 		const path = prefix + "config/community.json";
-		if (await read(path) !== expected) throw new SetupError("Community file changed. Export your draft before reloading.");
+		if (await files.read(path) !== expected) throw new SetupError("Community file changed. Export your draft before reloading.");
 		await write(path, value);
-		if (await read(path) !== value) throw new SetupError("Save could not be verified. Check the community file.");
+		if (await files.read(path) !== value) throw new SetupError("Save could not be verified. Check the community file.");
 	}
 	function simulation(config, data, source) {
 		const { fixture, threads, options } = data;
@@ -21186,7 +21190,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				async saveCommunity(link, value, expected, config) {
 					const prefix = destination(this, link);
 					if (prefix === void 0) throw new Error("Invalid community destination.");
-					await saveCommunity(prefix, value, expected, config, read, write);
+					await saveCommunity(prefix, value, expected, config, this, write);
 				},
 				async replace(path, value, expected) {
 					await replaceChecked(path, value, expected, read, write);

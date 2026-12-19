@@ -132,6 +132,10 @@ export function checkBotDependencies(config: BotConfig, administration: BotAdmin
   if (config.modules.verification && !community.verification) {
     throw new SetupError('Add a verification rule with a rules channel and member role in config/community.json or disable verification.')
   }
+  const roleId = community.verification?.roleId
+  if (roleId && (administration.staffRoleIds.includes(roleId) || roleId === administration.testerRoleId)) {
+    throw new SetupError('Verification cannot assign staff or tester roles. Choose an ordinary member role in config/community.json.')
+  }
   try {
     planVerification(layout, community, { bot: false, accepted: false, roleIds: [] })
     planWelcome(layout, community, { bot: false, displayName: 'Alex' })
@@ -151,9 +155,11 @@ export function checkBotDependencies(config: BotConfig, administration: BotAdmin
   if (catalog) {
     try {
       const session = createMessageSession({ layout, community, fixture, threads, catalog })
-      for (const draft of session.messages) session.preview(draft.id, session.profiles[0]!)
+      for (const draft of session.messages) {
+        for (const profile of session.profiles) session.preview(draft.id, profile)
+      }
     } catch {
-      throw new SetupError('Check destinations, templates and onboarding references in config/messages.json.')
+      throw new SetupError('Check destinations, onboarding references and template limits for all profiles in config/messages.json.')
     }
   }
   return report.findings.filter(row => /^(WELCOME_|ONBOARDING_|VERIFICATION_|MESSAGE_|BOT_THREAD_)/.test(row.code))

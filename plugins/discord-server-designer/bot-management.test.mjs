@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readBotManagement } from './src/bot-management.ts'
+import { readAdministration, saveCommunity, simulation } from './src/administration.ts'
 
 const marker = 'discord-designer.json'
 const bot = 'config/bot.json'
@@ -223,4 +224,116 @@ test('delivery warnings omit payloads and stale optional references block the co
   files.delete('config/messages.json')
   files.set('config/threads.json', '{"version":1,"threads":[{"id":"sample","channelId":"removed","visibility":"public","memberIds":[]}]}')
   assert.equal((await load()).state, 'invalid-dependency')
+})
+
+const threadFile = 'config/threads.json'
+const scenario = { id: 'help', channelId: 'lobby', visibility: 'public', memberIds: [] }
+function administrationFixture(prefix = '') {
+  const project = fixture(prefix)
+  const { workspace, files } = project
+  const members = [{ id: 'visitor', roleIds: [] }, { id: 'helper', roleIds: ['guide'] }]
+  files.set(prefix + permissions, JSON.stringify({ ...samples, members }))
+  const expected = JSON.stringify({ version: 1, welcome, verification: { ...verification, rulesChannelId: 'lobby' } })
+  const reviewed = JSON.stringify({ version: 1, welcome, verification })
+  files.set(prefix + community, expected)
+  const writes = []
+  async function write(path, value) {
+    writes.push([path, value])
+    files.set(path, value)
+  }
+  const save = (value = reviewed) => saveCommunity(prefix, value, expected, layout, workspace, write)
+  return { ...project, writes, reviewed, save }
+}
+
+test('administration and verification saves support absent and valid thread scenarios in either root', async () => {
+  for (const prefix of ['', 'Example/']) {
+    for (const threads of [[], [scenario]]) {
+      const { workspace, files, calls, writes, reviewed, save, load } = administrationFixture(prefix)
+      if (threads.length) files.set(prefix + threadFile, JSON.stringify({ version: 1, threads }))
+      assert.equal((await load()).state, 'ready')
+      calls.length = 0
+      const result = await readAdministration(workspace, prefix)
+      assert.equal(result.samples.status, 'fulfilled')
+      assert.deepEqual(result.samples.value.threads, threads)
+      const session = simulation(layout, result.samples.value)
+      assert.deepEqual(session.profiles.map(profile => profile.staff), [false, true])
+      await save()
+      assert.deepEqual(writes, [[prefix + community, reviewed]])
+      assert.deepEqual(calls.filter(([op]) => op === 'list'), [['list', prefix + 'config'], ['list', prefix + 'config']])
+      assert.equal(calls.filter(([, path]) => path === prefix + threadFile).length, threads.length ? 2 : 0)
+      assert.deepEqual(calls.at(-1), ['read', prefix + community])
+      assert.equal((await load()).state, 'ready')
+    }
+  }
+})
+
+test('thread errors block both administration samples and verification saves without writing', async () => {
+  for (const failure of ['malformed', 'invalid', 'unreadable', 'directory', 'listing']) {
+    const { workspace, files, writes, save, calls } = administrationFixture()
+    if (failure === 'malformed') files.set(threadFile, '{')
+    if (failure === 'invalid') files.set(threadFile, '{"version":1,"threads":[{}]}')
+    if (failure === 'directory') files.set(threadFile + '/child.json', '{}')
+    if (failure === 'listing') workspace.list = async () => { throw Error('Listing failed') }
+    if (failure === 'unreadable') {
+      files.set(threadFile, JSON.stringify({ version: 1, threads: [scenario] }))
+      const read = workspace.read
+      workspace.read = async path => {
+        if (path === threadFile) throw Error('Read failed')
+        return read(path)
+      }
+    }
+    const result = await readAdministration(workspace, '')
+    assert.equal(result.community.status, 'fulfilled', failure)
+    assert.equal(result.samples.status, 'rejected', failure)
+    await assert.rejects(save(), { message: result.samples.reason.message })
+    assert.deepEqual(writes, [], failure)
+    if (failure === 'directory') assert.ok(!calls.some(([, path]) => path === threadFile))
+  }
+})
+
+test('a verification save rechecks new thread references and still enforces role and file checks', async () => {
+  const { workspace, files, writes, save, reviewed } = administrationFixture()
+  assert.equal((await readAdministration(workspace, '')).samples.status, 'fulfilled')
+  files.set(threadFile, JSON.stringify({ version: 1, threads: [{ ...scenario, channelId: 'removed' }] }))
+  await assert.rejects(save(), /Invalid thread parent/)
+  files.delete(threadFile)
+  await assert.rejects(save(reviewed.replace('"member"', '"guide"')), /staff/)
+  files.set(community, files.get(community) + ' ')
+  await assert.rejects(save(), /Community file changed/)
+  files.set(server, JSON.stringify({ ...layout, server: { name: 'Updated', description: '' } }))
+  await assert.rejects(save(), /sync the server design/)
+  files.set(marker, '{}')
+  await assert.rejects(save(), /Enable administration/)
+  assert.deepEqual(writes, [])
+})
+
+test('Bot Management and Onboarding both exclude staff and tester roles without elevated permissions', async () => {
+  const { files, load, reviewed, save, writes } = administrationFixture()
+  const original = files.get(community)
+  for (const role of ['guide', 'tester']) {
+    const draft = reviewed.replace('"member"', JSON.stringify(role))
+    files.set(community, draft)
+    const result = await load()
+    assert.equal(result.state, 'invalid-dependency')
+    assert.match(result.message, /ordinary member role in config\/community\.json/)
+    files.set(community, original)
+    await assert.rejects(save(draft), /staff, tester/)
+    assert.equal((await load()).state, 'ready')
+  }
+  assert.deepEqual(writes, [])
+})
+
+test('the linked project checks rendered message limits independently of profile order', async () => {
+  const { files, load } = fixture()
+  files.set('config/messages.json', JSON.stringify({
+    version: 1, templates: [{ id: 'notice', content: 'a'.repeat(1996) + '{member}' }],
+    messages: [{ id: 'sample', templateId: 'notice', label: 'News', channelId: 'rules' }],
+  }))
+  for (const ids of [['one', 'second_profile'], ['second_profile', 'one'], [], ['one']]) {
+    const members = ids.map(id => ({ id, roleIds: [] }))
+    files.set(permissions, JSON.stringify({ ...samples, members }))
+    const result = await load()
+    assert.equal(result.state, ids.length === 1 ? 'ready' : 'invalid-dependency')
+    if (result.state !== 'ready') assert.match(result.message, /config\/messages\.json/)
+  }
 })

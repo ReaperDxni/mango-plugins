@@ -48,17 +48,22 @@ async function readOptions(read: Workspace['read'], prefix: string) {
   if (!enabled.success) throw new SetupError('Enable administration in discord-designer.json to use project settings.')
   return enabled.data.administration
 }
-async function readSamples(read: Workspace['read'], prefix: string, administration: Options): Promise<Samples> {
-  const [permissions, threads] = await Promise.all([
-    read(prefix + 'config/permissions.json'), read(prefix + 'config/threads.json'),
+type SampleFiles = Pick<Workspace, 'read' | 'list'>
+async function readSamples(files: SampleFiles, prefix: string, administration: Options): Promise<Samples> {
+  const folder = prefix + 'config'
+  const [permissions, entries] = await Promise.all([
+    files.read(folder + '/permissions.json'), files.list(folder),
   ])
-  return { fixture: parsePermissions(permissions), threads: parseThreads(threads), options: administration }
+  const entry = entries.find(file => file.name === 'threads.json')
+  if (entry?.isDir) throw new SetupError('Expected config/threads.json to be a file.')
+  const threads = entry ? parseThreads(await files.read(folder + '/threads.json')) : []
+  return { fixture: parsePermissions(permissions), threads, options: administration }
 }
 export async function readAdministration(workspace: Workspace, prefix: string) {
   const administration = await readOptions(workspace.read, prefix)
   const [community, samples] = await Promise.allSettled([
     workspace.read(prefix + 'config/community.json').then(text => ({ text, value: parseCommunity(text) })),
-    readSamples(workspace.read, prefix, administration),
+    readSamples(workspace, prefix, administration),
   ])
   return { community, samples }
 }
@@ -87,25 +92,25 @@ export function verificationProblem(config: Config, data: Samples, roleId: strin
 
 export async function saveCommunity(
   prefix: string, value: string, expected: string, config: Config,
-  read: Workspace['read'], write: (path: string, text: string) => Promise<void>,
+  files: SampleFiles, write: (path: string, text: string) => Promise<void>,
 ) {
-  const administration = await readOptions(read, prefix)
+  const administration = await readOptions(files.read, prefix)
   const settings = parseCommunity(value)
   if (settings.verification) {
-    const data = await readSamples(read, prefix, administration)
+    const data = await readSamples(files, prefix, administration)
     const issue = verificationProblem(config, data, settings.verification.roleId)
     if (issue) throw new SetupError(issue)
   }
-  const server = await read(prefix + 'config/server.json')
+  const server = await files.read(prefix + 'config/server.json')
   const disk = loadFile(server)
   if (disk.legacy || format(disk.config) !== format(config))
     throw new SetupError('Review and sync the server design before saving community settings.')
   parseCommunity(expected)
   validateSettings(disk.config, settings)
   const path = prefix + 'config/community.json'
-  if (await read(path) !== expected) throw new SetupError('Community file changed. Export your draft before reloading.')
+  if (await files.read(path) !== expected) throw new SetupError('Community file changed. Export your draft before reloading.')
   await write(path, value)
-  if (await read(path) !== value) throw new SetupError('Save could not be verified. Check the community file.')
+  if (await files.read(path) !== value) throw new SetupError('Save could not be verified. Check the community file.')
 }
 
 export function simulation(config: Config, data: Samples, source?: string) {

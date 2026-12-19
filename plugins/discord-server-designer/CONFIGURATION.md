@@ -61,7 +61,7 @@ These optional project files remain separate from the server layout and legacy e
 
 - `config/community.json` holds a welcome destination and a template of up to 2,000 characters, with optional verification. Supported substitutions are `{member}`, `{server}` and `{channel:ID}`. Channel IDs must resolve to unrestricted, non-NSFW text or announcement channels. Posting restrictions produce a preview warning.
 - `config/permissions.json` contains baseline permissions, a highest-first role hierarchy including every server role and `@bot`, sample members and optional channel overrides. Include an empty `overwrites` array if no exceptions apply. See [permission validation](engine/core/permission-fixture.ts).
-- `config/threads.json` contains sample thread scenarios. Use `{"version":1,"threads":[]}` for none. See [thread validation](engine/core/thread-permissions.ts).
+- `config/threads.json` is optional. Omit it or use `{"version":1,"threads":[]}` for no thread scenarios. Administration checks the `config` directory when loading samples and again before saving a verification rule. A failed directory listing, a folder named `threads.json` or an unreadable or invalid file blocks both checks. See [thread validation](engine/core/thread-permissions.ts).
 
 Example community settings for a layout containing the referenced IDs
 

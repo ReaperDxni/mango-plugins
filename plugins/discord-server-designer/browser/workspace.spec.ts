@@ -72,6 +72,9 @@ test.beforeEach(async ({ page }) => {
             }
           },
           async list(path) {
+            if (path === host.root + '/config') return Object.keys(host.files)
+              .filter(file => file.startsWith(path + '/'))
+              .map(file => ({ name: file.slice(path.length + 1), isDir: false }))
             if (path === host.root+'/observations') return [
               {name:'before.observation.json',isDir:false},{name:'../secret.observation.json',isDir:false},
               {name:'wrong.json',isDir:false},{name:'folder.observation.json',isDir:true}]
@@ -482,10 +485,10 @@ test('matrix explains timeouts across profiles and updates after the clock advan
   expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
 })
 
-test('verification checks role overrides again at save and preserves the draft', async ({page}) => {
+async function prepareVerification(page: Page, withThreads: boolean) {
   await openBot(page, true)
   await expect(workspace(page)).toHaveText('Linked')
-  await page.evaluate(() => {
+  await page.evaluate(includeThreads => {
     const h = (window as any).host
     const put = (name:string,value:unknown) => h.files[h.root+'/'+name+'.json'] = JSON.stringify(value)
     const layout = JSON.parse(h.files[h.root+'/config/server.json'])
@@ -498,9 +501,9 @@ test('verification checks role overrides again at save and preserves the draft',
     put('config/permissions',{ version:1,everyone:['ViewChannel','SendMessages','ReadMessageHistory'],
       roles:[{id:'@bot',permissions:['ManageRoles']},{id:'helpers',permissions:[]},{id:'player',permissions:[]}],
       members:[{id:'reader',roleIds:[]}],overwrites:[] })
-    put('config/threads',{ version:1, threads:[] })
+    if (includeThreads) put('config/threads',{ version:1, threads:[] })
     h.change(h.root)
-  })
+  }, withThreads)
   await expect(page.getByText('Office',{exact:true}).first()).toBeVisible()
   await button(page,'Administration').click()
   await button(page,'Onboarding').click()
@@ -509,6 +512,30 @@ test('verification checks role overrides again at save and preserves the draft',
   await expect(page.getByLabel('Member role').locator('[value=helpers]')).toBeDisabled()
   await page.getByLabel(/Accept #bulletins/).check()
   await expect(page.getByText('Player · assigned')).toBeVisible()
+}
+
+test('verification loads and saves without a thread file and rejects malformed scenarios on reload', async ({ page }) => {
+  await prepareVerification(page, false)
+  await button(page, 'Review settings').click()
+  await button(page, 'Save reviewed settings').click()
+  await expect(page.getByText('Saved and verified config/community.json.')).toBeVisible()
+  expect(await page.evaluate(() => {
+    const h = (window as any).host
+    return [h.writes.map(path => path.slice(h.root.length)), JSON.parse(h.files[h.writes[0]]).verification,
+      h.reads.some(path => path.endsWith('/threads.json'))]
+  })).toEqual([['/config/community.json'], { rulesChannelId: 'news', roleId: 'player' }, false])
+  await page.evaluate(() => {
+    const h = (window as any).host
+    h.files[h.root + '/config/threads.json'] = '{'
+  })
+  await button(page, 'Reload').click()
+  await button(page, 'Discard and reload').click()
+  await button(page, 'Tickets').click()
+  await expect(page.getByText('Simulation paused')).toBeVisible()
+})
+
+test('verification checks role overrides again at save and preserves the draft', async ({page}) => {
+  await prepareVerification(page, true)
   await button(page,'Review settings').click()
   await page.evaluate(() => {
     const h = (window as any).host

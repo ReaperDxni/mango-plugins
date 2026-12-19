@@ -79,7 +79,7 @@ export function activate(mango: MangoPluginApi) {
       async saveCommunity(link, value, expected, config) {
         const prefix = destination(this, link)
         if (prefix === undefined) throw new Error('Invalid community destination.')
-        await saveCommunity(prefix, value, expected, config, read, write)
+        await saveCommunity(prefix, value, expected, config, this, write)
       },
       async replace(path, value, expected) {
         await replaceChecked(path, value, expected, read, write)
