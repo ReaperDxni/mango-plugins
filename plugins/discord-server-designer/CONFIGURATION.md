@@ -76,6 +76,44 @@ Example community settings for a layout containing the referenced IDs
 }
 ```
 
+## Bot management files
+
+Bot management uses the active project's linked version 1 `config/server.json`. The same paths apply inside a matching wrapper directory. To opt in, set these fields in `discord-designer.json` next to the `config` directory. Replace the sample role IDs with existing layout IDs. The staff list must contain at least one role. The tester role is optional. Use distinct IDs for every role. Both the marker and module file are limited to 8192 UTF-8 bytes each.
+
+```json
+{
+  "autoLink": true,
+  "botManagement": true,
+  "administration": {
+    "staffRoleIds": ["guide"],
+    "testerRoleId": "tester"
+  }
+}
+```
+
+Omit `botManagement` or set it to `false` to keep using auto-link and administration without reading a bot file. The marker cannot choose a path. Unlinked drafts, legacy links and links to other workspaces do not participate.
+
+The only module file is `config/bot.json`. Version 1 requires exactly seven boolean switches. This example disables tickets and leaves the other six offline modules enabled.
+
+```json
+{
+  "version": 1,
+  "modules": {
+    "welcome": true,
+    "verification": true,
+    "tickets": false,
+    "moderation": true,
+    "events": true,
+    "polls": true,
+    "playtesting": true
+  }
+}
+```
+
+Unknown or duplicate keys, missing switches, unsupported versions and strings such as `"false"` are invalid. Keep welcome and verification settings in [the community file](#administration-files). Enabling verification requires a rules channel and a member role. Existing role and channel references must resolve against the saved layout, including channel placeholders in the welcome template. Module switches do not grant Discord permissions or establish a live connection.
+
+The read-only adapter also requires the permission profiles in `config/permissions.json`. It validates `config/threads.json` and `config/messages.json` when present. Message references to threads require the matching scenarios. Simulated delivery warnings include remediation advice and omit draft contents. The adapter shares its parser and dependency checks with the bot. Visual controls and saving are pending.
+
 ## Simulation files
 
 A version 1 `simulation.json` contains `offline: true`, the server name, an ordered roster and a list of successful actions including changes to the clock. Each roster entry records the sample ID, staff and tester flags, rank, protection and initial timeout state. A restore requires the same server name and roster. It replays up to 2,000 actions in a new exercise and rejects invalid input before prompting to replace the open exercise. The file limit is 800,000 UTF-8 bytes.

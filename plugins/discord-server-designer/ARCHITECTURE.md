@@ -29,6 +29,10 @@ The sync tool also copies the bot application's offline session into `engine/pra
 
 `ServerComparison.vue` keeps a loaded observation and reviewed links for the current project in memory. The shared observation validator and offline reconciliation planner run against copies. The synced setup helper only feeds an in-memory simulator here. The sync allowlist excludes Discord REST clients, live setup and credential loading.
 
+## Bot Management
+
+The read-only adapter in `src/bot-management.ts` checks the active V1 link and opt-in before reading any bot settings. The synced core parser and community audit accept only data. They validate saved references and return simulated delivery issues without persisting message content. No project data enters the engine snapshot. The adapter preserves the exact module text for review and keeps no state between calls.
+
 ## File synchronization
 
 Each linked local project stores its root, relative JSON path, format and two SHA-256 fingerprints. One tracks the last linked text, the other the normalized representation in its original format. Compare the normalized file and draft against the last shared representation. Identical versions converge, local edits require review, file-only changes can reload and divergent edits block writes. Recheck the exact reviewed text before saving and verify the result after writing. The adapter refreshes Git status and disposes event listeners on unmount. It never polls.

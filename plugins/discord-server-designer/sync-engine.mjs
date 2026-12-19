@@ -7,8 +7,8 @@ if (!root) throw new Error('Provide the path to the bot repository.')
 const files = {
   core: ['errors', 'legacy', 'schema', 'permission-model', 'permission-fixture', 'permissions',
     'thread-permissions', 'security', 'compare', 'compatibility', 'setup', 'simulator',
-    'snapshot', 'reconcile', 'observation'],
-  community: ['index', 'activities', 'applications'],
+    'snapshot', 'reconcile', 'observation', 'bot'],
+  community: ['index', 'activities', 'applications', 'message-catalog', 'messages', 'bot'],
   moderation: ['index'],
   tickets: ['index'],
 }
@@ -18,6 +18,9 @@ for (const [pkg, names] of Object.entries(files)) {
     const file = 'discord-' + pkg + '/src/' + name + '.ts'
     let source = await readFile(join(root, 'packages', file), 'utf8')
     source = source.replaceAll("'@reaperdxni/discord-core'", "'../core/index.ts'")
+      .replaceAll("'@reaperdxni/discord-core/bot'", "'../core/bot.ts'")
+      .replaceAll("'@reaperdxni/discord-core/permissions'", "'../core/permissions.ts'")
+      .replaceAll("'@reaperdxni/discord-core/security'", "'../core/security.ts'")
     // The host project also checks indexed access. These lookups follow explicit
     // length checks, matched capture groups or parallel arrays built by the evaluator.
     for (const key of ['counts[index]', 'issues[0]', 'matches[0]', 'roles[0]', 'targets[i]',
