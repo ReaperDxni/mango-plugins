@@ -37,7 +37,8 @@ test.beforeEach(async ({ page }) => {
         root: '/active',
         writes: [],
         docs: {},
-        recent: null,
+        storage: {},
+        reads: [],
       })
       let tab
       plugin.activate({
@@ -53,7 +54,7 @@ test.beforeEach(async ({ page }) => {
           },
           navItems: noop,
         },
-        storage: { get: () => host.recent, set: (_, id) => (host.recent = id) },
+        storage: { get: (key) => host.storage[key], set: (key, id) => (host.storage[key] = id) },
         workspace: { activeProject: () => host.root, openFile: (path) => (host.opened = path) },
         git: {
           async refresh(root) {
@@ -70,6 +71,8 @@ test.beforeEach(async ({ page }) => {
             }
           },
           async list(path) {
+            if (path === host.root && host.files[path + '/discord-designer.json'])
+              return [{ name: 'discord-designer.json', isDir: false }, { name: 'config', isDir: true }]
             return path === '/active'
               ? [
                   { name: 'data', isDir: true },
@@ -79,6 +82,7 @@ test.beforeEach(async ({ page }) => {
               : [{ name: 'community.json', isDir: false }]
           },
           async read(path) {
+            host.reads.push(path)
             if (!Object.hasOwn(host.files, path)) throw Error('Missing')
             return host.files[path]
           },
@@ -216,4 +220,59 @@ test('local edits survive Mango file events, blocked conversion, and another wor
   await expect(button(page, 'Save reviewed changes')).toHaveCount(0)
   await expect(button(page, 'Open in Mango')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+async function openBot(page: Page, enabled: boolean, valid = true) {
+  await page.evaluate(({ enabled, valid }) => {
+    const host = (window as any).host
+    host.root = 'env://host/box/home/agent/work/Example Bot'
+    host.files[host.root + '/discord-designer.json'] = JSON.stringify({ autoLink: enabled })
+    host.files[host.root + '/config/server.json'] = valid ? JSON.stringify({
+      version: 1, server: { name: 'Example Guild', description: '' }, roles: [],
+      categories: [{ id: 'public', name: 'Public', access: 'standard', roles: [],
+        channels: [{ id: 'news', name: 'bulletins', type: 'text' }] }],
+    }) : '{'
+    host.mount()
+  }, { enabled, valid })
+}
+
+test('an opted-in environment opens the V1 file, preserves an edited draft and honors unlink', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 760 })
+  await expect(workspace(page).locator('span')).toBeVisible()
+  await openBot(page, true)
+  await expect(workspace(page)).toHaveText('Linked')
+  await expect(page.getByTitle('Switch project')).toContainText('Example Guild')
+  await page.getByLabel('Channel name').fill('updates')
+  await page.getByLabel('Channel name').press('Enter')
+  await expect(workspace(page)).toHaveText('Review changes')
+  await page.evaluate(() => (window as any).host.mount())
+  await expect(workspace(page)).toHaveText('Review changes')
+  await expect(page.getByLabel('Channel name')).toHaveValue('updates')
+  await workspace(page).click()
+  await button(page, 'Save reviewed changes').click()
+  await expect(workspace(page)).toHaveText('Linked')
+  await button(page, 'Unlink file').click()
+  await button(page, 'Unlink and keep draft').click()
+  await expect(workspace(page)).toHaveText('Workspace')
+  await page.evaluate(() => (window as any).host.mount())
+  await expect(workspace(page)).toHaveText('Workspace')
+  expect(await page.evaluate(() => {
+    const h = (window as any).host
+    return [Object.keys(h.docs).length, h.writes, JSON.parse(h.files[h.writes[0]]).categories[0].channels[0]]
+  })).toEqual([2, ['env://host/box/home/agent/work/Example Bot/config/server.json'],
+    { id: 'news', name: 'updates', type: 'text' }])
+})
+
+test('disabled auto-link skips the configuration and malformed V1 never replaces a draft', async ({ page }) => {
+  await openBot(page, false)
+  await expect(workspace(page)).toHaveText('Workspace')
+  expect(await page.evaluate(() => (window as any).host.reads)).toEqual([
+    'env://host/box/home/agent/work/Example Bot/discord-designer.json',
+  ])
+  await openBot(page, true, false)
+  await expect(page.getByRole('alert')).toContainText('config/server.json')
+  await expect(page.getByTitle('Switch project')).toContainText('Orbit Community')
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+  await openBot(page, true)
+  await expect(workspace(page)).toHaveText('Linked')
 })

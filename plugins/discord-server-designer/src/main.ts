@@ -21,14 +21,14 @@ export function activate(mango: MangoPluginApi) {
         pending.delete(request)
       }
     },
-    recent: () => mango.storage.get<string>('recent'),
-    remember: (id) => mango.storage.set('recent', id),
+    recent: (key = 'recent') => mango.storage.get<string>(key),
+    remember: (id, key = 'recent') => mango.storage.set(key, id),
   }
   mango.onBeforeClose(async () => {
     await Promise.allSettled([...pending])
   })
   function workspace(root: string): Workspace | undefined {
-    if (!root || root.startsWith('env://')) return
+    if (!root) return
     function absolute(path: string, folder = false) {
       if (mango.workspace.activeProject() !== root) throw new Error('Inactive workspace.')
       return resolvePath(root, path, folder)

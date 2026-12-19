@@ -14,8 +14,8 @@ export interface Entry {
 export interface Storage {
   load(): Promise<Entry[]>
   save(project: Project, revision: number): Promise<number>
-  recent(): string | undefined
-  remember(id: string): void
+  recent(key?: string): string | undefined
+  remember(id: string, key?: string): void
 }
 export function starter(name: string, template: string): Config {
   if (template === 'Empty')

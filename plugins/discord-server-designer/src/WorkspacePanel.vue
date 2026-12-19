@@ -266,6 +266,7 @@ function openFile() {
     class="outline workspace-trigger"
     :class="{ warn: link && (error || state === 'conflict' || state === 'incoming'), linked: state === 'synced' }"
     :title="link ? label + ' · ' + link.path : 'Link a workspace file'"
+    :aria-label="label"
     @click="show"
   >
     <component :is="link && (error || state === 'conflict') ? TriangleAlert : Link2" /><span>{{ label }}</span>

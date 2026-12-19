@@ -24,7 +24,11 @@ test('workspace paths stay project relative and exclude hidden or unsafe names',
   assert.equal(safeName('..'), false)
   assert.equal(resolvePath('/open/', 'sub/my file.json'), '/open/sub/my file.json')
   assert.equal(resolvePath('C:\\Work', 'sub/b.json'), 'C:\\Work/sub/b.json')
-  assert.throws(() => resolvePath('env://remote', 'server.json'))
+  const root = 'env://host/dev/home/agent/work/Bot Project'
+  assert.equal(resolvePath(root, 'config/server.json'), root + '/config/server.json')
+  assert.throws(() => resolvePath(root, '../server.json'))
+  for (const bad of ['env://remote', 'env:///dev/project', 'env://host/../home', 'env://host/dev/../bot'])
+    assert.throws(() => resolvePath(bad, 'server.json'))
 })
 test('compares disk and draft against the last successful checkpoint', async () => {
   const base = starter('Server', 'Minimal')
@@ -107,4 +111,20 @@ test('review compares the file to the draft using stable IDs', () => {
     'Edit category “Community” access',
     'Rename channel “general” to “other”',
   ])
+})
+
+test('auto-link looks only in the project or a single same-named wrapper folder', async () => {
+  const { autoLinkTarget } = await import('./src/workspace.ts')
+  const workspace = {
+    root: 'env://host/dev/work/My Bot',
+    list: async folder => folder === '' ? [{ name: 'My Bot', isDir: true }]
+      : [{ name: 'discord-designer.json', isDir: false }],
+    read: async path => {
+      assert.equal(path, 'My Bot/discord-designer.json')
+      return '{"autoLink":true,"file":"../wrong.json"}'
+    },
+  }
+  assert.equal((await autoLinkTarget(workspace)).path, 'My Bot/config/server.json')
+  workspace.list = async () => [{ name: 'Other', isDir: true }]
+  assert.equal(await autoLinkTarget(workspace), undefined)
 })

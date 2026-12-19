@@ -6,13 +6,21 @@ Plan a Discord server in an offline Mango tab. Create projects, arrange channels
 
 1. In Mango 0.4.2 or newer, open **Settings → Plugins → Browse**. If needed, use **Add repository** with `https://github.com/ReaperDxni/mango-plugins`. Refresh the list and choose **Install** on **Discord Server Designer**. For local development, use **Add local folder** and select the folder containing this README and `mango-plugin.json`.
 2. Open a Mango project. Use the layers icon in the tool strip, run **Open Discord Server Designer** from the command palette or type `/discord-designer` in a chat. The command only opens the tab.
-3. On first launch the designer creates an editable **Orbit Community** example. Use **+** beside the project selector for a separate project. Choose Minimal, Community or Empty. The selector also lets you duplicate a project.
+3. By default, on first launch the designer creates an editable **Orbit Community** example. Use **+** beside the project selector for a separate project. Choose Minimal, Community or Empty. The selector also lets you duplicate a project.
 
 The checked-in module and stylesheet are ready to use. No package installation or server is needed in Mango.
 
-## Link a workspace file (0.2.0)
+## Open a bot project automatically (0.3.0)
 
-1. Open a local Mango project and launch the designer. Select **Workspace** (the chain icon in narrow tabs). Browse to your server JSON, including files in subfolders. Opening a file creates a linked designer project or selects the existing link. **Open another file** keeps the first project intact. For a new draft use **Create linked file** and review the new version 1 file before confirming.
+To opt in, place `discord-designer.json` containing `{ "autoLink": true }` next to the repository's `config` directory. Open that repository as a Mango project, then open the designer. This works in local and Mango environment projects with file access. The designer also recognizes a same-named checkout inside a wrapper folder if it is the only visible directory or JSON entry. Stick to one project root so your drafts stay together.
+
+The first visit opens the existing linked draft or creates one from **config/server.json** (version 1). Look for **Linked** in the toolbar. On later visits the tab remembers your selection for that workspace, including a draft you explicitly unlinked. Use **Workspace** to link it again. A missing or invalid configuration leaves existing drafts intact. Fix the file and reopen the tab. Removing the opt-in file stops automatic discovery. Use **Unlink file** to detach an existing link.
+
+Opening the tab never writes to the workspace or starts the bot. After saving reviewed changes, run the bot's offline checks to load the updated file.
+
+## Link a workspace file manually
+
+1. Open a Mango project and launch the designer. Select **Workspace** (the chain icon in narrow tabs). Browse to your server JSON, including files in subfolders. Opening a file creates a linked designer project or selects the existing link. **Open another file** keeps the first project intact. For a new draft use **Create linked file** and review the new version 1 file before confirming.
 2. Edit the structure normally. **Saved locally** refers to your draft. Select **Review changes** for a resource summary and both JSON documents. **Save reviewed changes** replaces the linked file in its original format and refreshes Mango's Git status. No Git commit or push runs. Review Git Changes and keep backups.
 3. To work with an agent, select **Linked → Copy agent prompt**. Paste it into a Mango chat in the same project and add your request, for example “Create a private Beta category for Testers.” The prompt contains the relative path and editing instructions. You choose whether to send it. Use **Open in Mango** for manual file edits.
 4. The active linked project checks its file on opening, Mango file and project events, and window focus. Agent edits and branch changes can trigger these events. A clean, idle draft reloads automatically. Unsaved editor buffers are invisible to the plugin. Save in the editor first. Use **Refresh** in the link dialog if an external editor generated no Mango event.
@@ -28,7 +36,7 @@ The active Mango project root must match the link. Links stay local to the desig
 - **Roles** edits custom role names and order. The built-in @everyone role is fixed. Category settings assign roles to access presets. These presets describe intent. They do not measure effective access.
 - **JSON** opens a version 1 editor for the current configuration. **Validate and apply** replaces the configuration as one undoable edit. Select the validation badge for structural warnings. Invalid changes are rejected.
 - Use the toolbar or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z with the designer focused outside a text field. Each project has up to 50 undo steps during the tab session. The last valid draft persists locally. Unapplied field text, open dialogs and undo stacks do not persist.
-- **Export** previews the JSON. Download or copy it, or use **Save to workspace** in a local Mango project. This last action creates a new file under the displayed project root and refreshes Git status. Review the file in Changes before committing. A desktop webview may handle file downloads differently from Chromium. Copy and workspace save are independent alternatives.
+- **Export** previews the JSON. Download or copy it, or use **Save to workspace** in a Mango project. This last action creates a new file under the displayed project root and refreshes Git status. Review the file in Changes before committing. A desktop webview may handle file downloads differently from Chromium. Copy and workspace save are independent alternatives.
 
 ## Scope and limitations
 

@@ -18,6 +18,24 @@ export interface Workspace {
   subscribe(handler: () => void): () => void
 }
 
+// The opt-in file cannot supply a path. Also recognize a checkout in a
+// same-named wrapper folder without searching other projects or recursing.
+export async function autoLinkTarget(workspace: Workspace) {
+  const marker = 'discord-designer.json'
+  const rootName = workspace.root.split(/[\\/]/).at(-1)
+  let entries = await workspace.list('')
+  let prefix = ''
+  if (rootName && entries.length === 1 && entries[0]!.isDir && entries[0]!.name === rootName) {
+    entries = await workspace.list(rootName)
+    prefix = rootName + '/'
+  }
+  if (!entries.some((entry) => !entry.isDir && entry.name === marker)) return
+  const options = JSON.parse(await workspace.read(prefix + marker))
+  if (options?.autoLink !== true) return
+  const path = prefix + 'config/server.json'
+  return { path, key: 'recent.' + (await digest(resolvePath(workspace.root, path))) }
+}
+
 export function safeName(name: string) {
   return (
     !!name &&
@@ -27,12 +45,10 @@ export function safeName(name: string) {
 }
 
 export function resolvePath(root: string, relative: string, folder = false) {
-  if (
-    !root ||
-    root.startsWith('env://') ||
-    !(root.startsWith('/') || /^[a-z]:[\\/]/i.test(root) || root.startsWith('\\\\'))
-  )
-    throw new InputError('Open a local Mango project first.')
+  const environment = /^env:\/\/[^/\\]+\/[^/\\]+\/[^\\]*$/u.test(root) &&
+    root.slice(6).split('/').every((part) => part !== '.' && part !== '..')
+  if (!(environment || root.startsWith('/') || /^[a-z]:[\\/]/i.test(root) || root.startsWith('\\\\')))
+    throw new InputError('Open a Mango project first.')
   if (!relative && folder) return root
   if (relative.length > 3000 || !relative.split('/').every(safeName) || (!folder && !/\.json$/i.test(relative)))
     throw new InputError('Choose a JSON file inside the current project.')

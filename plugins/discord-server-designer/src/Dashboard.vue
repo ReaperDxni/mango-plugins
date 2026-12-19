@@ -60,6 +60,7 @@ import './design.css'
 const props = defineProps<{ store: Storage; workspace?: Workspace }>()
 const { active, current, config, projects, saving, error, invalid, persist, select, add, update, history, bind } = useEditor(
   props.store,
+  props.workspace,
 )
 const id = ref('')
 const tab = ref('Structure')

@@ -218,10 +218,11 @@
 .dsd .workspace-tools {flex-wrap:wrap}
 .dsd .workspace-body .alert {border-radius:8px;font-size:13px;color:#ffced0}
 @container designer (max-width:1090px) {
-  .dsd .toolbar button.workspace-trigger span {display:none}
-}
-@container designer (max-width:900px) {
   .dsd .toolbar .brand b {display:none}
+}
+@container designer (min-width:480px) {
+  .dsd .toolbar button.outline.workspace-trigger span {display:block}
+  .dsd .toolbar button.workspace-trigger {flex-shrink:0}
 }
 .dsd .workspace-summary {background:var(--base);border:1px solid var(--edge);border-radius:8px;font-size:13px;padding:10px 12px}
 .dsd .workspace-summary summary {cursor:pointer;font-weight:550}

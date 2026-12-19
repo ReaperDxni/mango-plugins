@@ -214,11 +214,28 @@ var designer = (function(exports, vue) {
 		}, null, 2) + "\n";
 	}
 	// src/workspace.ts
+	async function autoLinkTarget(workspace) {
+		const marker = "discord-designer.json";
+		const rootName = workspace.root.split(/[\\/]/).at(-1);
+		let entries = await workspace.list("");
+		let prefix = "";
+		if (rootName && entries.length === 1 && entries[0].isDir && entries[0].name === rootName) {
+			entries = await workspace.list(rootName);
+			prefix = rootName + "/";
+		}
+		if (!entries.some((entry) => !entry.isDir && entry.name === marker)) return;
+		if (JSON.parse(await workspace.read(prefix + marker))?.autoLink !== true) return;
+		const path = prefix + "config/server.json";
+		return {
+			path,
+			key: "recent." + await digest(resolvePath(workspace.root, path))
+		};
+	}
 	function safeName(name) {
 		return !!name && !/^[. ]|[. ]$|[\/\\:*?"<>|\p{Cc}\p{Cf}]/u.test(name) && !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name);
 	}
 	function resolvePath(root, relative, folder = false) {
-		if (!root || root.startsWith("env://") || !(root.startsWith("/") || /^[a-z]:[\\/]/i.test(root) || root.startsWith("\\\\"))) throw new InputError("Open a local Mango project first.");
+		if (!(/^env:\/\/[^/\\]+\/[^/\\]+\/[^\\]*$/u.test(root) && root.slice(6).split("/").every((part) => part !== "." && part !== "..") || root.startsWith("/") || /^[a-z]:[\\/]/i.test(root) || root.startsWith("\\\\"))) throw new InputError("Open a Mango project first.");
 		if (!relative && folder) return root;
 		if (relative.length > 3e3 || !relative.split("/").every(safeName) || !folder && !/\.json$/i.test(relative)) throw new InputError("Choose a JSON file inside the current project.");
 		return root.replace(/[\\/]$/, "") + "/" + relative;
@@ -1857,7 +1874,7 @@ var designer = (function(exports, vue) {
 		};
 	}
 	// src/WorkspacePanel.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$3 = ["title"];
+	var _hoisted_1$3 = ["title", "aria-label"];
 	var _hoisted_2$3 = {
 		key: 0,
 		class: "workspace-body"
@@ -2160,6 +2177,7 @@ var designer = (function(exports, vue) {
 						linked: state.value === "synced"
 					}]),
 					title: link.value ? label.value + " · " + link.value.path : "Link a workspace file",
+					"aria-label": label.value,
 					onClick: show
 				}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(link.value && (error.value || state.value === "conflict") ? (0, vue.unref)(TriangleExclamationPoint) : (0, vue.unref)(LinkHorizontal)))), (0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(label.value), 1)], 10, _hoisted_1$3), (0, vue.createElementVNode)("dialog", {
 					ref_key: "dialog",
@@ -2397,7 +2415,12 @@ var designer = (function(exports, vue) {
 		return issues;
 	}
 	// src/editor.ts
-	function useEditor(store) {
+	function useEditor(store, workspace) {
+		let recentKey;
+		let closed = false;
+		(0, vue.onUnmounted)(() => {
+			closed = true;
+		});
 		const sessions = /* @__PURE__ */ new Map();
 		const active = (0, vue.shallowRef)();
 		const error = (0, vue.ref)("");
@@ -2424,7 +2447,7 @@ var designer = (function(exports, vue) {
 		function select(id) {
 			active.value = sessions.get(id);
 			try {
-				store.remember(id);
+				store.remember(id, recentKey);
 			} catch {
 				error.value = "Could not remember the last project.";
 			}
@@ -2458,12 +2481,44 @@ var designer = (function(exports, vue) {
 			active.value[method]();
 			persist();
 		}
+		async function openDefault(workspace) {
+			const target = await autoLinkTarget(workspace);
+			if (!target || closed) return false;
+			const { key, path } = target;
+			const last = store.recent(key);
+			const remembered = last && sessions.get(last)?.value;
+			const existing = [...sessions.values()].find(({ value }) => value.link?.root === workspace.root && value.link.path === path);
+			const project = remembered && (!remembered.link || remembered.link.root === workspace.root) ? remembered : existing?.value;
+			if (project) {
+				recentKey = key;
+				select(project.id);
+				return true;
+			}
+			const text = await workspace.read(path);
+			const { config, legacy } = loadFile(text);
+			if (legacy) throw new Error("Auto-link requires version 1.");
+			const draft = create(config.server.name, config);
+			draft.link = await baseline(workspace.root, path, false, text, config);
+			if (closed) return false;
+			recentKey = key;
+			add(draft);
+			return true;
+		}
 		(0, vue.onMounted)(async () => {
 			try {
 				const entries = await store.load();
 				for (const entry of entries) {
 					entry.project.config = validate(entry.project.config);
 					sessions.set(entry.project.id, session(store, entry));
+				}
+				if (closed) return;
+				if (workspace) {
+					try {
+						if (await openDefault(workspace)) return;
+					} catch {
+						error.value = "Could not open the default workspace configuration. Check discord-designer.json and config/server.json, then reopen the tab.";
+					}
+					if (closed) return;
 				}
 				const recent = store.recent();
 				if (entries.length) select(recent && sessions.has(recent) ? recent : entries[0].project.id);
@@ -2959,7 +3014,7 @@ var designer = (function(exports, vue) {
 		},
 		setup(__props) {
 			const props = __props;
-			const { active, current, config, projects, saving, error, invalid, persist, select, add, update, history, bind } = useEditor(props.store);
+			const { active, current, config, projects, saving, error, invalid, persist, select, add, update, history, bind } = useEditor(props.store, props.workspace);
 			const id = (0, vue.ref)("");
 			const tab = (0, vue.ref)("Structure");
 			const sidebar = (0, vue.ref)(false);
@@ -3741,14 +3796,14 @@ var designer = (function(exports, vue) {
 					pending.delete(request);
 				}
 			},
-			recent: () => mango.storage.get("recent"),
-			remember: (id) => mango.storage.set("recent", id)
+			recent: (key = "recent") => mango.storage.get(key),
+			remember: (id, key = "recent") => mango.storage.set(key, id)
 		};
 		mango.onBeforeClose(async () => {
 			await Promise.allSettled([...pending]);
 		});
 		function workspace(root) {
-			if (!root || root.startsWith("env://")) return;
+			if (!root) return;
 			function absolute(path, folder = false) {
 				if (mango.workspace.activeProject() !== root) throw new Error("Inactive workspace.");
 				return resolvePath(root, path, folder);

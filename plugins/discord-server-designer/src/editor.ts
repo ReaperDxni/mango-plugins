@@ -1,9 +1,12 @@
-import type { Link } from './workspace'
-import { computed, onMounted, ref, shallowRef, triggerRef } from 'vue'
+import { autoLinkTarget, baseline, loadFile, type Link, type Workspace } from './workspace'
+import { computed, onMounted, onUnmounted, ref, shallowRef, triggerRef } from 'vue'
 import { create, session, starter, type Project, type Storage } from './projects'
 import { InputError, validate, type Config } from './model.ts'
 
-export function useEditor(store: Storage) {
+export function useEditor(store: Storage, workspace?: Workspace) {
+  let recentKey: string | undefined
+  let closed = false
+  onUnmounted(() => { closed = true })
   type Session = ReturnType<typeof session>
   const sessions = new Map<string, Session>()
   const active = shallowRef<Session>()
@@ -33,7 +36,7 @@ export function useEditor(store: Storage) {
   function select(id: string) {
     active.value = sessions.get(id)
     try {
-      store.remember(id)
+      store.remember(id, recentKey)
     } catch {
       error.value = 'Could not remember the last project.'
     }
@@ -64,12 +67,48 @@ export function useEditor(store: Storage) {
     active.value![method]()
     persist()
   }
+  async function openDefault(workspace: Workspace) {
+    const target = await autoLinkTarget(workspace)
+    if (!target || closed) return false
+    const { key, path } = target
+    const last = store.recent(key)
+    const remembered = last && sessions.get(last)?.value
+    const existing = [...sessions.values()].find(({ value }) =>
+      value.link?.root === workspace.root && value.link.path === path,
+    )
+    // Keep an explicit project selection, including a draft unlinked by the user.
+    const project = remembered && (!remembered.link || remembered.link.root === workspace.root)
+      ? remembered : existing?.value
+    if (project) {
+      recentKey = key
+      select(project.id)
+      return true
+    }
+    const text = await workspace.read(path)
+    const { config, legacy } = loadFile(text)
+    if (legacy) throw new Error('Auto-link requires version 1.')
+    const draft = create(config.server.name, config)
+    draft.link = await baseline(workspace.root, path, false, text, config)
+    if (closed) return false
+    recentKey = key
+    add(draft)
+    return true
+  }
   onMounted(async () => {
     try {
       const entries = await store.load()
       for (const entry of entries) {
         entry.project.config = validate(entry.project.config)
         sessions.set(entry.project.id, session(store, entry))
+      }
+      if (closed) return
+      if (workspace) {
+        try {
+          if (await openDefault(workspace)) return
+        } catch {
+          error.value = 'Could not open the default workspace configuration. Check discord-designer.json and config/server.json, then reopen the tab.'
+        }
+        if (closed) return
       }
       const recent = store.recent()
       if (entries.length) select(recent && sessions.has(recent) ? recent : entries[0]!.project.id)

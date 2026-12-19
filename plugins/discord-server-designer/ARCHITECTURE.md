@@ -27,7 +27,7 @@ File baselines stay outside undo history. Undoing an incoming reload creates a l
 ## Incremental delivery
 
 1. **Foundation, delivered.** Offline document model, local projects, built plugin, validation, legacy import/export, preview and automated tests.
-2. **Visual designer, partially delivered.** Basic structure and role editing, drag ordering, inspector, undo and autosave work. Next add multiselect, bulk edits, role metadata, richer templates and custom artwork. Version 0.2 adds persistent file links, conflict detection and automatic refresh through Mango file events.
+2. **Visual designer, partially delivered.** Basic structure and role editing, drag ordering, inspector, undo and autosave work. Next add multiselect, bulk edits, role metadata, richer templates and custom artwork. Version 0.2 adds persistent file links, conflict detection and automatic refresh through Mango file events. Version 0.3 adds opt-in V1 discovery, workspace-specific project selection and Mango environment paths.
 3. **Permissions and simulation.** Model overwrites and members separately from access presets. Test owner, administrator, role combinations and category synchronization against [Discord permissions](https://docs.discord.com/developers/topics/permissions). Add explanations, a matrix and View As.
 4. **Content.** Add validated messages, embeds, onboarding and local previews.
 5. **Review and recovery.** Compare stable IDs across snapshots, classify risks, export plans and support restore points. Explore agent-reviewed patches via explicit chat drafts and Git diffs. The current slash command opens the tab. There is no automatic agent conversation, skill installation, Git commit or GitHub operation.
