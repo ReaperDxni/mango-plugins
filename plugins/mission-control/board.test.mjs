@@ -1155,3 +1155,37 @@ test('Status shows one launcher per synced running team even without loaded work
   assert.equal(launchers(board({...state,view:{hiddenProjects:['/a']}})).length,2)
   assert.equal(launchers(board({...state,view:{groupBy:'project'}})).length,0)
 })
+
+test('native run tools follow live events and keep disclosure, filters and copy scoped to the tab', async t => {
+  const first = mangoRun('first','First',{})
+  const second = mangoRun('second','Second',{},'/a')
+  const b = await runBoards(t,[first,second],[])
+  const control = name => b.find(hasClass(name))
+  assert.equal(control('mc-run-tools-panel'),undefined)
+  b.openRun('first')
+  assert.equal(control('mc-activity'),undefined)
+  control('mc-activity-toggle').props.onClick()
+  b.find(n => n.props?.['aria-label'] === 'Activity category').props.onChange({ target:{ value:'task' } })
+  first.events.push({ at:1, kind:'started' },{ at:2, kind:'task-started' })
+  assert.equal(b.all(hasClass('mc-activity-row')).length,1)
+  b.openRun('second')
+  assert.equal(control('mc-activity'),undefined)
+  const original = Object.getOwnPropertyDescriptor(globalThis,'navigator')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis,'navigator',original)
+    else delete globalThis.navigator
+  })
+  let copied
+  const clipboard = { writeText:text => { copied = text } }
+  Object.defineProperty(globalThis,'navigator',{ configurable:true, value:{ clipboard } })
+  await b.click('Copy handoff')
+  assert.match(copied,/Second/)
+  assert.doesNotMatch(copied,/First/)
+  assert.equal(b.warnings.at(-1).kind,'success')
+  b.openRun('first')
+  assert.equal(b.find(n => n.props?.['aria-label'] === 'Activity category').props.value,'task')
+  clipboard.writeText = async () => { throw Error('Denied') }
+  await b.click('Copy handoff')
+  assert.equal(b.warnings.at(-1).kind,'error')
+  assert.deepEqual(b.calls,[])
+})

@@ -3093,6 +3093,30 @@ export function activate(mango) {
         }, [h('span', { class: 'mc-pip', 'aria-hidden': 'true' }), label])
       }
 
+      // Each native tab owns its disclosure and filters, independent of synced run updates.
+      const activityOpen = ref(false)
+      const activityFilters = ref({})
+      const runTools = run => h('div', { class:'mc-run-tools-panel' }, [
+        h('button', {
+          type:'button', class:'mc-activity-toggle', 'aria-expanded':String(activityOpen.value),
+          onClick:() => { activityOpen.value = !activityOpen.value },
+        }, 'Activity · ' + (run.events?.length || 0)),
+        h('button', {
+          type:'button', class:'mc-handoff', title:'Copy this run’s progress and next steps',
+          onClick:async () => {
+            try {
+              await copyRunHandoff(run)
+              mango.ui.toast({ title:'Handoff copied', kind:'success', timeout:2500 })
+            } catch {
+              mango.ui.toast({ title:'Could not copy handoff', kind:'error' })
+            }
+          },
+        }, 'Copy handoff'),
+        activityOpen.value && activityTimeline(h, run, activityFilters.value, (key, value) => {
+          activityFilters.value = { ...activityFilters.value, [key]:value }
+        }),
+      ])
+
       const runQuery = ref(null)
       const runFilter = ref('all')
       const favoriteIds = ref(new Set())
@@ -3656,6 +3680,7 @@ export function activate(mango) {
           teamNav(),
           scoped && teamHeader(),
           team.value?.run && runInsights(h, team.value, runRoster(h, team.value, teamChats.value, openPreview)),
+          mangoBoard && team.value?.run?.id && runTools(team.value.run),
           phone.value ? phoneHeader(projects,selected,hasFilters,summary) : h('div', { class: 'mc-top' }, [
             !scoped && h('div', { class: 'mc-title' }, 'Mission Control'),
             summary,
@@ -5105,6 +5130,79 @@ export function orchestratorCatalog(missions, chats, runs = [], store) {
   return { entries, byChat, children }
 }
 
+const activityKinds = {
+  started:['run','Run started'], planned:['run','Plan created'], checked:['run','Goal checked'],
+  paused:['run','Run paused'], resumed:['run','Run resumed'], stopped:['run','Run stopped'],
+  done:['run','Run completed'], failed:['run','Run failed'],
+  'phase-started':['phase','Phase started'], built:['phase','Build completed'], 'phase-done':['phase','Phase completed'],
+  assigned:['task','Tasks assigned'], 'task-started':['task','Task started'], 'task-done':['task','Task completed'],
+  'task-failed':['task','Task failed'], 'work-stopped':['task','Work stopped'],
+  reviewed:['review','Review recorded'], fixed:['review','Fixes applied'], deferred:['review','Findings deferred'],
+  message:['message','Message received'], steered:['message','Feedback processed'],
+}
+
+function activityPeople(run) {
+  const people = new Map()
+  for (const p of Array.isArray(run?.personas) ? run.personas : []) {
+    if (typeof p?.id === 'string' && p.id) people.set(p.id, typeof p.name === 'string' && p.name.trim() || 'Team member')
+  }
+  return people
+}
+
+// Mango logs titles rather than task IDs. A failure also includes private report text.
+// Only display a title from the referenced phase, never the log line itself.
+function activityTask(phase, event) {
+  if (!Array.isArray(phase?.tasks)) return ''
+  const tasks = phase.tasks.filter(t => typeof t?.title === 'string' && t.title.trim() &&
+    (!event.persona || t.persona === event.persona))
+  const match = tasks.find(t => t.title === event.text) ||
+    (event.kind === 'task-failed' && typeof event.text === 'string' &&
+      tasks.filter(t => event.text.startsWith(t.title + ': ')).sort((a,b) => b.title.length - a.title.length)[0])
+  return match?.title || (!event.text && event.persona && tasks.length === 1 ? tasks[0].title : '')
+}
+
+export function runActivity(run, { category = 'all', persona = 'all' } = {}) {
+  const people = activityPeople(run)
+  const events = Array.isArray(run?.events) ? run.events : []
+  // Events are appended in order. Newer entries win ties within the same engine tick.
+  return events.filter(e => typeof e?.kind === 'string' && e.kind).reverse().flatMap(e => {
+    const [group, action] = Object.hasOwn(activityKinds, e.kind) ? activityKinds[e.kind] : ['run','Run updated']
+    const id = typeof e.persona === 'string' ? e.persona : ''
+    if ((category !== 'all' && group !== category) || (persona !== 'all' && id !== persona)) return []
+    const index = Number.isSafeInteger(e.phase) && e.phase >= 0 ? e.phase : null
+    const phase = index !== null && Array.isArray(run.phases) ? run.phases[index] : null
+    const phaseName = index === null ? '' : ['Phase ' + (index + 1), typeof phase?.title === 'string' && phase.title].filter(Boolean).join(' · ')
+    const task = e.kind.startsWith('task-') && group === 'task' ? activityTask(phase, e) : ''
+    const meta = [id && (people.get(id) || 'Former team member'), phaseName].filter(Boolean).join(' · ')
+    const at = Number.isFinite(e.at) && e.at > 0 && e.at <= 8640000000000000 ? e.at : 0
+    return [{ at, kind:e.kind, category:group, persona:id, label:task ? action + ' · ' + task : action, meta }]
+  }).sort((a,b) => b.at - a.at)
+}
+
+export function activityTimeline(h, run, filters = {}, onFilter) {
+  const rows = runActivity(run, filters)
+  const select = (key, label, options) => h('select', {
+    class:'mc-filter', 'aria-label':label, value:filters[key] || 'all',
+    onChange:e => onFilter(key, e.target.value),
+  }, options.map(([value, name]) => h('option', { value }, name)))
+  const time = new Intl.DateTimeFormat('en', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23' })
+  return h('div', { class:'mc-activity' }, [
+    h('div', { class:'mc-activity-filters' }, [
+      select('category', 'Activity category', [['all','All activity'], ['run','Run'], ['phase','Phases'],
+        ['task','Tasks'], ['review','Reviews'], ['message','Messages']]),
+      select('persona', 'Activity persona', [['all','Everyone'], ...activityPeople(run)]),
+    ]),
+    rows.length ? h('div', { class:'mc-activity-list', tabindex:0, role:'list', 'aria-label':'Recent activity' },
+      rows.map(row => h('div', { class:'mc-activity-row', role:'listitem', 'data-category':row.category }, [
+        h('time', { class:'mc-activity-time', title:row.at ? new Date(row.at).toLocaleString('en') : 'Time unavailable' },
+          row.at ? time.format(row.at) : '—'),
+        h('span', { class:'mc-activity-label' }, row.label),
+        h('span', { class:'mc-activity-meta' }, row.meta),
+      ]))) : h('div', { class:'mc-activity-empty', role:'status' },
+      runActivity(run).length ? 'No activity matches these filters.' : 'No activity yet.'),
+  ])
+}
+
 function runInsights(h, entry, roster) {
   const run = entry?.run
   if (entry?.kind !== 'mango' || !run?.id) return null
@@ -5182,6 +5280,66 @@ function runInsights(h, entry, roster) {
   ])
 }
 
+// The board's fallback name can contain a goal or project path. Copy only display labels.
+export function runHandoff(run) {
+  const records = items => Array.isArray(items) ? items.filter(item => item && typeof item === 'object') : []
+  const label = (value, fallback, limit = 80) => {
+    if (typeof value !== 'string' || /[\\/]/.test(value)) return fallback
+    return clip(value.split(/[\r\n]/,1)[0],limit) || fallback
+  }
+  const status = ['draft','running','paused','failed','done'].includes(run?.status) ? run.status : 'unknown'
+  const phases = records(run?.phases).filter(p => !p.skipped)
+  const done = phases.filter(p => p.status === 'done').length
+  const current = phases.find(p => p.status !== 'done')
+  const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's')
+  const id = label(run?.id,'',40)
+  const lines = [
+    label(run?.title,'Untitled run') + (id ? ' (' + id + ')' : '') + ' · ' + status + (run?.archived ? ' · archived' : ''),
+    done + '/' + count(phases.length,'phase') + ' complete',
+  ]
+  const tasks = records(current?.tasks)
+  const work = ['working','failed','pending'].flatMap(state => tasks.filter(t => t.status === state))
+  if (current) {
+    const state = ['working','reviewing','fixing','pending'].includes(current.status) ? ' · ' + current.status : ''
+    lines.push('Phase ' + (run.phases.indexOf(current) + 1) + ' — ' + label(current.title,'Untitled phase') + state)
+    const people = records(run.personas)
+    for (const task of work.slice(0,4)) {
+      const owner = people.find(p => p.id && p.id === task.persona)
+      lines.push('- ' + label(task.title,'Untitled task') + ' — ' + label(owner?.name,'Unknown owner',32) + ' (' + task.status + ')')
+    }
+    if (work.length > 4) lines.push('Plus ' + count(work.length - 4,'more task'))
+  }
+  const reviews = phases.flatMap(p => records(p.rounds)).flatMap(r => records(r.reviews))
+  const findings = reviews.flatMap(r => records(r.findings))
+  const open = findings.filter(f => f.status === 'open').length
+  const deferred = findings.filter(f => f.status === 'deferred').length
+  const incomplete = reviews.filter(r => r.verdict === 'incomplete').length
+  const failed = phases.flatMap(p => records(p.tasks)).filter(t => t.status === 'failed').length
+  const counts = [failed && count(failed,'failed task'), open && count(open,'open finding'),
+    deferred && count(deferred,'deferred finding'), incomplete && count(incomplete,'incomplete review')].filter(Boolean)
+  if (counts.length) lines.push(counts.join(' · '))
+
+  let next = 'Check the run status in Mango.'
+  if (status === 'paused') next = 'Check the pause reason in Mango and resume when ready.'
+  if (status === 'failed') next = 'Inspect the failure in Mango, resolve the cause and retry.'
+  if (status === 'draft') next = 'Confirm the team and start the run in Mango.'
+  if (status === 'done') next = counts.length ? 'Review outstanding items before sign-off.' : 'Verify the final result and sign off.'
+  if (status === 'running') {
+    if (!current) next = phases.length || run.planned ? 'Check the final result when ready.' : 'Review the plan when ready.'
+    else if (work.some(t => t.status === 'failed')) next = 'Check failed tasks with their owners before integration.'
+    else if (work.length) next = 'Follow up with task owners before integration.'
+    else if (open || current.status === 'fixing') next = 'Verify fixes and recheck open findings.'
+    else if (current.status === 'reviewing') next = 'Check review outcomes before closing the phase.'
+    else next = 'Check the phase deliverables with the lead.'
+  }
+  lines.push('Next — ' + next)
+  return lines.join('\n')
+}
+
+export async function copyRunHandoff(run) {
+  await navigator.clipboard.writeText(runHandoff(run))
+}
+
 function teamSummary(entry, project = projectLabel(entry.project)) {
   const phases = entry.run?.phases?.filter(p => !p.skipped)
   const state = entry.run?.archived ? 'Archived' : entry.status === 'working' ? 'Idle'
@@ -5192,6 +5350,36 @@ function teamSummary(entry, project = projectLabel(entry.project)) {
 }
 
 const MISSION_CSS = `
+.mc-run-tools-panel { --tools-pad:var(--space-6); flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); padding:var(--space-1) var(--tools-pad); border-bottom:1px solid var(--line-soft); background:var(--bg-panel); font-size:var(--text-sm); line-height:1.45; overflow-wrap:anywhere; }
+.mc-run-tools-panel :is(.mc-activity-toggle,.mc-handoff,select) { min-width:0; min-height:30px; border:1px solid transparent; border-radius:var(--radius-sm); padding:var(--space-1) var(--space-2); font:inherit; font-weight:550; color:var(--fg); background:transparent; cursor:pointer; }
+.mc-activity-toggle { display:inline-flex; align-items:center; gap:var(--space-2); margin-inline-start:calc(-1 * var(--space-2)); }
+.mc-activity-toggle::before { content:''; flex:none; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); }
+.mc-activity-toggle[aria-expanded="true"] { color:var(--accent-ink); background:var(--accent-soft); }
+.mc-activity-toggle[aria-expanded="true"]::before { transform:translateY(-2px) rotate(45deg); }
+.mc-run-tools-panel .mc-handoff { margin-inline-start:auto; border-color:var(--line-soft); }
+.mc-run-tools-panel :is(button,select):enabled:hover { background:var(--bg-hover); border-color:var(--accent-line); }
+.mc-run-tools-panel :disabled { color:var(--fg-muted); cursor:default; }
+.mc-run-tools-panel :is(button,select,.mc-activity-list):focus-visible { outline:2px solid var(--accent-ink); outline-offset:1px; }
+.mc-activity { flex:0 0 100%; min-width:0; padding-block-end:var(--space-1); }
+.mc-activity-filters { display:flex; gap:var(--space-2); margin-block:var(--space-1) var(--space-2); }
+.mc-run-tools-panel .mc-activity-filters select { max-width:18rem; border-color:var(--line-soft); background:var(--bg-canvas); text-overflow:ellipsis; }
+.mc-activity-list { max-height:clamp(88px,19vh,200px); overflow:auto; scrollbar-width:thin; margin:0; padding:0; list-style:none; }
+.mc-activity-row { display:grid; grid-template-columns:9em minmax(0,1fr); column-gap:var(--space-3); padding:var(--space-2) var(--space-3); border-inline-start:2px solid var(--line-soft); }
+.mc-activity-row:first-child { border-color:var(--accent); background:var(--bg-canvas); }
+.mc-activity-time, .mc-activity-meta { color:var(--fg-muted); font-size:var(--text-xs); }
+.mc-activity-time { font-variant-numeric:tabular-nums; grid-row:1 / span 2; }
+.mc-activity-label { font-weight:550; }
+.mc-activity-meta { grid-column:2; }
+.mc-activity-empty { margin:0; padding:var(--space-3); text-align:center; color:var(--fg-muted); background:var(--bg-canvas); }
+@container (max-width:760px) {
+  .mc-run-tools-panel { --tools-pad:var(--space-3); }
+  .mc-activity-list { max-height:clamp(88px,13vh,140px); }
+  .mc-run-tools-panel .mc-activity-filters select { flex:1; max-width:none; }
+  .mc-activity-row { grid-template-columns:6em minmax(0,1fr); column-gap:var(--space-2); padding-inline:var(--space-2); }
+}
+@media (any-pointer:coarse) {
+  .mc-run-tools-panel :is(.mc-activity-toggle,.mc-handoff,select) { min-height:40px; }
+}
 .mc-insights { --insight-pad:var(--space-6); flex:none; background:var(--bg-panel); border-bottom:1px solid var(--line-soft); font-size:var(--text-sm); line-height:1.45; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .mc-insights summary, .mc-insight-person { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); padding:var(--space-2) var(--space-3); }
 .mc-insights summary { list-style:none; cursor:pointer; font-weight:550; }

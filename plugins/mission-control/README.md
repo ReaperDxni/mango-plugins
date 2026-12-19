@@ -11,6 +11,12 @@ A board of every agent chat in every open project. Each card is one chat and sho
 
 *Sample run in a browser preview with simulated Mango data.*
 
+## Live activity and handoff in 1.7.0
+
+Open a native run from **Mango Orchestrators**. Select **Activity** below **Run insights** to see the newest synced events first. Filter by category and team member together. Select **All activity** and **Everyone** to reset. Each tab keeps its own filters. The list scrolls independently and starts collapsed. It works without loaded chats and shows only the history Mango retains.
+
+**Copy handoff** puts this run’s title, ID, status, phase progress, up to four unfinished tasks with owners, issue counts and suggested next steps on the clipboard. Skipped phases do not count toward progress. Check titles and names before sharing. Neither feature includes raw event text, prompts, reports or chat messages. Both work on read-only teams without changing the run and are hidden in status-only privacy mode.
+
 ## Team boards and run insights in 1.5.0
 
 A Mango run opens in **Team** view, with the lead and worker chats together. Each card shows the member’s role or name. Use **Board options** to group by status, project or agent. Each run remembers its own grouping during the session.

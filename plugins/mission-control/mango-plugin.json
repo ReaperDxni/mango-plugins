@@ -1,7 +1,7 @@
 {
   "id": "mission-control",
   "name": "Mission Control",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Track agent chats across projects and coordinate development teams with missions, dependencies, reviews and approvals.",
   "author": "ReaperDxni",
   "homepage": "https://github.com/ReaperDxni/mango-plugins/tree/main/plugins/mission-control",
