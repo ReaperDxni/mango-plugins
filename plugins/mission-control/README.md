@@ -7,9 +7,36 @@ A board of every agent chat in every open project. Each card is one chat and sho
 - what it is **doing right now**: a pending approval or question, the tool that is running, or its last words,
 - what it has **used**: tokens, the cost when the agent's CLI reports one, and how full its context window is.
 
-![Mission Control, grouped by status](screenshot.png)
+![A dedicated Mango team board with phase progress, tasks and member chats](screenshot.png)
 
-*Sample chats in Mango's browser preview.*
+*Sample run in a browser preview with simulated Mango data.*
+
+## Team boards and run insights in 1.5.0
+
+A Mango run opens in **Team** view, with the lead and worker chats together. Each card shows the member’s role or name. Use **Board options** to group by status, project or agent. Each run remembers its own grouping during the session.
+
+Select a run under **Mango Orchestrators** and expand **Run insights** below the team name. The active phase opens automatically. The progress bar counts completed phases and excludes skipped phases.
+
+- Expand a phase to inspect its goal, checks, assignments, summary and review findings. Expand a task for its brief and reported result.
+- **Team workload** shows assignments across the run, including working and failed tasks. Chat filters do not change these counts.
+- Select **Preview** beside a member to inspect their current conversation when available. Environment teams remain read-only.
+
+Insights appear when Mango supplies the run. A new run can show its team before the plan arrives.
+
+## Board controls
+
+- Press **/** to search chats. Select a status count to focus the board.
+- Open **Filters** for priority and available project, tag and window filters. Applied filters stay visible when you close the panel. **Clear filters** resets the current board.
+- Open **Board options** to group chats, change **Sort**, recall **Views**, adjust **Display** or enter **Dashboard**. Press Escape to close an open panel.
+- Each card puts the status and timer above the chat title. Preview and reply controls sit beside usage at the bottom when available. On narrow screens, use the sliders button for phone filters and display settings.
+
+## Mango Orchestrators
+
+From **All chats**, select a run in **Mango Orchestrators** to open or focus its Mission Control tab. Scroll the row or use **All** to find more runs. Synced runs appear even before their first chat loads and when their project or worktree is closed.
+
+The board includes available idle persona chats for that run. Other closed-project history stays out of the board. Environment teams are read-only. You can inspect chat previews and usage, but chat controls such as reply, retry and approval are unavailable.
+
+**Open in Mango** opens the current run in Mango’s native view, including for read-only teams. If needed, Mission Control asks Mango to open the project first. It checks that the project opened in this window and the same run is still current before switching.
 
 ## Missions
 
@@ -26,7 +53,7 @@ In **Status**, select an orchestrator row to open its own Mission Control tab. M
 
 - **Missions** lists Mango orchestrators, Mission Control missions and provider-managed teams separately. Select any team to open its board. **← All chats** returns to the main board.
 - Each team board shows only that team's chats, including sub-agents and earlier mission attempts. Search, status counts, usage, groupings and bulk actions work within that team. Clearing filters stays on the team. Each board remembers its filters and grouping during the session.
-- **Open in Mango** opens the built-in controls for the project's current Mango run when available. **Team details** opens a plugin mission's controls or the hierarchy for a provider-managed team. The provider controls delegation and stopping.
+- **Team details** opens a plugin mission's controls or the hierarchy for a provider-managed team. The provider controls delegation and stopping.
 - Opening the same team again in the active project focuses its existing tab. Mango can restore tabs with the main window. An unavailable team stays empty. Closing a tab leaves scheduling unchanged.
 
 ### Supervising a mission
@@ -48,7 +75,7 @@ Planning, messages and review use Plan mode. **Plan only** extends it to every t
 
 ## Phone view
 
-The board switches to a single column when its panel is 560 pixels wide or narrower. On a wider screen, choose **Display → Board → Phone view**. Tap the sliders beside the title and choose **Exit phone view** to return to the desktop layout. Automatic phone view ends when the panel widens.
+The board switches to a single column when its panel is 560 pixels wide or narrower. On a wider screen, choose **Board options → Display → Board → Phone view**. Tap the sliders beside the title and choose **Exit phone view** to return to the desktop layout. Automatic phone view ends when the panel widens.
 
 - **Needs you** comes first. Tap a status count to filter, then tap it again to see every status. Use the search field and project selector to narrow the list.
 - The sliders open filters for status, tags, priority and connected windows, plus switches for tags and timers. Desktop grouping and card sizes are preserved.
