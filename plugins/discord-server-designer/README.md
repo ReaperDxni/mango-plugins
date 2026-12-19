@@ -19,6 +19,15 @@ The sidebar groups the layout editor, community settings and simulations. Choose
 - **Administration** shows setup checks. Select a check to open its settings. In **Onboarding**, insert member, server and channel placeholders at the cursor. Review a summary of your edits alongside both JSON versions before saving.
 - In an exercise, the **Act as** shortcut switches to an available staff profile. Use the profile selector to switch back. A profile change clears unfinished forms for that profile. Submitted exercises stay available according to each profile’s access.
 
+## Compare server (0.7.0)
+
+Choose **Server → Compare server** or search for “Vergleich”. **Try an example** creates a fictional capture from the draft. Expand a difference and choose **Open in editor** to jump to the matching item. Return to the comparison to see how a draft edit changes the result.
+
+1. For a real comparison, obtain a private observation from an authorized bot operator. The Designer never requests a Discord token. **Load capture** opens an observation file on your device. In a linked V1 bot project, **Project captures** lists files in the project's `observations/` folder on demand.
+2. Check the server ID and capture time. Under **Review links**, verify each suggested ID before selecting **Link**. Start with roles and categories. **Choose** also lists renamed and moved items of the same kind. Integration roles cannot be linked.
+3. Choose **Show comparison** to review differences from the captured server to the current draft. Unlinked objects are preserved. Missing links can appear as new items or conflicts. Check permission overrides before making any access decisions. The view omits server metadata changes, guild-wide role permissions, messages, threads and live member access.
+4. **Export links** downloads a private file for later use. **Load links** restores it after checking the server, resource types and IDs. Loading another capture for the same guild retains the current links. Switching projects, clearing or closing the tab clears the comparison. No capture is stored in the layout or applied to Discord.
+
 ## Administration (0.4.0)
 
 Choose **Administration** under **Community**. The tab runs locally with the current layout. Review the channel and profile checks. Unlinked projects use three fictional profiles and a simplified permission model for practice.

@@ -30,10 +30,10 @@ export type Ticket = {
   history: Entry[]
 }
 
-export function createDesk(members: { id: string, staff: boolean }[], muted: (id: string) => boolean) {
+export function createDesk(members: { id: string, staff: boolean }[], muted: (id: string) => boolean,
+  tickets = new Map<number, Ticket>()) {
   const roster = new Map(members.map(member => [member.id, member.staff]))
   if (roster.size !== members.length) throw new SetupError('Duplicate ticket profile.')
-  const tickets = new Map<number, Ticket>()
   function canRead(actor: string, ticket: Ticket) {
     return roster.has(actor) && (actor === ticket.requester || roster.get(actor))
   }

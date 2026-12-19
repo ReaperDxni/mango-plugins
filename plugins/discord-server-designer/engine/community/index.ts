@@ -122,8 +122,8 @@ export function planVerification(config: Config, settings: Community, event: z.i
   return { ...target, status: 'assigned' as const, roleIds: [...roleIds, roleId] }
 }
 
-export { createActivities } from './activities.ts'
-export { createApplications } from './applications.ts'
+export { createActivities, type Event, type Poll } from './activities.ts'
+export { createApplications, type Application } from './applications.ts'
 
 // Resolve references from the original template only. Never inspect rendered member text.
 export function onboardingChannels(settings: Community) {

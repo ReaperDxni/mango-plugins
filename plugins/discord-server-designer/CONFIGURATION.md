@@ -81,3 +81,9 @@ Example community settings for a layout containing the referenced IDs
 A version 1 `simulation.json` contains `offline: true`, the server name, an ordered roster and a list of successful actions including changes to the clock. Each roster entry records the sample ID, staff and tester flags, rank, protection and initial timeout state. A restore requires the same server name and roster. It replays up to 2,000 actions in a new exercise and rejects invalid input before prompting to replace the open exercise. The file limit is 800,000 UTF-8 bytes.
 
 The file contains no layout, community settings or unsubmitted forms. It cannot be used as `server.json`, `community.json` or a ticket transcript. Mango stores manual saves separately from workspace files.
+
+## Server comparison
+
+A version 1 `*.observation.json` file has kind `discord-observation`, a guild ID, name, capture time, optional count represented by a number or null, and a validated structural snapshot. The 32 MB limit includes the envelope. Snapshot IDs for roles and channels are Discord IDs. The default role and bot use placeholder IDs. Other member overwrite targets use capture-local aliases. Server names, channel topics and resource IDs are private.
+
+The separate `*.bindings.json` file has kind `discord-bindings`, version 1, the same `guildId` and an array of `links` containing one `resourceId` and one `discordId` per entry. The limit is 150 KB. Duplicate targets, integration roles and mismatched or missing IDs block comparison. See [validation and comparison](engine/core/observation.ts).

@@ -72,6 +72,9 @@ test.beforeEach(async ({ page }) => {
             }
           },
           async list(path) {
+            if (path === host.root+'/observations') return [
+              {name:'before.observation.json',isDir:false},{name:'../secret.observation.json',isDir:false},
+              {name:'wrong.json',isDir:false},{name:'folder.observation.json',isDir:true}]
             if (path === host.root && host.files[path + '/discord-designer.json'])
               return [{ name: 'discord-designer.json', isDir: false }, { name: 'config', isDir: true }]
             return path === '/active'
@@ -625,5 +628,94 @@ test('simulation files are validated before confirmation and stale local saves f
   await file.setInputFiles(path)
   await click('Restore simulation')
   await expect(page.locator('.admin-tools')).toContainText('10 min')
+  expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
+})
+
+test('compare a capture with reviewed identities, keep links on rename and reject another guild', async ({page})=>{
+  await pick(page)
+  const click = (name:string) => button(page,name).click()
+  await click('Compare server')
+  const capture = { version:1, kind:'discord-observation', guildId:'123456789012345678', name:'Club preview',
+    capturedAt:'2026-01-01T10:20:30.000Z', approximateMembers:42, state:{
+      guild:'offline-guild',bot:'offline-bot',
+      roles:[{id:'123456789012345670',name:'Coach',managed:false}],
+      channels:[
+        {id:'123456789012345671',name:'Club',type:4,permission_overwrites:[]},
+        {id:'123456789012345672',name:'training',type:0,parent_id:'123456789012345671',permission_overwrites:[]},
+      ],
+    }}
+  const file = (data:unknown) => ({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))})
+  const picker = page.getByLabel('Discord capture',{exact:true})
+  await picker.setInputFiles(file(capture))
+  await expect(page.getByText('0 of 3 draft items linked')).toBeVisible()
+  await expect(button(page,'Link training')).toHaveCount(0)
+  for(const name of ['Coach','Club','training']) await click('Link '+name)
+  const download = page.waitForEvent('download')
+  await click('Export links')
+  const links = JSON.parse(await readFile(await (await download).path(),'utf8'))
+  expect(links.links).toHaveLength(3)
+  await click('Show comparison')
+  await expect(page.locator('.comparison')).toContainText('permissions')
+  await click('Server design')
+  await page.getByLabel('Channel name').fill('practice')
+  await page.getByLabel('Channel name').blur()
+  await click('Compare server')
+  await expect(page.locator('.comparison')).toContainText('rename')
+  await picker.setInputFiles(file(capture))
+  const mapping = page.getByLabel('Server links',{exact:true})
+  await mapping.setInputFiles(file({...links,guildId:'123456789012345679'}))
+  await expect(page.getByRole('alert')).toContainText('this Discord server')
+  await expect(page.getByText('3 of 3 draft items linked')).toBeVisible()
+  await click('Clear')
+  await picker.setInputFiles(file(capture))
+  await expect(page.getByText('0 of 3 draft items linked')).toBeVisible()
+  await mapping.setInputFiles(file(links))
+  await click('Show comparison')
+  await expect(page.locator('.comparison')).toContainText('rename')
+  await page.locator('.comparison summary').filter({hasText:'rename'}).click()
+  await click('Open in editor')
+  await expect(page.getByLabel('Channel name')).toHaveValue('practice')
+  await click('Compare server')
+  await picker.setInputFiles(file({}))
+  await expect(page.getByRole('alert')).toContainText('Previous comparison retained')
+  await expect(page.locator('.comparison')).toContainText('Club preview')
+  expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
+})
+
+test('comparison example stays offline and fits narrow tabs', async ({page})=>{
+  await page.keyboard.press('Escape')
+  await button(page,'Compare server').click()
+  await button(page,'Try an example').click()
+  await expect(page.locator('.comparison')).toContainText('Example only')
+  await expect(page.locator('.comparison')).toContainText('rename')
+  await page.setViewportSize({width:360,height:720})
+  await page.locator('.comparison summary').first().click()
+  await expect(page.locator('.comparison')).toContainText('old-lobby')
+  await button(page,'Review links').click()
+  await expect(button(page,'Export links')).toHaveCount(0)
+  expect(await page.locator('.comparison .admin-body').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3)
+  expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
+})
+
+test('linked environments browse captures on demand and never change the workspace', async ({page})=>{
+  await openBot(page,true)
+  await expect(workspace(page)).toHaveText('Linked')
+  await page.evaluate(()=>{
+    const h=(window as any).host
+    h.files[h.root+'/observations/before.observation.json']=JSON.stringify({
+      version:1,kind:'discord-observation',guildId:'123456789012345678',name:'Sample guild',
+      capturedAt:'2026-01-01T10:20:30.000Z',approximateMembers:null,
+      state:{guild:'offline-guild',bot:'offline-bot',roles:[],channels:[]},
+    })
+  })
+  await button(page,'Compare server').click()
+  await button(page,'Project captures').click()
+  await expect(page.locator('.comparison')).not.toContainText('secret')
+  await expect(page.locator('.comparison')).not.toContainText('folder.observation')
+  expect(await page.evaluate(()=>(window as any).host.reads.join(' '))).not.toContain('observations/')
+  await button(page,'before.observation.json').click()
+  await expect(page.locator('.comparison h1')).toHaveText('Sample guild')
+  await button(page,'Show comparison').click()
+  await expect(page.locator('.comparison')).toContainText('Differences · 2')
   expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
 })

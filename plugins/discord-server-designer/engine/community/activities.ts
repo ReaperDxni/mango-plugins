@@ -16,18 +16,17 @@ const pollInput = z.strictObject({
 })
 
 type Profile = { id: string, staff: boolean }
-type Event = {
+export type Event = {
   title: string, startsAt: number, capacity: number, cancelled: boolean, queue: string[]
 }
-type Poll = {
+export type Poll = {
   question: string, options: string[], closesAt: number, closed: boolean, votes: Map<string, number>
 }
 
-export function createActivities(profiles: Profile[], muted: (actor: string) => boolean, now: () => number) {
+export function createActivities(profiles: Profile[], muted: (actor: string) => boolean, now: () => number,
+  events = new Map<number, Event>(), polls = new Map<number, Poll>()) {
   const members = new Map(profiles.map(profile => [profile.id, profile.staff]))
   if (members.size !== profiles.length) throw new SetupError('Duplicate activity profile.')
-  const events = new Map<number, Event>()
-  const polls = new Map<number, Poll>()
 
   function member(actor: string) {
     if (!members.has(actor)) throw new SetupError('Unknown activity profile.')

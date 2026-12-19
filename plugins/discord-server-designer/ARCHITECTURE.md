@@ -27,6 +27,8 @@ The plugin bundles the browser-safe simulation code under `engine/`. From the pl
 
 The sync tool also copies the bot application's offline session into `engine/practice-session.ts`. It wraps successful mutations and rebuilds a fresh session through the same domain rules on import. The plugin never loads code from a linked workspace. `ProgressPanel.vue` requests confirmation before switching sessions. `src/main.ts` stores saves in the `simulations` collection keyed by a digest of project and link identity. Each write or removal checks the revision loaded when the panel opened.
 
+`ServerComparison.vue` keeps a loaded observation and reviewed links for the current project in memory. The shared observation validator and offline reconciliation planner run against copies. The synced setup helper only feeds an in-memory simulator here. The sync allowlist excludes Discord REST clients, live setup and credential loading.
+
 ## File synchronization
 
 Each linked local project stores its root, relative JSON path, format and two SHA-256 fingerprints. One tracks the last linked text, the other the normalized representation in its original format. Compare the normalized file and draft against the last shared representation. Identical versions converge, local edits require review, file-only changes can reload and divergent edits block writes. Recheck the exact reviewed text before saving and verify the result after writing. The adapter refreshes Git status and disposes event listeners on unmount. It never polls.

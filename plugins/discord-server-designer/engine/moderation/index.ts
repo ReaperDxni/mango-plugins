@@ -8,17 +8,16 @@ const decision = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('timeout'), reason, minutes: z.number().int().min(1).max(1440) }),
 ])
 type Profile = { id: string, staff: boolean, rank: number, protected: boolean, timedOut: boolean }
-type RecordEntry = {
+export type RecordEntry = {
   id: number, actor: string, target: string, at: number, type: 'warning' | 'timeout',
   reason: string, expires: number | null, reversal?: { actor: string, reason: string, at: number },
 }
 
-// Deterministic exercise time in minutes. No wall clock, background job or live actions.
-export function createCasebook(members: Profile[]) {
+// Exercises start at zero. A persistent caller can supply a transaction time in minutes.
+export function createCasebook(members: Profile[], cases: RecordEntry[] = [], start = 0) {
   const roster = new Map(members.map(member => [member.id, { ...member }]))
   if (roster.size !== members.length) throw new SetupError('Duplicate moderation profile.')
-  const cases: RecordEntry[] = []
-  let minute = 0
+  let minute = start
 
   function status(entry: RecordEntry) {
     if (entry.reversal) return 'revoked'

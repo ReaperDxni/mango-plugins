@@ -9,15 +9,15 @@ function text(max: number) {
 const form = z.strictObject({ availability: text(120), motivation: text(1000) })
 const decision = z.strictObject({ status: z.enum(['Approved', 'Declined']), reason: text(500) })
 type Profile = { id: string, staff: boolean, enrolled: boolean }
-type Application = z.infer<typeof form> & {
+export type Application = z.infer<typeof form> & {
   id: number, applicant: string, status: 'Pending' | 'Withdrawn' | 'Approved' | 'Declined',
   reviewer?: string, reason?: string,
 }
 
-export function createApplications(profiles: Profile[], muted: (actor: string) => boolean) {
+export function createApplications(profiles: Profile[], muted: (actor: string) => boolean,
+  requests = new Map<number, Application>()) {
   const members = new Map(profiles.map(profile => [profile.id, { ...profile }]))
   if (members.size !== profiles.length) throw new SetupError('Duplicate application profile.')
-  const requests = new Map<number, Application>()
   function profile(actor: string, write = false) {
     const member = members.get(actor)
     if (!member || (write && muted(actor))) throw new SetupError('Choose an active application profile.')

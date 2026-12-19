@@ -93,6 +93,18 @@
 .dsd .progress-panel .admin-box {background:var(--base)}
 .dsd .progress-panel button.danger {justify-self:start}
 .dsd .admin footer {height:auto;min-height:32px}
+
+.dsd .comparison .change-action {display:inline-block;text-transform:capitalize;color:var(--lav)}
+.dsd .comparison summary small {text-transform:uppercase;letter-spacing:1px;margin-left:12px}
+.dsd .comparison .match {display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.5fr);align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--edge)}
+.dsd .comparison .link-list {max-height:46vh}
+.dsd .comparison button.accept {color:var(--good)}
+.dsd .comparison .admin-message {max-height:190px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
+.dsd .comparison .admin-grid>div {min-width:0}
+.dsd .comparison .admin-message,.dsd .comparison .match {user-select:text}
+@container admin (max-width:500px) {
+.dsd .comparison .match {grid-template-columns:minmax(0,1fr);gap:4px}
+}
 .dsd {
   --base:var(--bg-canvas,#101115); --surface:var(--bg-panel,#17181e);
   --text:var(--fg,#f1f1f6); --muted:var(--fg-muted,#a0a2b1);

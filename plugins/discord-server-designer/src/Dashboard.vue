@@ -37,6 +37,7 @@ import {
   FileJson,
 } from '@lucide/vue'
 import Administration from './Administration.vue'
+import ServerComparison from './ServerComparison.vue'
 import Finder from './Finder.vue'
 import { sections, type Module, type Page } from './navigation'
 import WorkspacePanel from './WorkspacePanel.vue'
@@ -67,15 +68,19 @@ const { active, current, config, projects, saving, error, invalid, persist, sele
   props.workspace,
 )
 const admin = ref(false)
+const comparing = ref(false)
 const page = ref<Module>('Administration')
 const finder = ref(false)
 const communityDirty = ref(false)
 const workspacePanel = ref<InstanceType<typeof WorkspacePanel>>()
-const location = computed<Page>(() => admin.value ? page.value : tab.value === 'Roles' ? 'Roles'
+const location = computed<Page>(() => admin.value ? comparing.value ? 'Compare server' : page.value : tab.value === 'Roles' ? 'Roles'
   : inspecting.value && !id.value ? 'Server settings' : 'Server design')
 function navigate(name: Page) {
   sidebar.value = false
-  if (name === 'Server design') {
+  comparing.value = name === 'Compare server'
+  if (name === 'Compare server') {
+    admin.value = true
+  } else if (name === 'Server design') {
     admin.value = false
     if (tab.value !== 'Structure' || !id.value) switchTab('Structure')
   } else if (name === 'Roles') {
@@ -107,11 +112,11 @@ const visited = ref(false)
 const drafts = new Map<string, import('./Administration.vue').Draft>()
 const adminKey = computed(() => JSON.stringify([current.value?.id, current.value?.link?.root, current.value?.link?.path, current.value?.link?.legacy]))
 watch(adminKey, () => {
-  visited.value = admin.value
+  visited.value = admin.value && !comparing.value
   communityDirty.value = drafts.has(adminKey.value)
   finder.value = false
 })
-watch(admin, active => { if (active) visited.value = true })
+watch([admin, comparing], ([active, comparison]) => { if (active && !comparison) visited.value = true })
 const id = ref('')
 const tab = ref('Structure')
 const sidebar = ref(false)
@@ -469,7 +474,11 @@ watch(root, (el, _, onCleanup) => {
             </button>
           </template>
         </div>
-        <Administration v-if="visited" v-show="admin" :key="adminKey" :config="config" :workspace="workspace"
+        <KeepAlive :key="'comparison-'+adminKey">
+          <ServerComparison v-if="admin && comparing" :config="config" :workspace="workspace" :link="current.link"
+            @edit="choose($event,true)"/>
+        </KeepAlive>
+        <Administration v-if="visited" v-show="admin && !comparing" :key="adminKey" :config="config" :workspace="workspace"
           :link="current.link" :drafts="drafts" :identity="adminKey" :progress-store="store.progress" v-model:page="page" @dirty="communityDirty=$event"/>
         <div v-show="!admin" class="design-view">
       <main>
