@@ -784,7 +784,7 @@ button.mc-sum:hover, button.mc-sum[aria-expanded="true"] { color: var(--fg); }
 .mc-finished { color: var(--ripe-done-fg); font-weight: 700; }
 .mc-details, .mc-project { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mc-details { gap: var(--space-3); margin-block: 2px; }
-.mc-project { max-width: 65%; font-size: var(--text-sm); font-weight: 600; }
+.mc-project { max-width: 60%; font-size: var(--text-xs); font-weight: 500; color: var(--fg-muted); }
 .mc-details .mc-meta { flex: 1; min-width: 0; }
 .mc-toolbar .mc-chip { background: var(--bg-inset); padding: 5px 10px; font-size: var(--text-sm); opacity: 1; }
 .mc-chevron { display:inline-block; flex:none; width:6px; height:6px; box-sizing:border-box; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg); }
@@ -798,11 +798,37 @@ button.mc-sum:hover, button.mc-sum[aria-expanded="true"] { color: var(--fg); }
 .mc-card:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
 .mc-highlights .mc-card[data-status="waiting"] { box-shadow: inset 3px 0 0 var(--ripe-waiting); }
 .mc-highlights .mc-card[data-status="error"] { box-shadow: inset 3px 0 0 var(--ripe-error); }
-.mc-card-top { display: flex; align-items: center; gap: var(--space-2); }
-.mc-card-title { flex: 1; min-width: 0; font-size: var(--text-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); color: var(--fg-muted); }
+.mc-card[data-status="running"] { --mc-state: var(--ripe-running-fg); }
+.mc-card[data-status="waiting"] { --mc-state: var(--ripe-waiting-fg); }
+.mc-card[data-status="finished"] { --mc-state: var(--ripe-done-fg); }
+.mc-card[data-status="error"] { --mc-state: var(--ripe-error-fg); }
+.mc-card[data-status="queued"] { --mc-state: var(--ripe-queued-fg); }
+.mc-card-top .mc-pip { background: var(--mc-state, var(--ripe-idle)); }
+.mc-card-state { display: inline-flex; gap: var(--space-2); align-items: center; font-size: var(--text-xs); font-weight: 600; color: var(--mc-state, var(--fg-muted)); margin-right: auto; }
+.mc-card-top .mc-time { color: var(--fg-subtle); font-weight: 400; }
+.mc-card-top button, .mc-card .mc-foot button { min-width: 24px; min-height: 24px; }
+.mc-card .mc-more { border-radius: var(--radius-sm); }
+.mc-card .mc-more:hover { color: var(--fg); background: var(--bg-hover); }
+.mc-card :is(button,input,summary):focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.mc-card .mc-meta:empty { display: none; }
+.mc-card .mc-meta { min-width: 0; }
+.mc-card .mc-sub { color: var(--fg-muted); }
+.mc-card .mc-tag { min-height: 24px; color: var(--fg-muted); background: var(--bg-inset); }
+.mc-card .mc-tag[aria-pressed]::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: var(--tag-color); border-radius: 50%; }
+.mc-card .mc-tag[aria-pressed="true"] { box-shadow: inset 0 0 0 1px currentColor; }
+@media (any-pointer: coarse) {
+  .mc-card :is(.mc-pin,.mc-stop,.mc-settle) { opacity: 1; pointer-events: auto; }
+  .mc-card :is(button,.mc-reply,summary) { min-height: 40px; }
+  .mc-card-top button, .mc-card .mc-foot button { min-width: 40px; }
+}
+.mc-card-title { font-size: var(--text-md); font-weight: 650; line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mc-compact .mc-card-title { -webkit-line-clamp: 1; }
+.mc-compact .mc-card { gap: 2px; }
+.mc-compact .mc-card .mc-details { margin: 0; }
 .mc-time { font-size: var(--text-xs); color: var(--fg-faint); }
 .mc-meta { font-size: var(--text-xs); color: var(--fg-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mc-doing { margin-top: var(--space-1); font-size: var(--text-sm); color: var(--fg-muted); line-height: var(--leading-tight); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.mc-doing { margin-top: var(--space-1); font-size: var(--text-sm); color: var(--fg-muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .mc:not(.mc-compact) .mc-card[data-status="finished"] .mc-doing { -webkit-line-clamp: 3; }
 .mc-card[data-status="waiting"] .mc-doing { color: var(--ripe-waiting-fg); }
 .mc-card[data-status="error"] .mc-doing { color: var(--ripe-error-fg); }
@@ -810,15 +836,20 @@ button.mc-sum:hover, button.mc-sum[aria-expanded="true"] { color: var(--fg); }
 .mc-pin.is-pinned button { color: var(--accent-ink); }
 .mc-pin svg { width: 13px; height: 13px; }
 .mc-recon { margin-top: var(--space-1); font-size: var(--text-xs); color: var(--ripe-waiting-fg); }
-.mc-usage { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); font-size: var(--text-xs); color: var(--fg-faint); }
-.mc-ctx { height: 3px; border-radius: 2px; background: var(--line-soft); overflow: hidden; margin-top: var(--space-2); }
+.mc-card .mc-foot { font-variant-numeric: tabular-nums; justify-content: flex-end; }
+.mc-ctx { height: 3px; border-radius: 2px; background: var(--line-soft); overflow: hidden; margin-top: 2px; }
 .mc-ctx > i { display: block; height: 100%; background: var(--fg-faint); border-radius: 2px; }
 .mc-ctx[data-high="true"] > i { background: var(--ripe-waiting); }
-.mc-card .mc-options { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
-.mc-reply { flex: 1; min-width: 120px; background: var(--bg-inset); color: var(--fg); border: 1px solid transparent; border-radius: var(--radius-sm); padding: 4px 10px; font: inherit; font-size: var(--text-sm); }
+.mc-card .mc-options { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 3px; max-height: none; overflow: visible; }
+.mc-card .mc-options button { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
+.mc-card .mc-actions { flex-wrap: wrap; }
+.mc-approval .mc-line { justify-content: space-between; font-size: var(--text-xs); color: var(--fg-muted); margin-bottom: var(--space-1); }
+.mc-approval-reason { color: var(--fg-muted); line-height: 1.4; max-height: 7em; overflow: auto; }
+.mc-compact .mc-approval { padding: var(--space-2); }
+.mc-reply { flex: 1 1 120px; min-width: 0; box-sizing: border-box; background: var(--bg-inset); color: var(--fg); border: 1px solid transparent; border-radius: var(--radius-sm); padding: 4px 10px; font: inherit; font-size: var(--text-sm); }
 .mc-reply:focus { outline: none; border-color: var(--accent-line); }
 .mc-approval { cursor: auto; user-select: text; overflow-wrap: anywhere; white-space: pre-wrap; font-size: var(--text-sm); padding: var(--space-3); background: var(--bg-inset); border-radius: var(--radius-sm); }
-.mc-approval strong, .mc-approval summary, .mc-approval-reason { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mc-approval summary { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mc-approval summary { cursor: pointer; font: var(--text-xs) monospace; margin: var(--space-2) 0; }
 .mc-approval summary::marker { color: var(--ripe-waiting-fg); }
 .mc-approval strong { display: block; color: var(--ripe-waiting-fg); }
@@ -842,8 +873,8 @@ button.mc-sum:hover, button.mc-sum[aria-expanded="true"] { color: var(--fg); }
 .mc-meter[aria-pressed="true"] { color: var(--fg); background: var(--bg-active); box-shadow: inset 0 -2px var(--mc-tone, var(--accent-line)); }
 .mc-fold { width: 22px; height: 22px; font-size: 15px; flex: none; }
 .mc-group-head { color: var(--fg); font-weight: 600; margin-bottom: var(--space-2); }
-.mc-card { min-height: 124px; }
-.mc-card:hover { outline: 1px solid var(--line-soft); }
+.mc-card { min-height: 124px; border: 1px solid var(--line-soft); }
+.mc-card:hover { border-color: var(--accent-line); }
 .mc-project { background: oklch(0.65 0.12 var(--mc-hue) / 0.12); padding-right: 7px; border-radius: var(--radius-xs); }
 .mc-review { width: min(760px, 90vw); max-height: 85vh; margin: auto; padding: 0; color: var(--fg); background: var(--bg-panel); border: 1px solid var(--line-soft); border-radius: var(--radius-lg); }
 .mc-review::backdrop { background: rgb(0 0 0 / 42%); }
@@ -857,7 +888,7 @@ button.mc-diff { background: transparent; padding: 2px 0; cursor: pointer; borde
 button.mc-diff:hover { color: var(--fg); text-decoration: underline; }
 .mc-diff, .mc-foot { display: flex; align-items: center; gap: 6px; color: var(--fg-subtle); font-size: var(--text-xs); }
 .mc-foot { margin-top: auto; padding-top: 5px; flex-wrap: wrap; }
-.mc-foot .mc-meta { flex: 1; min-width: 0; }
+.mc-foot .mc-meta { flex: 1 1 84px; min-width: 0; }
 .mc-foot .mc-action { padding: 4px 6px; background: var(--bg-inset); font-size: var(--text-xs); }
 .mc-foot .mc-action:hover { background: var(--bg-active); }
 .mc-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -865,7 +896,7 @@ button.mc-diff:hover { color: var(--fg); text-decoration: underline; }
 .mc-note:hover { background: var(--bg-hover); color: var(--fg); }
 .mc-quiet { color: var(--ripe-waiting-fg); }
 .mc-compact .mc-card { min-height: 0; }
-.mc-dashboard .mc-top > :is(.mc-text-btn:not(.mc-sum), .mc-seg, .mc-search, :last-child) { display: none; }
+
 .mc-dashboard .mc-meter { flex: 1; justify-content: space-between; font-size: var(--text-md); }
 .mc-dashboard .mc-meter b { font-size: var(--text-xl); }
 .mc-dashboard .mc-card-title { font-size: var(--text-lg); }
@@ -929,12 +960,42 @@ button.mc-diff:hover { color: var(--fg); text-decoration: underline; }
   .mc-group-head:has(.mc-orchestrator) .mc-action { padding-inline:6px; }
 }
 .mc .mc-toolbar { flex:none; }
+.mc:not(.mc-phone) > .mc-top {
+  flex:none; gap:var(--space-2); padding-block:var(--space-3);
+}
+.mc-top .mc-controls { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:center; max-width:100%; }
+.mc-top .mc-controls .mc-search { min-height:32px; width:clamp(150px, 20cqw, 300px); border-color:var(--line-soft); }
+.mc-top .mc-controls .mc-search:focus { border-color:var(--accent-line); }
+.mc-top .mc-controls .mc-action, .mc:not(.mc-phone) .mc-toolbar :is(.mc-text-btn, .mc-filter, .mc-action, .mc-chip, .mc-meter) {
+  min-height:30px; box-sizing:border-box; white-space:nowrap; color:var(--fg-muted);
+}
+.mc-top :is(.mc-filters,.mc-arrange)::after {
+  content:''; width:5px; height:5px; border:solid currentColor; border-width:0 1.5px 1.5px 0;
+  transform:translateY(-1px) rotate(45deg); margin-inline:2px;
+}
+.mc-top .mc-action[aria-expanded=true]::after { transform:translateY(1px) rotate(225deg); }
+.mc-top .mc-controls .mc-action[aria-expanded=true], .mc-toolbar .mc-applied, .mc:not(.mc-phone) .mc-toolbar .mc-text-btn:hover,
+.mc-projectbar [aria-pressed=true], .mc:not(.mc-phone) .mc-toolbar .mc-filter:has(option:checked:not([value=""])) {
+  background:var(--bg-active); color:var(--fg);
+}
+.mc-toolbar.mc-settings { color:var(--fg-muted); font-size:var(--text-sm); }
+.mc-toolbar .mc-chip { max-width:min(100%, 260px); }
+.mc-toolbar .mc-text-btn, .mc-toolbar .mc-applied { border-radius:var(--radius-sm); padding:5px 9px; }
+.mc-toolbar .mc-applied { font-size:var(--text-sm); max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mc-toolbar:not(.mc-settings) .mc-text-btn { color:var(--fg); text-decoration:underline; text-underline-offset:3px; }
+.mc:not(.mc-phone) .mc-toolbar .mc-meter[aria-pressed=true], .mc:not(.mc-phone) .mc-toolbar .mc-meter:hover, .mc-top .mc-controls .mc-action:hover { color:var(--fg); }
+.mc :is(.mc-top, .mc-toolbar, .mc-projectbar) :focus-visible { outline:2px solid var(--accent-line); outline-offset:-2px; }
+
 @container (max-width: 870px) {
   .mc-top, .mc-board, .mc-chips { padding-inline: var(--space-3); }
   .mc-top { gap: var(--space-2); }
-  .mc-toolbar { flex-wrap: nowrap; overflow-x: auto; }
-  .mc-toolbar > * { flex: none; }
+  .mc-top:has(.mc-title) .mc-controls { flex-basis:100%; }
+  .mc-top .mc-controls .mc-search { flex:1 1 144px; }
+  .mc:not(.mc-phone) .mc-toolbar .mc-meter { padding-inline:7px; gap:5px; }
   .mc-top .mc-sum { font-size: var(--text-xs); }
+}
+@container (min-width:561px) and (max-width:740px) {
+  .mc:not(.mc-phone) .mc-toolbar .mc-meter { flex:1 0 calc(25% - var(--space-2)); justify-content:space-between; }
 }
 /* One scroll surface keeps the cards reachable even above a phone keyboard. */
 .mc.mc-phone { overflow-y:auto; overscroll-behavior:contain; height:100%; display:block; }
@@ -2157,6 +2218,7 @@ export function activate(mango) {
         if (palette.value !== null) return closePalette()
         usageOpen.value = false
         displayOpen.value = false
+        toolbarPanel.value = ''
         returnFocus = target
         cursor.value = 0
         palette.value = ''
@@ -2576,7 +2638,7 @@ export function activate(mango) {
         const tag = tags[0]
         return h('div',{ class:'mc-tags' },[
           ranked ? h('strong',{ class:'mc-priority', 'data-rank':priority },priority) : null,
-          tag ? h('button',{ type:'button', class:'mc-tag', title:tags.join(' · '), style:{color:tagColor(tag)},
+          tag ? h('button',{ type:'button', class:'mc-tag', title:tags.join(' · '), 'aria-pressed':tagFilter.value === tag, style:{'--tag-color':tagColor(tag)},
             onClick:e=>{e.stopPropagation(); tagFilter.value = tagFilter.value === tag ? '' : tag},
           },tag) : null,
           tags.length > 1 ? h('button',{ type:'button', class:'mc-tag mc-more-tags', title:tags.slice(1).join(' · '),
@@ -2680,11 +2742,13 @@ export function activate(mango) {
         }, [
           h('div', { class: 'mc-card-top' }, [
             status === 'finished' ? h('span', { class: 'mc-finished' }, '✓') : h('span', { class: 'mc-pip' }),
-            h('div', { class: 'mc-card-title' }, thread.title || 'Untitled chat'),
-            h('button', { type: 'button', class: 'mc-more', 'aria-label': 'Chat actions', onClick: e => cardMenu(e, thread) }, '⋯'),
-            view.value.showClock ? h(Clock, { start: status === 'waiting' ? waitStart(thread) : thread.start, updated: thread.updatedAt, running: ['waiting','running'].includes(status) }) : null,
+            h('span', { class: 'mc-card-state' }, [statusLabel(status),
+              view.value.showClock ? h(Clock, { start: status === 'waiting' ? waitStart(thread) : thread.start, updated: thread.updatedAt, running: ['waiting','running'].includes(status) }) : null,
+            ]),
             settleButton(option),
+            h('button', { type: 'button', class: 'mc-more', 'aria-label': 'Chat actions', onClick: e => cardMenu(e, thread) }, '⋯'),
           ]),
+          h('div', { class: 'mc-card-title', title: thread.title }, thread.title || 'Untitled chat'),
           h('div', { class: 'mc-details' }, [
             h('span', { class: 'mc-project',style:{color:view.value.styles[thread.projectPath]} }, [
               h(ProjectBadge, { path: thread.projectPath, size: 'sm' }),
@@ -2695,7 +2759,7 @@ export function activate(mango) {
           writable && view.value.showTags ? tagChips(thread) : null,
           dashboardLink(entry, col),
           h('div', { class:'mc-foot' }, [
-            h('span',{class:'mc-meta'},'↗ '+windowLabel(thread.remoteWindow)+' · '+statusLabel(status)),
+            h('span',{class:'mc-meta'},'↗ '+windowLabel(thread.remoteWindow)),
             mango.settings.get('showUsage') && thread.stats?.all?.tokens ? h('span',{title:usageLine(thread.stats.all)},formatTokens(thread.stats.all.tokens)+' tokens') : null,
             writable && pinned.value.includes(id) ? h(Icon,{icon:'pin'}) : null,
             thread.direct ? action(thread.approvalCount ? 'Approvals · '+thread.approvalCount : 'Preview',()=>openPreview(thread)) : null,
@@ -2744,17 +2808,19 @@ export function activate(mango) {
             status === 'finished'
               ? h('span', { class: 'mc-finished', title: 'Finished' }, '✓')
               : h(ThreadDot, { threadId: thread.id }),
-            h('div', { class: 'mc-card-title', title: thread.title }, thread.title || 'Untitled chat'),
+            h('span', { class: 'mc-card-state' }, [statusLabel(status),
+              view.value.showClock ? h(Clock, { start: status === 'waiting' ? waitStart(thread) : details.start, updated: thread.updatedAt, running: ['waiting','running'].includes(status) }) : null,
+            ]),
             writable ? h('span', { class: ['mc-pin', isPinned && 'is-pinned'] },
               h(IconButton, { label: isPinned ? 'Unpin' : 'Pin', active: isPinned, size: 'sm',
                 onClick: e => { e.stopPropagation(); togglePin(thread.id) },
               }, () => h(Icon, { icon: 'pin' }))) : null,
-            h('button', { type: 'button', class: 'mc-more', 'aria-label': 'Chat actions', onClick: e => cardMenu(e, thread, usage) }, '⋯'),
-            view.value.showClock ? h(Clock, { start: status === 'waiting' ? waitStart(thread) : details.start, updated: thread.updatedAt, running: ['waiting','running'].includes(status) }) : null,
             live && writable
               ? h('span', { class: 'mc-stop' }, h(IconButton, { label: 'Stop', size: 'sm', onClick: e => { e.stopPropagation(); stop(thread) } }, () => h(Icon, { icon: 'square' })))
               : settleButton(option),
+            h('button', { type: 'button', class: 'mc-more', 'aria-label': 'Chat actions', onClick: e => cardMenu(e, thread, usage) }, '⋯'),
           ]),
+          h('div', { class: 'mc-card-title', title: thread.title }, thread.title || 'Untitled chat'),
           h('div', { class: 'mc-details' }, [
             h('span', { class: 'mc-project', title: thread.projectPath, style: {color:view.value.styles[thread.projectPath]} }, [
               h(ProjectBadge, { path: thread.projectPath, size: 'sm' }),
@@ -2805,7 +2871,7 @@ export function activate(mango) {
                       'aria-label': 'Your answer',
                       onKeydown: e => {
                         e.stopPropagation()
-                        if (e.key === 'Enter') { e.preventDefault(); answer(thread, question, e.target.value) }
+                        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); answer(thread, question, e.target.value) }
                       },
                     })
                   : null,
@@ -2833,7 +2899,7 @@ export function activate(mango) {
             writable && !thread.parentId && !thread.archived && status !== 'waiting' ? action(status === 'finished' ? 'Continue' : 'Reply', () => quickReply(thread)) : null,
           ]),
           pct != null
-            ? h('div', { class: 'mc-ctx', 'data-high': String(pct >= 80), title: `Context ${pct}% full` }, h('i', { style: { width: `${pct}%` } }))
+            ? h('div', { class: 'mc-ctx', role: 'meter', 'aria-label': 'Context used', 'aria-valuenow': pct, 'data-high': String(pct >= 80), title: `Context ${pct}% full` }, h('i', { style: { width: `${pct}%` } }))
             : null,
         ])
       }
@@ -2859,7 +2925,10 @@ export function activate(mango) {
             root.querySelector('.mc-sum')?.focus()
           } else if (displayOpen.value) {
             displayOpen.value = false
-            root.querySelector('.mc-display')?.focus()
+            root.querySelector(toolbarPanel.value === 'arrange' ? '.mc-display' : '.mc-arrange')?.focus()
+          } else if (!phone.value && toolbarPanel.value) {
+            root.querySelector('.mc-' + toolbarPanel.value)?.focus()
+            toolbarPanel.value = ''
           } else if (view.value.dashboard) patch({ dashboard: false })
           else return
           e.preventDefault()
@@ -2957,22 +3026,25 @@ export function activate(mango) {
           const summary = status + ' · ' + projects.get(entry.project)
           const same = copies.get(JSON.stringify([entry.project, entry.name]))
           const name = same.length > 1 ? (same.indexOf(entry) + 1) + ' · ' + entry.name : entry.name
-          return { entry, name, summary, label:name + ' · ' + summary }
+          return { entry, name, state, project:projects.get(entry.project), label:name + ' · ' + summary }
         }).sort((a,b) => rank(a.entry) - rank(b.entry))
         return h('nav', { class:'mc-team-nav', 'aria-label':'Mango Orchestrators' }, [
           h('div', { class:'mc-team-label' }, [
             h(Icon, { icon:'network' }), 'Mango Orchestrators',
           ]),
-          h('div', { class:'mc-team-runs' }, items.map(({ entry, name, summary, label }) =>
+          h('div', { class:'mc-team-runs' }, items.map(({ entry, name, state, project, label }) =>
             h('button', {
-              type:'button', class:'mc-team-run', key:entry.id, title:label,
+              type:'button', class:'mc-team-run', key:entry.id, title:label, 'aria-label':label,
               'aria-current':selectedRun(entry) ? 'page' : undefined,
               'data-state':entry.run?.archived ? 'archived' : entry.status,
               onClick:() => openDashboard(entry),
             }, [
-              h('span', { class:'mc-pip', 'aria-hidden':'true' }),
               h('strong', { class:'mc-heading' }, name),
-              h('span', { class:'mc-heading' }, summary),
+              entry.readOnly && h('span', { class:'mc-team-access' }, 'Read-only'),
+              h('span', { class:'mc-team-context' }, [
+                h('span', { class:'mc-pip', 'aria-hidden':'true' }), h('span', { class:'mc-team-state' }, state),
+                h('span', { class:'mc-heading' }, project),
+              ]),
             ]))),
           items.length > 1 && h('button', {
             type:'button', class:'mc-action mc-team-all', 'aria-haspopup':'menu',
@@ -2991,10 +3063,10 @@ export function activate(mango) {
         const showRun = currentRun && !entry.run?.archived && currentRun.id === entry.id && workspace?.setActiveProject && mango.stores.threads?.show
         return h('div', { class:'mc-team-header' }, [
           action('← All chats', () => showMain(false)),
-          entry && h(Icon, { icon:'network' }),
-          entry && h('strong', { class:'mc-heading', title:entry.name }, entry.name),
-          entry && h('span', { class:'mc-meta' }, (entry.readOnly ? 'Environment team' : teamType(entry)) + ' · ' + teamSummary(entry)),
-          h('div', { class:'mc-spacer' }),
+          entry ? h('div', { class:'mc-team-identity' }, [
+            h('strong', { class:'mc-heading', title:entry.name }, entry.name),
+            h('span', { class:'mc-team-meta' }, (entry.readOnly ? 'Environment team' : teamType(entry)) + ' · ' + teamSummary(entry)),
+          ]) : h('div', { class:'mc-spacer' }),
           action('Missions', openMissions),
           entry && entry.kind !== 'mango' ? action('Team details', () => { detailsOpen.value = true }) : null,
           showRun ? action('Open in Mango', async () => {
@@ -3026,8 +3098,9 @@ export function activate(mango) {
           h('button', { type:'button', class:'mc-team-launch', onClick:() => openDashboard(entry) }, [
             h('span', { class:'mc-m-rank' }, h(Icon, { icon:'network' })),
             h('span', { class:'mc-team-description' }, [
-              h('strong', { class:'mc-heading' }, teamType(entry) + ' · ' + entry.name),
-              h('span', { class:'mc-heading' }, teamSummary(entry) + ' · ' + names.join(' · ')),
+              h('span', { class:'mc-team-kind' }, teamType(entry)),
+              h('strong', { class:'mc-heading', title:entry.name }, entry.name),
+              h('span', { class:'mc-heading' }, [teamSummary(entry), ...names].join(' · ')),
             ]),
             h('span', { class:'mc-m-open' }, 'Open Mission Control ↗'),
           ]),
@@ -3223,6 +3296,15 @@ export function activate(mango) {
         ])
       }
 
+      const toolbarPanel = ref('')
+      const disclosure = (key, label) => h('button', {
+        type:'button', class:'mc-action mc-' + key,
+        'aria-expanded':String(toolbarPanel.value === key),
+        onClick:() => {
+          toolbarPanel.value = toolbarPanel.value === key ? '' : key
+          usageOpen.value = displayOpen.value = false
+        },
+      }, label)
       const displayOpen = ref(false)
       const displayPanel = () => {
         const eligible = localThreads().filter(t => editableMode(t) && !readOnlyChat(t.id))
@@ -3376,6 +3458,7 @@ export function activate(mango) {
               onClick: () => {
                 palette.value = null
                 displayOpen.value = false
+                toolbarPanel.value = ''
                 usageOpen.value = !usageOpen.value
               },
             } : {
@@ -3392,11 +3475,26 @@ export function activate(mango) {
           teamNav(),
           scoped && teamHeader(),
           phone.value ? phoneHeader(projects,selected,hasFilters,summary) : h('div', { class: 'mc-top' }, [
-            h('div', { class: 'mc-title' }, 'Mission Control'),
+            !scoped && h('div', { class: 'mc-title' }, 'Mission Control'),
             summary,
             h('div', { class: 'mc-spacer' }),
-            !scoped && action('Missions', openMissions),
-            action(view.value.dashboard ? 'Exit dashboard' : 'Dashboard', () => patch({ dashboard: !view.value.dashboard })),
+            view.value.dashboard ? action('Exit dashboard', () => patch({ dashboard:false })) : h('div', { class:'mc-controls' }, [
+              h('input', {
+                class: 'mc-search', type: 'search', placeholder: 'Search chats   /', 'aria-label': 'Filter chats', value: view.value.query,
+                onInput: e => setQuery(e.target.value),
+              }),
+              disclosure('filters', 'Filters'),
+              disclosure('arrange', 'Board options'),
+              !scoped && action('Missions', openMissions),
+              !scoped && h(Button, { variant: 'primary', size: 'sm', onClick: () => newChat() }, () => [h(Icon, { icon: 'plus' }), 'New chat']),
+            ]),
+          ]),
+          !phone.value && !view.value.dashboard && toolbarPanel.value === 'arrange' && h('div', {
+            class:'mc-chips mc-toolbar mc-settings',
+            role:'group', 'aria-label':'Board options',
+          }, [
+            'Group by',
+            seg([['status', 'Status'], ['project', 'Project'], ['agent', 'Agent']], view.value.groupBy, v => patch({ groupBy: v })),
             h('button', { type: 'button', class: 'mc-text-btn mc-display',
               'aria-expanded': String(displayOpen.value),
               onClick: () => {
@@ -3412,12 +3510,11 @@ export function activate(mango) {
                 label, checked: view.value.sort === value, onSelect: () => patch({ sort: value }),
               }))),
             }, 'Sort ▾'),
-            seg([['status', 'Status'], ['project', 'Project'], ['agent', 'Agent']], view.value.groupBy, v => patch({ groupBy: v })),
-            h('input', {
-              class: 'mc-search', type: 'search', placeholder: 'Filter  /', 'aria-label': 'Filter chats', value: view.value.query,
-              onInput: e => setQuery(e.target.value),
+            action('Dashboard', () => {
+              toolbarPanel.value = ''
+              displayOpen.value = false
+              patch({ dashboard:true })
             }),
-            !scoped && h(Button, { variant: 'primary', size: 'sm', onClick: () => newChat() }, () => [h(Icon, { icon: 'plus' }), 'New chat']),
           ]),
           pane.value ? drawPane() : null,
           awayStrip(scopedChats.value),
@@ -3452,22 +3549,24 @@ export function activate(mango) {
             }),
           ]) : null,
           phone.value && stale.value.size ? action('Connection lost',()=>showPane('health','Health & windows')) : null,
+          !phone.value && !view.value.dashboard && toolbarPanel.value === 'filters' && h('div', {
+            class:'mc-chips mc-toolbar mc-settings',
+            role:'group', 'aria-label':'Filters',
+          }, [
+            (peers.value.size || windowFilter.value || windowOptions().length>1) ? windowPicker() : null,
+            (availableTags.value.length || tagFilter.value) ? h('select',{class:'mc-filter',value:tagFilter.value,'aria-label':'Tag',onChange:e=>{tagFilter.value=e.target.value}},
+              [h('option',{value:''},'All tags'),...chatTags(availableTags.value,tagFilter.value).map(x=>h('option',{value:x},x))]) : null,
+            h('select',{class:'mc-filter',value:priorityFilter.value,'aria-label':'Priority',onChange:e=>{priorityFilter.value=e.target.value}},
+              [h('option',{value:''},'All priorities'),...priorities.map(x=>h('option',{value:x},x))]),
+            !view.value.projectsBar && (projects.length > 1 || projectFilter)
+              ? h('button', { type: 'button', class: 'mc-chip', 'aria-pressed': String(projectFilter), onClick: projectMenu }, [
+                  projectFilter && selected.length === 1 ? h(ProjectBadge, { path: selected[0], size: 'sm' }) : null,
+                  h('span', { class: 'mc-heading' }, !projectFilter ? 'All projects' : selected.length === 1 ? labels.value.get(selected[0]) : `${selected.length} projects`),
+                  h('span', { class:'mc-chevron', 'aria-hidden':'true' }),
+                ])
+              : null,
+          ]),
           h('div', { class: 'mc-chips mc-toolbar' }, [
-            ...(!phone.value ? [
-              (peers.value.size || windowFilter.value || windowOptions().length>1) ? windowPicker() : null,
-              stale.value.size ? action('Connection lost',()=>showPane('health','Health & windows')) : null,
-              (availableTags.value.length || tagFilter.value) ? h('select',{class:'mc-filter',value:tagFilter.value,'aria-label':'Tag',onChange:e=>{tagFilter.value=e.target.value}},
-                [h('option',{value:''},'All tags'),...chatTags(availableTags.value,tagFilter.value).map(x=>h('option',{value:x},x))]) : null,
-              (Object.values(meta.value).some(m=>m.priority && m.priority !== 'Normal') || priorityFilter.value) ? h('select',{class:'mc-filter',value:priorityFilter.value,'aria-label':'Priority',onChange:e=>{priorityFilter.value=e.target.value}},
-                [h('option',{value:''},'All priorities'),...priorities.map(x=>h('option',{value:x},x))]) : null,
-              !view.value.projectsBar && (projects.length > 1 || projectFilter)
-                ? h('button', { type: 'button', class: 'mc-chip', 'aria-pressed': String(projectFilter), onClick: projectMenu }, [
-                    projectFilter && selected.length === 1 ? h(ProjectBadge, { path: selected[0], size: 'sm' }) : null,
-                    h('span', { class: 'mc-heading' }, !projectFilter ? 'All projects' : selected.length === 1 ? labels.value.get(selected[0]) : `${selected.length} projects`),
-                    h('span', { class:'mc-chevron', 'aria-hidden':'true' }),
-                  ])
-                : null,
-            ] : []),
             ...activeMeters.map(([key, label, count]) => h('button', {
               key, type: 'button', class: 'mc-meter', 'data-status': key,
               'aria-pressed': String(focus.value === key),
@@ -3477,6 +3576,14 @@ export function activate(mango) {
                 focus.value = focus.value === key ? 'all' : key
               },
             }, [label, h('b', {}, String(count))])),
+            !phone.value && stale.value.size ? action('Connection lost',()=>showPane('health','Health & windows')) : null,
+            !phone.value && (toolbarPanel.value !== 'filters' || view.value.dashboard) && [
+              windowFilter.value && windowName(windowFilter.value),
+              tagFilter.value && '#' + tagFilter.value,
+              priorityFilter.value && priorityFilter.value + ' priority',
+              !view.value.projectsBar && projectFilter && (selected.length === 1 ? labels.value.get(selected[0]) : selected.length + ' projects'),
+              view.value.dashboard && view.value.query,
+            ].filter(Boolean).map(label => h('span', { class:'mc-applied', title:label }, label)),
             hasFilters && !phone.value ? h('button', { type: 'button', class: 'mc-text-btn', onClick: clearFilters }, 'Clear filters') : null,
           ]),
           extraFilters.length ? h('div',{class:'mc-chips mc-restore'},[
@@ -4798,40 +4905,56 @@ function teamSummary(entry) {
 
 const MISSION_CSS = `
 .mc-team-nav { flex:none; display:flex; align-items:center; gap:12px; padding:6px var(--space-6); border-bottom:1px solid var(--line-soft); background:var(--bg-panel); font-size:var(--text-sm); }
-.mc-team-label { display:flex; align-items:center; gap:8px; font-weight:600; white-space:nowrap; }
-.mc-team-label svg { width:17px; height:17px; color:var(--accent-ink); }
+.mc-team-label { display:flex; align-items:center; gap:8px; font-weight:650; white-space:nowrap; }
+.mc-team-label svg { width:18px; height:18px; color:var(--accent-ink); }
 .mc-team-runs { display:flex; gap:6px; flex:1; min-width:0; overflow-x:auto; scrollbar-width:thin; padding:3px; }
-.mc .mc-team-run { flex:none; display:grid; grid-template-columns:7px minmax(0,1fr); align-items:center; gap:2px 8px; min-width:min(140px,100%); max-width:min(255px,100%); box-sizing:border-box; border:1px solid var(--line-soft); border-radius:var(--radius-md); background:var(--bg-canvas); padding:6px 12px; font:inherit; line-height:1.3; color:var(--fg); text-align:left; cursor:pointer; }
+.mc .mc-team-run { flex:1 0 0; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:3px 4px; min-width:min(174px,100%); max-width:280px; box-sizing:border-box; border:1px solid var(--line-soft); border-radius:var(--radius-md); background:var(--bg-canvas); padding:6px 10px; font:inherit; line-height:1.3; color:var(--fg); text-align:left; cursor:pointer; }
 .mc-team-run strong { font-weight:600; }
-.mc-team-run span.mc-heading { grid-column:2; color:var(--fg-muted); font-size:var(--text-xs); }
+.mc-team-access { font-size:var(--text-2xs); color:var(--fg-muted); white-space:nowrap; }
+.mc-team-context { grid-column:1/-1; display:flex; align-items:center; gap:6px; color:var(--fg-muted); font-size:var(--text-xs); }
+.mc-team-context .mc-pip { flex:none; }
+.mc-team-state { flex:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mc-team-context .mc-heading { border-left:1px solid var(--line-soft); padding-left:6px; }
 .mc-team-run[data-state="running"] .mc-pip { background:var(--ripe-running); }
 .mc-team-run:is([data-state="paused"],[data-state="waiting"]) .mc-pip { background:var(--ripe-waiting); }
 .mc-team-run[data-state="failed"] .mc-pip { background:var(--ripe-error); }
 .mc-team-run[data-state="done"] .mc-pip { background:var(--ripe-done); }
 .mc .mc-team-run:hover { background:var(--bg-hover); border-color:var(--accent-line); }
 .mc .mc-team-run[aria-current] { background:var(--bg-active); border-color:var(--accent-line); color:var(--accent-ink); box-shadow:inset 3px 0 var(--accent); }
-.mc-team-nav button:focus-visible, .mc-team-header button:focus-visible { outline:2px solid var(--accent-ink); outline-offset:1px; }
-.mc-team-all { white-space:nowrap; min-height:32px; }
-@container (max-width:620px) {
+.mc-team-nav button:focus-visible, .mc-team-header button:focus-visible, .mc .mc-team-launch:focus-visible { outline:2px solid var(--accent-ink); outline-offset:1px; }
+.mc .mc-team-all { white-space:nowrap; min-height:32px; border:1px solid var(--line-soft); color:var(--accent-ink); font-weight:600; }
+@container (max-width:860px) {
   .mc-team-nav { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 6px; padding:4px 12px; }
   .mc-team-runs { grid-row:2; grid-column:1/-1; }
   .mc-team-label { min-height:28px; }
 }
+@container (max-width:570px) {
+  .mc .mc-team-run { min-width:min(100%,max(98px,calc((100% - 12px)/3))); grid-template-columns:100%; align-content:start; padding:6px; }
+  .mc-team-access { grid-row:3; }
+  .mc-team-context { display:grid; grid-template-columns:7px minmax(0,1fr); gap:3px 5px; }
+  .mc-team-context .mc-heading { grid-column:1/-1; grid-row:1; padding:0; border:0; }
+}
 .mc-team-header, .mc .mc-team-launch { display:flex; align-items:center; gap:var(--space-3); font-size:var(--text-sm); }
-.mc-team-header { flex:none; flex-wrap:wrap; padding:12px var(--space-6); border-bottom:1px solid var(--line-soft); background:var(--bg-panel); }
-.mc-team-header svg { width:16px; height:16px; color:var(--accent-ink); }
-.mc-team-header .mc-heading { max-width:min(100%,520px); }
-.mc-team-header .mc-meta { white-space:normal; overflow-wrap:anywhere; color:var(--fg-muted); }
+.mc-team-header { flex:none; flex-wrap:wrap; padding:10px var(--space-6); border-bottom:1px solid var(--line-soft); background:var(--bg-panel); }
+.mc-team-identity { flex:1; min-width:0; display:grid; gap:3px; padding-left:12px; border-left:2px solid var(--accent-line); }
+.mc-team-identity strong { font-size:var(--text-lg); }
+.mc-team-meta { font-size:var(--text-xs); overflow-wrap:anywhere; color:var(--fg-muted); }
+.mc-team-header .mc-action { min-height:32px; }
+.mc-team-header .mc-action:nth-of-type(3) { color:var(--accent-ink); background:var(--accent-soft); }
 .mc-team { display:grid; gap:var(--space-3); grid-template-columns:minmax(0,1fr); }
 .mc .mc-team-launch { min-width:0; text-align:left; font-family:inherit; border:1px solid var(--line-soft); background:var(--bg-panel); color:inherit; border-radius:var(--radius-lg); padding:14px; cursor:pointer; }
 .mc-team-launch:is(:hover,:focus-visible) { border-color:var(--accent-line); background:var(--bg-hover); }
 .mc-team-description { display:grid; min-width:0; gap:5px; flex:1; color:var(--fg-muted); }
 .mc-team-description strong { font-size:var(--text-md); color:var(--fg); }
-.mc-phone .mc-team-launch { flex-wrap:wrap; gap:8px; }
-.mc-phone .mc-team-description { flex-basis:70%; }
-.mc-phone .mc-team-header { gap:8px; padding:10px 12px; }
-.mc-phone .mc-team-header .mc-heading { flex:1; }
-.mc-phone .mc-team-header .mc-meta { order:1; width:100%; }
+.mc-team-kind { color:var(--accent-ink); font-size:var(--text-xs); font-weight:550; }
+@container (max-width:680px) {
+  .mc .mc-team-launch { flex-wrap:wrap; gap:8px; }
+  .mc-team-description { flex-basis:70%; }
+  .mc-team-header { gap:4px; padding:8px 12px; }
+  .mc-team-identity { flex-basis:100%; order:-1; margin-bottom:4px; padding-left:8px; }
+  .mc-team-header .mc-action { padding-inline:6px; }
+  .mc-team-header .mc-action:first-child { margin-right:auto; }
+}
 
 .mc-missions { flex:1; min-height:0; overflow:auto; container-type:inline-size; line-height:1.45; font-size:var(--text-sm); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .mc-missions .mc-top { padding-bottom:var(--space-4); border-bottom:1px solid var(--line-soft); }

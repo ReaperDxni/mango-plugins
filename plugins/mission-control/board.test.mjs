@@ -39,20 +39,32 @@ function board(state, projects = ['/a', '/b']) {
   tabs.set('main',render)
   function* walk(node) {
     if (Array.isArray(node)) { for (const child of node) yield* walk(child); return }
-    if (!node || typeof node !== 'object') return
+    if (!node || typeof node !== 'object' || node.props?.hidden) return
     yield node
     yield* walk(node.children)
   }
-  const find = match => [...walk(render())].find(match)
+  const find = (match, root = render()) => [...walk(root)].find(match)
   const click = label => find(n => n.children === label).props.onClick({ stopPropagation: noop })
+  const options = () => {
+    if (find(n => n.type === 'button' && n.children === 'Board options').props['aria-expanded'] === 'false') click('Board options')
+  }
   const select = label => {
+    options()
     click('Views ▾')
     return menu.find(item => item.label === label).onSelect()
   }
-  const query = () => find(n => n.props?.class === 'mc-search').props
+  const query = () => find(n => n.props?.['aria-label'] === 'Filter chats').props
+  const cardAction = (card, label) => {
+    const control = find(n => (n.props?.['aria-label'] ?? n.props?.label) === label, card)
+    assert.ok(control, label)
+    let stopped = false
+    control.props.onClick({ preventDefault:noop, stopPropagation() { stopped = true } })
+    assert.ok(stopped, label + ' must not bubble to the chat')
+    return menu
+  }
   const fromDirectory = name => find(n => n.type === 'button' && n.props.class === 'mc-m-box' &&
     n.children.some(c => c.type === 'strong' && c.children === name)).props.onClick()
-  return { select, click, query, warnings, opened, views, tabs, fromDirectory, menu: () => menu, find, agentEvent, statusEvent, endEvent }
+  return { select, options, click, query, cardAction, warnings, opened, views, tabs, fromDirectory, menu: () => menu, find, agentEvent, statusEvent, endEvent }
 }
 
 test('a folded project links to its running missions and keeps the original chat count', async t => {
@@ -152,6 +164,7 @@ test('all-project views include new projects and require confirmation to overwri
   const second = board(state, ['/a','/b','/c'])
   await second.select('everything')
   assert.deepEqual(state.view.hiddenProjects, [])
+  second.options()
   second.click('Display ▾')
   second.click('Board')
   second.click('Delete saved view…')
@@ -184,7 +197,7 @@ test('card notes survive a reload and can be cancelled or cleared', async () => 
     name: 'Check the release',
   }
   const b = board(state)
-  b.find(n => n.props?.class === 'mc-more').props.onClick({ preventDefault() {}, stopPropagation() {} })
+  b.find(n => n.props?.['aria-label'] === 'Chat actions').props.onClick({ preventDefault() {}, stopPropagation() {} })
   b.menu().find(item => item.label === 'More actions…').onSelect()
   await b.menu().find(item => item.label === 'Add board note…').onSelect()
   assert.equal(state.notes.one, state.name)
@@ -206,7 +219,7 @@ test('card menus use icons and settle or restore through the Mango store', () =>
     store: { setStatus: (id, status) => { calls.push([id, status]); thread.status = status } },
   })
   const menu = () => {
-    b.find(n => n.props?.class === 'mc-more').props.onClick({ preventDefault() {}, stopPropagation() {} })
+    b.find(n => n.props?.['aria-label'] === 'Chat actions').props.onClick({ preventDefault() {}, stopPropagation() {} })
     assert.ok(b.menu().every(item => item.icon))
     return b.menu()
   }
@@ -225,6 +238,23 @@ test('card menus use icons and settle or restore through the Mango store', () =>
   menu().find(item => item.label === 'Agent settings…').onSelect()
   b.menu().find(item => item.label === 'Permission mode…').onSelect()
   assert.ok(b.menu().every(item => item.icon))
+})
+
+test('inline chat controls act on their card without opening it', () => {
+  const calls = []
+  const b = board({
+    threads:['one','two'].map(id => ({ id, title:id, projectPath:'/a', status:'working', messages:[] })),
+    show:id => calls.push(['show',id]), store:{ setStatus:(...args) => calls.push(args) },
+  })
+  const card = () => b.find(n => n.props?.role === 'button' && n.props.key === 'two')
+  b.cardAction(card(),'Pin')
+  b.cardAction(card(),'Unpin')
+  b.cardAction(card(),'Chat actions')
+  assert.ok(b.menu().some(item => item.label === 'Settle'))
+  b.cardAction(card(),'Settle')
+  assert.deepEqual(calls,[['two','done']])
+  card().props.onClick({})
+  assert.deepEqual(calls,[['two','done'],['show','two']])
 })
 
 test('bulk settle confirms and only changes eligible local chats', async () => {
@@ -285,7 +315,7 @@ test('queued tasks wait for success and cancel the remaining sequence after fail
     const outcome = await new Promise(resolve => { finish = resolve })
     thread.messages.push({role:'agent',parts:[],outcome})
   }})
-  b.find(n=>n.props?.class==='mc-more').props.onClick({preventDefault(){},stopPropagation(){}})
+  b.find(n=>n.props?.['aria-label']==='Chat actions').props.onClick({preventDefault(){},stopPropagation(){}})
   b.menu().find(item=>item.label==='Tasks & templates…').onSelect()
   b.menu().find(item=>item.label==='Task queue…').onSelect()
   b.find(n=>n.type==='textarea').props.onInput({target:{ value:'first\n---\nsecond\n---\nthird' }})
@@ -305,6 +335,7 @@ test('deep search can be enabled on first use and does not search private thinki
     messages:[{role:'agent',parts:[{type:'text',text:'nested match'},{type:'thinking',text:'hidden thought'}]}]}
   const state = {threads:[thread]}
   const b = board(state)
+  b.options()
   b.click('Display ▾')
   b.click('Board')
   const toggle = b.find(n => n.type==='label' && n.children[0]==='Search messages and filenames across windows')
@@ -349,6 +380,7 @@ test('auto tags can be disabled globally without losing manual labels', () => {
   const b = board(state)
   const extra = () => b.find(n=>n.props?.class==='mc-tag mc-more-tags')
   assert.equal(extra().props.title,'Unity')
+  b.options()
   b.click('Display ▾')
   const toggle = () => b.find(n=>n.type==='label' && n.children[0]==='Auto-detect tags').children[1].props
   toggle().onChange({target:{checked:false}})
@@ -366,9 +398,15 @@ test('compact header keeps exact costs, token and project counts available on ho
   assert.equal(sum.children,'$149.17 · 1.2M tokens')
   assert.match(sum.props.title,/2 projects · \$149.16639 reported/)
   assert.ok(sum.props.title.includes((1234000).toLocaleString()))
+  assert.equal(sum.props['aria-expanded'],'false')
   sum.props.onClick()
+  const expanded = b.find(n=>n.props?.class==='mc-sum')
+  assert.equal(expanded.props['aria-expanded'],'true')
   assert.ok(b.find(n=>n.props?.class==='mc-breakdown'))
+  b.click('Filters')
   assert.ok(b.find(n=>n.props?.class==='mc-chevron'))
+  assert.equal(b.find(n=>n.props?.class==='mc-sum').props['aria-expanded'],'false')
+  assert.ok(!b.find(n=>n.props?.class==='mc-breakdown'))
 })
 
 test('top bar omits Tools, Commands and Fullscreen in board, dashboard and privacy views', () => {
@@ -378,11 +416,78 @@ test('top bar omits Tools, Commands and Fullscreen in board, dashboard and priva
     assert.equal(view.find(n => n.type === 'button' && ['Tools ▾','Commands','Fullscreen'].includes(n.children)), undefined)
   }
   compact(b)
+  b.options()
   b.click('Dashboard')
   assert.ok(b.find(n => n.children === 'Exit dashboard'))
   compact(b)
   b.click('Exit dashboard')
   compact(board({view:{privacy:true}}))
+})
+
+test('Board options exposes sorting and closes when Filters opens', () => {
+  const state = {}
+  const b = board(state)
+  const check = (name,expanded) => {
+    const button = b.find(n => n.type === 'button' && n.children === name)
+    assert.equal(button.props['aria-expanded'],String(expanded))
+    assert.equal(!!b.find(n => n.props?.role === 'group' && n.props['aria-label'] === name),expanded)
+  }
+  check('Board options',false)
+  check('Filters',false)
+  b.click('Board options')
+  check('Board options',true)
+  b.click('Sort ▾')
+  b.menu().find(item => item.label === 'Title').onSelect()
+  assert.equal(state.view.sort,'title')
+  b.click('Filters')
+  check('Board options',false)
+  check('Filters',true)
+  b.click('Filters')
+  check('Filters',false)
+})
+
+test('keyboard search focuses the first match and Escape restores chats on desktop and phone', () => {
+  for (const phoneLayout of [false,true]) {
+    const b = board({
+      view:{ phoneLayout }, show:assert.fail,
+      threads:['Alpha','Beta'].map(id => ({ id, title:id, projectPath:'/a', status:'running', messages:[] })),
+    })
+    // Resolve the board's descendant class selectors against the rendered controls.
+    const hasClass = (node,name) => [node.props?.class].flat().join(' ').split(' ').includes(name)
+    const press = (key, inSearch = false) => {
+      const root = b.find(n => n.props?.tabindex === -1 && n.props.onKeydown)
+      const lookup = selector => selector.split(' ').reduce((parent,part) =>
+        parent && b.find(n => hasClass(n,part.slice(1)),parent),root)
+      const input = b.find(n => n.props?.['aria-label'] === 'Filter chats',root)
+      let focused
+      root.props.onKeydown({
+        key, preventDefault() {}, stopPropagation() {},
+        target:{
+          matches:selector => inSearch && (selector.split(',').includes('input') || lookup(selector) === input),
+          classList:{ contains:name => inSearch && hasClass(input,name) },
+        },
+        currentTarget:{ querySelector:selector => ({ focus() { focused = lookup(selector) } }) },
+      })
+      return focused
+    }
+    assert.equal(press('/').props['aria-label'],'Filter chats')
+    b.query().onInput({ target:{ value:'Beta' } })
+    assert.equal(press('Enter',true).props.key,'Beta')
+    press('Escape',true)
+    assert.equal(b.query().value,'')
+    assert.ok(b.find(n => n.props?.role === 'button' && n.props.key === 'Alpha'))
+  }
+})
+
+test('opening Display from the palette dismisses the filter panel', () => {
+  const b = board({threads:[]})
+  b.click('Filters')
+  b.find(n => n.props?.tabindex === -1 && n.props.onKeydown).props.onKeydown({
+    ctrlKey:true,key:'k', target:{matches:()=>false,focus(){}},preventDefault(){},stopPropagation(){},
+  })
+  b.click('Display settings')
+  assert.equal(b.find(n => n.children === 'Filters').props['aria-expanded'],'false')
+  assert.ok(b.find(n => n.props?.role === 'region' && n.props['aria-label'] === 'Display settings'))
 })
 
 test('Ctrl+K retains board actions after removing the toolbar buttons', () => {
@@ -426,6 +531,7 @@ test('phone view works at narrow panel widths without changing the saved desktop
   assert.deepEqual(toolbar().children.filter(n=>n?.props?.class==='mc-meter').map(n=>n.props['data-status']),
     ['waiting','running','finished','error'])
   assert.equal(b.find(n=>n.type==='section').props['data-status'],'waiting')
+  assert.equal(b.find(n=>n.children==='Board options'),undefined)
   assert.equal(b.find(n=>n.props?.class==='mc-text-btn mc-display'),undefined)
   assert.equal(b.find(n=>n.props?.role==='button' && n.props['data-status']==='waiting').props.draggable,false)
   const running = () => b.find(n=>n.props?.class==='mc-meter' && n.props['data-status']==='running')
@@ -438,6 +544,7 @@ test('phone view works at narrow panel widths without changing the saved desktop
   assert.equal(b.find(n=>n.props?.class==='mc-card-title').children,'Work')
   resize(561)
   assert.ok(!phone())
+  b.options()
   assert.ok(b.find(n=>n.props?.class==='mc-text-btn mc-display'))
   assert.equal(b.query().value,'Work')
   assert.equal(state.view.groupBy,'project')
@@ -448,6 +555,7 @@ test('phone view works at narrow panel widths without changing the saved desktop
 test('phone view can be enabled on desktop and exited from the reduced settings', () => {
   const state = {threads:[{id:'one',title:'Testing',projectPath:'/a',status:'running',messages:[]}]}
   const b = board(state)
+  b.options()
   b.click('Display ▾')
   b.click('Board')
   b.click('Phone view')
@@ -459,6 +567,7 @@ test('phone view can be enabled on desktop and exited from the reduced settings'
   assert.equal(reloaded.find(n=>n.children==='Permissions'),undefined)
   reloaded.click('Exit phone view')
   assert.equal(state.view.phoneLayout,false)
+  reloaded.options()
   assert.ok(reloaded.find(n=>n.props?.class==='mc-text-btn mc-display'))
 })
 
@@ -468,7 +577,7 @@ test('phone actions and approvals target the selected card without opening deskt
     {role:'agent',id:'msg',parts:[{type:'approval',id:'ap',state:'pending',title:'Build',command:'x'.repeat(500)}]},
   ]}
   const b = board({threads:[thread],view:{phoneLayout:true},store:{resolveApproval:(...args)=>decisions.push(args)}})
-  b.find(n=>n.props?.class==='mc-more').props.onClick({preventDefault(){},stopPropagation(){}})
+  b.find(n=>n.props?.['aria-label']==='Chat actions').props.onClick({preventDefault(){},stopPropagation(){}})
   assert.ok(b.find(n=>n.props?.class==='mc-phone-actions'))
   assert.equal(b.menu(),undefined)
   b.click('Close')
@@ -526,6 +635,7 @@ test('Mango persona chats open a full Mission Control for exactly one run, inclu
     team:run && { run, persona:id }, messages:[{ role:'agent', usage:{ input:tokens, output:0 }, parts:[] }],
   })
   const state = {
+    organizer:{b:{priority:'High'},a:{priority:'Low'},ordinary:{priority:'High'}},
     threads:[chat('a','Lead','one',10),chat('b','Backend','one',20),chat('c','Frontend',null,30),
       chat('x','Lead','two',80),chat('ordinary','Personal',null,900)],
     orchestrator:{ runs:[
@@ -547,6 +657,11 @@ test('Mango persona chats open a full Mission Control for exactly one run, inclu
   assert.ok(card('Lead') && card('Backend') && card('Frontend') && !card('Personal'))
   assert.equal(count('all'),'3')
   assert.match(b.find(n => n.props?.class === 'mc-sum').props.title,/60 tokens/)
+  b.click('Filters')
+  const priority = () => b.find(n => n.props?.['aria-label'] === 'Priority').props
+  priority().onChange({ target:{ value:'High' } })
+  assert.ok(card('Backend') && !card('Lead') && !card('Frontend') && !card('Personal'))
+  b.click('Filters')
   b.query().onInput({ target:{ value:'Backend' } })
   assert.ok(card('Backend') && !card('Lead'))
   b.click('Missions')
@@ -558,10 +673,15 @@ test('Mango persona chats open a full Mission Control for exactly one run, inclu
   b.fromDirectory('Build')
   assert.equal(b.query().value,'Backend')
   b.click('Clear filters')
+  assert.equal(b.query().value,'')
+  assert.ok(card('Lead') && card('Backend') && card('Frontend') && !card('Personal'))
+  b.click('Filters')
+  assert.equal(priority().value,'')
   assert.equal(count('all'),'3')
   state.threads.push(chat('new','Reviewer','one',5))
   assert.equal(count('all'),'4')
   assert.ok(card('Reviewer') && !card('Personal'))
+  b.options()
   b.click('Project')
   assert.equal(b.find(n=>n.props?.key==='project:/b').children[0].children[3].children,'4')
   assert.ok(!b.find(n => n.props?.key === 'project:/a'))
@@ -661,8 +781,13 @@ test('environment-run cards and their descendants allow inspection without chat 
   const b = await runBoards(t,[run],[{ id:'lead', projectPath }, { id:'sub', projectPath, parentId:'lead' }])
   b.openRun('remote')
   for (const id of ['lead','sub']) {
-    const actions = b.menu(id)
+    const card = b.card(id)
+    for (const label of ['Pin','Settle','Select chat','Stop']) {
+      assert.ok(!b.find(n => (n.props?.['aria-label'] ?? n.props?.label) === label,card),label)
+    }
+    const actions = b.cardAction(card,'Chat actions')
     const labels = actions.map(item => item.label)
+    assert.deepEqual(b.menu(id).map(item => item.label),labels)
     await actions.find(item => item.label === 'Open chat').onSelect()
     assert.ok(!labels.some(label => /settle|reply|settings|select|archive|stop/i.test(label)))
   }

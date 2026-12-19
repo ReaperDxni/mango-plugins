@@ -11,7 +11,14 @@ A board of every agent chat in every open project. Each card is one chat and sho
 
 *Sample chats in Mango's browser preview.*
 
-## Mango Orchestrators in 1.3.0
+## Board controls in 1.4.0
+
+- Press **/** to search chats. Select a status count to focus the board.
+- Open **Filters** for priority and available project, tag and window filters. Applied filters stay visible when you close the panel. **Clear filters** resets the current board.
+- Open **Board options** to group chats, change **Sort**, recall **Views**, adjust **Display** or enter **Dashboard**. Press Escape to close an open panel.
+- Each card puts the status and timer above the chat title. Preview and reply controls sit beside usage at the bottom when available. On narrow screens, use the sliders button for phone filters and display settings.
+
+## Mango Orchestrators
 
 From **All chats**, select a run in **Mango Orchestrators** to open or focus its Mission Control tab. Scroll the row or use **All** to find more runs. Synced runs appear even before their first chat loads and when their project or worktree is closed.
 
@@ -56,7 +63,7 @@ Planning, messages and review use Plan mode. **Plan only** extends it to every t
 
 ## Phone view
 
-The board switches to a single column when its panel is 560 pixels wide or narrower. On a wider screen, choose **Display → Board → Phone view**. Tap the sliders beside the title and choose **Exit phone view** to return to the desktop layout. Automatic phone view ends when the panel widens.
+The board switches to a single column when its panel is 560 pixels wide or narrower. On a wider screen, choose **Board options → Display → Board → Phone view**. Tap the sliders beside the title and choose **Exit phone view** to return to the desktop layout. Automatic phone view ends when the panel widens.
 
 - **Needs you** comes first. Tap a status count to filter, then tap it again to see every status. Use the search field and project selector to narrow the list.
 - The sliders open filters for status, tags, priority and connected windows, plus switches for tags and timers. Desktop grouping and card sizes are preserved.
