@@ -183,6 +183,20 @@ test('find tasks, channels and roles from either view without changing the layou
   await expect(page.getByTitle('Undo')).toBeDisabled()
 })
 
+test('German server comparison searches open Compare server in narrow tabs', async ({page}) => {
+  await page.setViewportSize({width:360,height:720})
+  const search = page.getByLabel('Search tasks, channels and roles')
+  for (const term of ['Serververgleich','Serverabgleich','Serveraufnahme']) {
+    await button(page,'Menu').click()
+    await search.fill(term)
+    await search.press('Enter')
+    await expect(button(page,'Try an example')).toBeVisible()
+    await button(page,'Menu').click()
+    await button(page,'Server design').click()
+    await expect(button(page,'Try an example')).toBeHidden()
+  }
+})
+
 test('the mobile menu reaches channel creation and the category choice sets the destination', async ({page}) => {
   await page.setViewportSize({width:360,height:720})
   await button(page,'Menu').click()

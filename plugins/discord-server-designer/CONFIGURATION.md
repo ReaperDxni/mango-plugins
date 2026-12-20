@@ -49,6 +49,10 @@ Array order sets position. Moving or renaming keeps IDs. Duplicating resources g
 
 Channel settings follow the [Discord channel resource](https://docs.discord.com/developers/resources/channel#modify-channel). These are offline editor constraints. Feature gates, server-specific limits, permission overwrites and the feasibility of changing an existing Discord channel type are outside this schema.
 
+## Local checkpoints
+
+A checkpoint contains a unique ID, the owning designer project ID, a name (1–100 characters), a UTC creation time and a validated version 1 layout. Restoration checks the project ID and keeps all saved resource IDs and references. The current project name, file link and workspace baseline stay in place. Checkpoints exclude community settings, simulation progress, comparison data and undo history. Mango stores them in a separate collection per project. The browser preview uses a separate IndexedDB object store.
+
 ## Legacy adapter
 
 An unversioned root must contain `roles` as a list of names and `categories` as an ordered list. Each category requires `name` and `access`. Optional `roles`, `text` and `voice` arrays contain names. The adapter resolves exact role names, creates fresh IDs and places text before voice in each category. The import dialog supplies the server name. There is no dependency on another repository.
@@ -125,3 +129,16 @@ The file contains no layout, community settings or unsubmitted forms. It cannot 
 A version 1 `*.observation.json` file has kind `discord-observation`, a guild ID, name, capture time, optional count represented by a number or null, and a validated structural snapshot. The 32 MB limit includes the envelope. Snapshot IDs for roles and channels are Discord IDs. The default role and bot use placeholder IDs. Other member overwrite targets use capture-local aliases. Server names, channel topics and resource IDs are private.
 
 The separate `*.bindings.json` file has kind `discord-bindings`, version 1, the same `guildId` and an array of `links` containing one `resourceId` and one `discordId` per entry. The limit is 150 KB. Duplicate targets, integration roles and mismatched or missing IDs block comparison. See [validation and comparison](engine/core/observation.ts).
+
+A capture, a bindings file and a layout have separate lifetimes. Replacing a capture for the same guild keeps the current links available for review. A deleted draft item or missing Discord ID appears under **Outdated links**. **Unlink** removes just that pair. A same-named replacement requires explicit confirmation. Export bindings separately before switching projects.
+
+### Comparison reports
+
+The offline comparison exports the same review in Markdown and JSON. The JSON file has kind `discord-comparison-report`, version 1 and these fields.
+
+- `summary` counts all differences (changes plus conflicts), open links, unconfirmed suggestions, confirmed links and preserved items. It also indicates whether conflicts block the plan.
+- `changes` and `conflicts` list the action, resource kind, name, draft ID, risk, reason and readable before and after values.
+- `openLinks` lists draft items with an optional suggestion ID (`unconfirmedSuggestionId` is null when absent). Suggestions remain unconfirmed.
+- `preserved` lists unlinked captured items by kind, name and ID.
+
+Reports contain private resource names and IDs. They omit channel topic content, member overrides, server metadata and workspace paths. They cannot restore links or replace a capture or layout.

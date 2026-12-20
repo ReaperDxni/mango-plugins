@@ -38,6 +38,7 @@ test.beforeEach(async ({ page }) => {
         writes: [],
         docs: {},
         backups: {},
+        checkpoints: {},
         storage: {},
         reads: [],
       })
@@ -127,10 +128,16 @@ test.beforeEach(async ({ page }) => {
             if (collection!=='simulations') throw Error('Wrong collection')
             return structuredClone(host.backups[id] ?? null)
           },
-          async list() {
+          async list(collection) {
+            if (collection.startsWith('checkpoints-')) return structuredClone(Object.values(host.checkpoints[collection] ?? {}))
             return structuredClone(Object.values(host.docs))
           },
           async write([op]) {
+            if (op.collection.startsWith('checkpoints-')) {
+              const points = host.checkpoints[op.collection] ??= {}
+              if (op.expectedRev !== 0 || points[op.id]) throw Error('Conflict')
+              return [points[op.id] = { rev: 1, data: structuredClone(op.data) }]
+            }
             if (op.collection==='simulations') {
               const old = host.backups[op.id]
               if (op.expectedRev!==(old?.rev ?? 0)) throw Error('Conflict')
@@ -318,7 +325,8 @@ test('permission refresh clears the repaired JSON error and leaves independent c
     h.change(h.root)
   })
   await button(page,'Onboarding').click()
-  await expect(page.getByText(/Invalid JSON/)).toBeVisible()
+  const invalidPermissions = page.getByRole('status').filter({hasText:'Invalid config/permissions.json'})
+  await expect(invalidPermissions).toBeVisible()
   await button(page,'Bot Management').click()
   await expect(page.locator('.bot-management')).toContainText('config/permissions.json')
   await page.evaluate(() => {
@@ -328,6 +336,7 @@ test('permission refresh clears the repaired JSON error and leaves independent c
   await page.locator('.bot-management').getByRole('button',{name:'Reload'}).click()
   await expect(page.getByRole('switch')).toHaveCount(7)
   await button(page,'Onboarding').click()
+  await expect(invalidPermissions).toHaveCount(0)
   await expect(page.getByText(/Invalid JSON/)).toHaveCount(0)
   await expect(page.getByText(/The bot cannot post in #lobby/)).toBeVisible()
   await page.getByLabel(/Accept #rules/).check()
@@ -1110,11 +1119,8 @@ test('simulation files are validated before confirmation and stale local saves f
   expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
 })
 
-test('compare a capture with reviewed identities, keep links on rename and reject another guild', async ({page})=>{
-  await pick(page)
-  const click = (name:string) => button(page,name).click()
-  await click('Compare server')
-  const capture = { version:1, kind:'discord-observation', guildId:'123456789012345678', name:'Club preview',
+function clubCapture() {
+  return { version:1, kind:'discord-observation', guildId:'123456789012345678', name:'Club preview',
     capturedAt:'2026-01-01T10:20:30.000Z', approximateMembers:42, state:{
       guild:'offline-guild',bot:'offline-bot',
       roles:[{id:'123456789012345670',name:'Coach',managed:false}],
@@ -1123,7 +1129,15 @@ test('compare a capture with reviewed identities, keep links on rename and rejec
         {id:'123456789012345672',name:'training',type:0,parent_id:'123456789012345671',permission_overwrites:[]},
       ],
     }}
-  const file = (data:unknown) => ({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))})
+}
+const comparisonFile = (data:unknown) => ({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))})
+
+test('compare a capture with reviewed identities, keep links on rename and reject another guild', async ({page})=>{
+  await pick(page)
+  const click = (name:string) => button(page,name).click()
+  await click('Compare server')
+  const capture = clubCapture()
+  const file = comparisonFile
   const picker = page.getByLabel('Discord capture',{exact:true})
   await picker.setInputFiles(file(capture))
   await expect(page.getByText('0 of 3 draft items linked')).toBeVisible()
@@ -1168,6 +1182,8 @@ test('comparison example stays offline and fits narrow tabs', async ({page})=>{
   await expect(page.locator('.comparison')).toContainText('Example only')
   await expect(page.locator('.comparison')).toContainText('rename')
   await page.setViewportSize({width:360,height:720})
+  await page.getByLabel('Search differences').fill('old-lobby')
+  await expect(page.locator('.comparison').getByRole('status')).toHaveText('1 of 1 shown')
   await page.locator('.comparison summary').first().click()
   await expect(page.locator('.comparison')).toContainText('old-lobby')
   await button(page,'Review links').click()
@@ -1197,6 +1213,355 @@ test('linked environments browse captures on demand and never change the workspa
   await button(page,'Show comparison').click()
   await expect(page.locator('.comparison')).toContainText('Differences · 2')
   expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
+})
+
+test('permission targets and outdated links stay distinct across captures in narrow tabs', async ({page})=>{
+  await pick(page)
+  const click = (name:string) => button(page,name).click()
+  const file = comparisonFile
+  const picker = page.getByLabel('Discord capture',{exact:true})
+  const first = '123456789012345670', second = '123456789012345671', replacement = '123456789012345672'
+  const club = '123456789012345673', training = '123456789012345674'
+  const capture = (ids:string[]) => ({
+    version:1, kind:'discord-observation', guildId:'123456789012345678', name:'Club preview',
+    capturedAt:'2026-01-01T10:20:30.000Z', approximateMembers:42, state:{
+      guild:'offline-guild',bot:'offline-bot',
+      roles:ids.map(id=>({id,name:'Coach',managed:false})),
+      channels:[
+        {id:club,name:'Club',type:4,permission_overwrites:ids.map(id=>({id,type:0,allow:'1024',deny:'0'}))},
+        {id:training,name:'training',type:0,parent_id:club,permission_overwrites:[]},
+      ],
+    },
+  })
+  const exportLinks = async () => {
+    const download = page.waitForEvent('download')
+    await click('Export links')
+    return JSON.parse(await readFile(await (await download).path(),'utf8'))
+  }
+  const checkWidth = async () => {
+    expect(await page.locator('.comparison .admin-body').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3)
+  }
+  await click('Compare server')
+  await picker.setInputFiles(file(capture([first,second])))
+  await expect(button(page,'Link Coach')).toHaveCount(0)
+  await page.locator('.match').filter({hasText:'Coach'}).getByText('Choose').click()
+  await page.getByLabel('Match Coach').selectOption(second)
+  await page.getByRole('button',{name:/^Confirm match for Coach/}).click()
+  await click('Link Club')
+  await click('Link training')
+  const original = await exportLinks()
+  const pair = (id:string) => original.links.find((link:{discordId:string})=>link.discordId===id)
+  await click('Show comparison')
+  await page.setViewportSize({width:360,height:800})
+  const difference = page.locator('.comparison details').filter({hasText:'permissions'}).first()
+  await difference.locator('summary').click()
+  const [captured,draft] = await difference.locator('pre').all()
+  await expect(captured).toContainText('Coach · '+first)
+  await expect(captured).toContainText('Coach · '+second)
+  await expect(draft).toContainText('Coach · '+second)
+  await expect(draft).not.toContainText(first)
+  await expect(draft).toContainText('@everyone')
+  await expect(draft).toContainText('Bot')
+  await checkWidth()
+
+  await page.setViewportSize({width:1280,height:800})
+  await click('Server design')
+  await click('training')
+  await click('Delete')
+  await click('Delete from project')
+  await click('Compare server')
+  await expect(page.getByRole('alert')).toContainText('Review links')
+  await click('Review links')
+  await expect(page.getByText('Missing from draft')).toBeVisible()
+  await picker.setInputFiles(file(capture([replacement])))
+  await page.setViewportSize({width:360,height:800})
+  const outdated = page.locator('.outdated-link')
+  await expect(outdated).toHaveCount(2)
+  await expect(button(page,'Show comparison')).toBeDisabled()
+  await checkWidth()
+  for (const [id,reason] of [[training,'Missing from draft'],[second,'Missing from capture']]) {
+    const row = outdated.filter({hasText:reason})
+    await expect(row).toContainText(pair(id).resourceId)
+    await expect(row).toContainText(id)
+    await expect(button(page,'Export links')).toBeDisabled()
+    await row.getByRole('button',{name:/Unlink/}).click()
+  }
+  await expect(outdated).toHaveCount(0)
+  await expect(button(page,'Link Coach')).toBeVisible()
+  await expect(page.getByText('1 of 2 draft items linked')).toBeVisible()
+  expect((await exportLinks()).links).toEqual([pair(club)])
+  await page.getByLabel('Server links',{exact:true}).setInputFiles(file(original))
+  await expect(page.getByRole('alert')).toContainText('Previous comparison retained')
+  await click('Show comparison')
+  await expect(page.locator('.comparison')).toContainText('Differences')
+  await expect(page.locator('.comparison')).toContainText('training')
+  await page.setViewportSize({width:1280,height:800})
+  await page.getByTitle('Switch project').click()
+  await page.getByRole('dialog').getByText('Orbit Community').click()
+  await click('Compare server')
+  await expect(button(page,'Try an example')).toBeVisible()
+  await expect(page.locator('.comparison')).not.toContainText('Club preview')
+  expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
+})
+
+for (const scenario of [
+  {kind:'deleted', reason:'Missing from both draft and capture'},
+  {kind:'managed', reason:'Managed by an integration'},
+  {kind:'changed', reason:'Item types no longer match'},
+]) {
+  test('review and unlink one outdated link: '+scenario.reason, async ({page})=>{
+    await pick(page)
+    const click = (name:string) => button(page,name).click()
+    const picker = page.getByLabel('Discord capture',{exact:true})
+    const capture = clubCapture()
+    const exportLinks = async () => {
+      const download = page.waitForEvent('download')
+      await click('Export links')
+      return JSON.parse(await readFile(await (await download).path(),'utf8')).links
+    }
+    await click('Compare server')
+    await picker.setInputFiles(comparisonFile(capture))
+    for (const name of ['Coach','Club','training']) await click('Link '+name)
+    const original = await exportLinks()
+    const {roles,channels} = capture.state
+    const affected = scenario.kind === 'managed' ? roles[0].id : channels[1].id
+    if (scenario.kind === 'deleted') {
+      await click('Server design')
+      await click('training')
+      await click('Delete')
+      await click('Delete from project')
+      await click('Compare server')
+      channels.pop()
+    } else if (scenario.kind === 'managed') {
+      roles[0].managed = true
+    } else {
+      channels[1].type = 2 // Voice channel instead of text
+    }
+    await picker.setInputFiles(comparisonFile(capture))
+    const row = page.locator('.outdated-link')
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText(scenario.reason)
+    await expect(row).toContainText(affected)
+    await expect(button(page,'Show comparison')).toBeDisabled()
+    await expect(button(page,'Export links')).toBeDisabled()
+    await row.getByRole('button',{name:/Unlink/}).click()
+    await expect(row).toHaveCount(0)
+    const retained = original.filter((link:{discordId:string})=>link.discordId !== affected)
+    expect(retained).toHaveLength(2)
+    expect(await exportLinks()).toEqual(retained)
+    await click('Show comparison')
+    await expect(page.locator('.comparison')).toContainText('Differences')
+  })
+}
+
+test('difference filters combine, reset and stay in the current project', async ({page})=>{
+  await pick(page)
+  const click = (name:string) => button(page,name).click()
+  await click('Compare server')
+  const capture = clubCapture()
+  const load = () => page.getByLabel('Discord capture',{exact:true}).setInputFiles(comparisonFile(capture))
+  await load()
+  for (const name of ['Coach','Club','training']) await click('Link '+name)
+  capture.state.channels[1].name = 'old-training'
+  await load()
+  await click('Show comparison')
+  const panel = page.locator('.comparison')
+  const rows = panel.locator('details')
+  const search = panel.getByLabel('Search differences')
+  const kind = panel.getByLabel('Resource type')
+  const action = panel.getByLabel('Change type')
+  const check = async (count:number) => {
+    await expect(panel.getByRole('status')).toHaveText(count+' of 3 shown')
+    await expect(rows).toHaveCount(count)
+  }
+  await check(3)
+  await expect(action).toContainText('permissions (2)')
+  await page.setViewportSize({width:360,height:800})
+  await kind.selectOption('text')
+  await check(2)
+  await action.selectOption('permissions')
+  await search.fill(' TRAIN ')
+  await check(1)
+  await expect(rows.locator('summary')).toContainText('permissions · text · training')
+  await search.fill('Club')
+  await check(0)
+  await expect(panel.getByText('No differences match these filters.')).toBeVisible()
+  expect(await panel.locator('.admin-body').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3)
+  await click('Reset filters')
+  await check(3)
+  await search.fill('Club')
+  await page.setViewportSize({width:1280,height:800})
+  await page.getByTitle('Switch project').click()
+  await page.getByRole('dialog').getByText('Orbit Community').click()
+  await click('Compare server')
+  await click('Try an example')
+  await expect(search).toHaveValue('')
+  await expect(rows.first()).toBeVisible()
+})
+
+test('linking items clears only difference filters that disappear', async ({page})=>{
+  await pick(page)
+  const click = (name:string) => button(page,name).click()
+  await click('Compare server')
+  await page.getByLabel('Discord capture',{exact:true}).setInputFiles(comparisonFile(clubCapture()))
+  await click('Link Club')
+  await click('Show comparison')
+  const panel = page.locator('.comparison')
+  const kind = panel.getByLabel('Resource type')
+  const action = panel.getByLabel('Change type')
+  const status = panel.getByRole('status')
+  await kind.selectOption('role')
+  await action.selectOption('conflict')
+  await expect(status).toHaveText('1 of 3 shown')
+
+  await click('Review links')
+  await click('Link Coach')
+  await click('Show comparison')
+  await expect(kind).toHaveValue('')
+  await expect(action).toHaveValue('conflict')
+  await expect(status).toHaveText('1 of 2 shown')
+  await expect(panel.locator('summary')).toContainText('conflict · text · training')
+
+  await kind.selectOption('text')
+  await panel.getByLabel('Search differences').fill('train')
+  await click('Review links')
+  await click('Link training')
+  await click('Show comparison')
+  await expect(kind).toHaveValue('text')
+  await expect(action).toHaveValue('')
+  await expect(panel.getByLabel('Search differences')).toHaveValue('train')
+  await expect(status).toHaveText('1 of 2 shown')
+  await expect(panel.locator('summary')).toContainText('permissions · text · training')
+})
+
+test('review and confirm only explicitly selected suggestions in narrow tabs', async ({page})=>{
+  await pick(page)
+  await button(page,'Compare server').click()
+  const load = () => page.getByLabel('Discord capture',{exact:true}).setInputFiles(comparisonFile(clubCapture()))
+  await load()
+  const panel = page.locator('.comparison')
+  const choices = panel.getByRole('checkbox')
+  const confirm = panel.getByRole('button',{name:/Confirm selected/})
+  await expect(panel).toContainText('Open · 3')
+  await expect(choices).toHaveCount(2)
+  await expect(confirm).toBeDisabled()
+  await choices.first().check()
+  await load()
+  await expect(confirm).toBeDisabled()
+  await choices.first().check()
+  const filter = page.getByLabel('Filter draft items')
+  await filter.fill('Club')
+  await expect(confirm).toBeDisabled()
+  await filter.clear()
+  await choices.first().check()
+  await choices.last().check()
+  await expect(confirm).toHaveText('Confirm selected (2)')
+  await expect(panel).toContainText('Confirmed · 0')
+  await page.setViewportSize({width:360,height:720})
+  expect(await panel.locator('.link-list').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3)
+  await confirm.click()
+  await expect(panel).toContainText('Confirmed · 2')
+  await expect(panel).toContainText('Open · 1')
+  await expect(button(page,'Link training')).toBeVisible()
+  await expect(choices).not.toBeChecked()
+  await expect(confirm).toBeDisabled()
+  await choices.check()
+  await page.setViewportSize({width:1280,height:800})
+  await page.getByTitle('Switch project').click()
+  await page.getByRole('dialog').getByText('Orbit Community').click()
+  await button(page,'Compare server').click()
+  await expect(panel).not.toContainText('Club preview')
+  await expect(confirm).toHaveCount(0)
+  expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
+})
+
+test('manual matching excludes the hidden suggestion from batch confirmation', async ({page})=>{
+  await pick(page)
+  await button(page,'Compare server').click()
+  await page.getByLabel('Discord capture',{exact:true}).setInputFiles(comparisonFile(clubCapture()))
+  const panel = page.locator('.comparison')
+  const coach = panel.locator('.match').filter({hasText:'Coach'})
+  const confirm = panel.getByRole('button',{name:/Confirm selected/})
+  await coach.getByRole('checkbox').check()
+  await coach.getByRole('button',{name:'Choose'}).click()
+  await expect(page.getByLabel('Match Coach')).toHaveValue('')
+  await expect(coach.getByRole('checkbox')).toHaveCount(0)
+  await expect(confirm).toBeDisabled()
+  await panel.getByRole('checkbox',{name:/Select Club/}).check()
+  await expect(confirm).toHaveText('Confirm selected (1)')
+  await confirm.click()
+  await expect(panel).toContainText('Confirmed · 1')
+  await expect(button(page,'Link Coach')).toBeVisible()
+  await expect(coach.getByRole('checkbox')).not.toBeChecked()
+  await expect(button(page,'Link training')).toBeVisible()
+})
+
+test('report downloads match the full private preview and clear on project switch', async ({page})=>{
+  await pick(page)
+  const click = (name:string) => button(page,name).click()
+  await click('Compare server')
+  const capture = clubCapture()
+  Object.assign(capture.state.channels[1], {settings:{topic:'PRIVATE_CAPTURE_TOPIC'}})
+  await page.getByLabel('Discord capture',{exact:true}).setInputFiles(comparisonFile(capture))
+  await click('Show comparison')
+  await page.getByLabel('Search differences').fill('no-such-item')
+  await expect(page.getByText('No differences match these filters.')).toBeVisible()
+  await expect(button(page,'Download Markdown')).toHaveCount(0)
+  await page.setViewportSize({width:360,height:720})
+  await click('Preview report')
+  const preview = page.getByLabel('Report preview')
+  for (const format of ['Markdown','JSON']) {
+    await page.getByLabel('Report format').selectOption({label:format})
+    const content = await preview.inputValue()
+    expect(content).not.toMatch(/PRIVATE_CAPTURE_TOPIC|Club preview|123456789012345678|\/active\//)
+    expect(content).toContain('training')
+    if (format==='JSON') {
+      const report = JSON.parse(content)
+      expect(report.openLinks).toHaveLength(3)
+      expect(report.conflicts).toHaveLength(2)
+      expect(report.changes.some((row:{action:string})=>row.action==='create')).toBe(true)
+    } else expect(content).toContain('## Conflicts')
+    const downloading = page.waitForEvent('download')
+    await click('Download '+format)
+    const file = await downloading
+    expect(file.suggestedFilename()).toBe('server-comparison.'+(format==='JSON'?'json':'md'))
+    expect(await readFile(await file.path(),'utf8')).toBe(content)
+    expect(await page.locator('.comparison .admin-body').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3)
+  }
+  await click('Review links')
+  await expect(preview).toHaveCount(0)
+  await click('Link Coach')
+  await click('Show comparison')
+  await click('Preview report')
+  await expect(preview).toHaveValue(/Open links · 2/)
+  await page.setViewportSize({width:1280,height:800})
+  await page.getByTitle('Switch project').click()
+  await page.getByRole('dialog').getByText('Orbit Community').click()
+  await click('Compare server')
+  await expect(button(page,'Try an example')).toBeVisible()
+  await expect(preview).toHaveCount(0)
+  expect(await page.evaluate(()=>(window as any).host.writes)).toEqual([])
+})
+
+test('Mango checkpoints survive remount and preserve the linked file and baseline', async ({page}) => {
+  await pick(page)
+  await button(page,'Checkpoints').click()
+  await page.getByLabel('Checkpoint name').fill('Before rename')
+  await button(page,'Save checkpoint').click()
+  await expect(page.getByText('Checkpoint saved locally.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByLabel('Channel name').fill('draft')
+  await page.getByLabel('Channel name').blur()
+  await expect(page.getByText('Saved locally',{exact:true})).toBeVisible()
+  await page.evaluate(() => (window as any).host.mount())
+  await expect(page.getByLabel('Channel name')).toHaveValue('draft')
+  await button(page,'Checkpoints').click()
+  await button(page,'Review').click()
+  await expect(page.getByRole('dialog')).toContainText('Rename channel')
+  await button(page,'Confirm restore').click()
+  await expect(page.getByLabel('Channel name')).toHaveValue('training')
+  await expect(workspace(page)).toHaveText('Linked')
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
 })
 
 test('Bot Management saves only the current review, verifies it and reopens the linked file', async ({page}) => {
@@ -1817,5 +2182,124 @@ for (const action of ['Discard bot draft', 'Recheck access']) {
     await expect(page.getByRole('switch',{name:'Tickets'})).toBeChecked({checked:action === 'Recheck access'})
     await expect(button(page,'Save reviewed changes')).toHaveCount(0)
     expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+  })
+}
+
+async function setManagementOptIn(page: Page, enabled: boolean) {
+  await page.evaluate(enabled => {
+    const h = (window as any).host
+    const path = h.root + '/discord-designer.json'
+    h.files[path] = JSON.stringify({...JSON.parse(h.files[path]),botManagement:enabled})
+    h.change(h.root)
+  },enabled)
+}
+
+for (const width of [320,1350]) {
+  test.describe('External Bot Management focus at ' + width + 'px', () => {
+    const opener = (page: Page) => button(page,width === 320 ? 'Menu' : 'Find a task')
+    const search = (page: Page) => page.getByLabel('Search tasks, channels and roles')
+    const tickets = (page: Page) => page.getByRole('switch',{name:'Tickets'})
+    const notice = (page: Page) => page.locator('.bot-withdrawn')
+
+    async function enterManagement(page: Page) {
+      await expect(search(page)).toBeFocused()
+      await search(page).fill('Bot Management')
+      await page.keyboard.press('Enter')
+      await expect(tickets(page)).toBeEnabled()
+    }
+
+    async function checkShortcut(page: Page, target: ReturnType<typeof button>) {
+      await expect(target).toBeVisible()
+      await expect(target).toBeInViewport({ratio:1})
+      await expect(target).toBeFocused()
+      await page.keyboard.press('/')
+      await expect(search(page)).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(target).toBeFocused()
+    }
+
+    async function checkDraft(page: Page) {
+      await opener(page).press('Enter')
+      await enterManagement(page)
+      await expect(tickets(page)).toBeChecked()
+      await expect(page.getByRole('heading',{name:'1 pending change'})).toBeVisible()
+      expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+    }
+
+    test.beforeEach(async ({page}) => {
+      await openManagement(page)
+      await page.addStyleTag({content:'body > main { height: 100dvh }'})
+      await page.setViewportSize({width,height:720})
+      await opener(page).press('Enter')
+      await enterManagement(page)
+      await tickets(page).press('Space')
+      await expect(tickets(page)).toBeChecked()
+      await expect(tickets(page)).toBeFocused()
+    })
+
+    for (const origin of ['notice','Recheck access','Discard bot draft','moved focus']) {
+      test('automatic restoration from ' + origin, async ({page}) => {
+        await withdrawManagement(page)
+        await setManagementOptIn(page,false)
+        await expect(notice(page)).toBeFocused()
+        await expect(button(page,'Recheck access')).toBeEnabled()
+        const project = page.getByTitle('Switch project',{exact:true})
+        if (origin === 'notice') {
+          await setManagementOptIn(page,true)
+        } else {
+          const control = button(page,origin === 'moved focus' ? 'Recheck access' : origin)
+          await control.focus()
+          await expect(control).toBeFocused()
+          await holdRead(page,'bot.json')
+          await setManagementOptIn(page,true)
+          await expect(control).toBeDisabled()
+          if (origin === 'moved focus') {
+            await project.focus()
+            await expect(project).toBeFocused()
+          }
+          await releaseRead(page)
+        }
+        await expect(notice(page)).toHaveCount(0)
+        await checkShortcut(page,origin === 'moved focus' ? project : opener(page))
+        await checkDraft(page)
+      })
+    }
+
+    test('delayed background check keeps access withdrawn', async ({page}) => {
+      await withdrawManagement(page)
+      await setManagementOptIn(page,false)
+      const recheck = button(page,'Recheck access')
+      await expect(recheck).toBeEnabled()
+      await recheck.focus()
+      await expect(recheck).toBeFocused()
+      await holdRead(page,'permissions.json',true)
+      await expect(recheck).toBeDisabled()
+      await releaseRead(page)
+      await expect(recheck).toBeEnabled()
+      await expect(notice(page)).toContainText('Your draft stays in this tab')
+      await checkShortcut(page,page.locator('.bot-withdrawn:focus, .bot-withdrawn button:focus'))
+      await setManagementOptIn(page,true)
+      await expect(notice(page)).toHaveCount(0)
+      await checkDraft(page)
+    })
+
+    test('Escape after access is withdrawn with search open from a switch', async ({page}) => {
+      await page.keyboard.press('/')
+      await expect(search(page)).toBeFocused()
+      await search(page).fill('Bot Management')
+      const result = page.getByRole('dialog').getByRole('button',{name:'Bot Management'})
+      await expect(result).toBeVisible()
+      await withdrawManagement(page)
+      await setManagementOptIn(page,false)
+      await expect(result).toHaveCount(0)
+      await expect(notice(page)).toContainText('Your draft stays in this tab')
+      await expect(search(page)).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(search(page)).toHaveCount(0)
+      await checkShortcut(page,notice(page))
+      await setManagementOptIn(page,true)
+      await expect(notice(page)).toHaveCount(0)
+      await checkDraft(page)
+    })
   })
 }

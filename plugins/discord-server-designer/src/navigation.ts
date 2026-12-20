@@ -4,7 +4,7 @@ import { Bot, LayoutDashboard, MessageCircle, ShieldCheck, Ticket, Gavel, Calend
 export const designPages = [
   { name: 'Server design', icon: LayoutList, description: 'Arrange categories and channels', keywords: 'structure design struktur kategorien kanäle' },
   { name: 'Roles', icon: Shield, description: 'Edit roles and their order', keywords: 'rollen' },
-  { name: 'Compare server', icon: GitCompare, description: 'Compare a Discord capture to this design', keywords: 'discord snapshot unterschiede vergleich vergleichen abgleich' },
+  { name: 'Compare server', icon: GitCompare, description: 'Compare a Discord capture to this design', keywords: 'discord snapshot unterschiede vergleich vergleichen abgleich serververgleich serverabgleich serveraufnahme' },
   { name: 'Server settings', icon: Settings, description: 'Change the server name and description', keywords: 'einstellungen beschreibung' },
 ] as const
 export const modules = [

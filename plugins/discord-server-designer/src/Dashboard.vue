@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { labels as resourceLabels } from './resourceLabels'
 import { downloadJson } from './download'
 import { computed, nextTick, ref, watch } from 'vue'
 import {
@@ -55,11 +56,15 @@ import {
   toLegacy,
   types,
   type Kind,
+  type Config,
   type Category,
 } from './model.ts'
 import { accessNames, kinds, labels, scopes } from './icons'
 import { duplicate, find, move, remove, warnings } from './structure.ts'
 import { useEditor } from './editor'
+import Checkpoints from './Checkpoints.vue'
+import BulkChannels from './BulkChannels.vue'
+import CategoryMatrix from './CategoryMatrix.vue'
 import Inspector from './Inspector.vue'
 import Banner from './Banner.vue'
 import './design.css'
@@ -105,15 +110,36 @@ function navigate(name: Page) {
     admin.value = true
   }
 }
+function focusView(selector: string) {
+  nextTick(() => {
+    const target = root.value?.querySelector<HTMLElement>(selector)
+    if (!target || modal.value) return
+    if (target.matches('h1,h2')) target.tabIndex = -1
+    target.focus()
+  })
+}
+function openPage(name: Page) {
+  navigate(name)
+  if (name === 'Server settings') return
+  if (!admin.value) {
+    if (mobile.value) inspecting.value = false
+    focusView('.heading h1')
+  } else focusView(name === 'Compare server' ? '.comparison h2' : '.admin-view:not(.comparison) :is(h1,h2)')
+}
 function task(action:string) {
   if (action === 'Workspace') return workspacePanel.value?.show()
+  // Keep the native dialog's return target mounted when leaving another page.
+  if (admin.value || sidebar.value) {
+    const buttons = root.value?.querySelectorAll<HTMLButtonElement>('.open-menu, .open-finder')
+    Array.from(buttons ?? []).find(button => button.getClientRects().length)?.focus()
+  }
   if (action === 'Add role') {
     navigate('Roles')
     show('role',action)
     return
   }
   navigate('Server design')
-  if (action === 'Server preview') sidebar.value = true
+  if (action === 'Server preview') openPreview()
   else if (action === 'Add channel') newChannel(selection.value.category ?? categories.value[0])
   else if (action === 'Add category') show('category',action)
   else if (action === 'Edit JSON') openJSON()
@@ -130,22 +156,35 @@ const accessNotice = computed(() => {
   if (botVisible.value || !result || result.state === 'ready' || (!botDraft.value && !botStatus.value)) return ''
   return result.state === 'not-enabled' ? 'Bot Management was disabled for this project.' : result.message
 })
-async function resolveAccess(action: 'withdraw' | 'recheck' | 'dismiss') {
+async function restoreAccessFocus() {
   const designer = root.value
   const project = adminKey.value
-  if (action === 'withdraw') navigate('Server design')
-  else if (action === 'recheck') await refresh()
-  else cancel()
-  // Only replace focus lost with the old view or its disabled controls.
   await nextTick()
   if (!designer || designer !== root.value || project !== adminKey.value || document.activeElement !== document.body) return
+  if (designer.querySelector('dialog[open]')) return
   const notice = designer.querySelector<HTMLElement>('.bot-withdrawn')
   const controls = designer.querySelectorAll<HTMLButtonElement>('.open-menu, .open-finder')
   const target = notice ?? Array.from(controls).find(button => button.getClientRects().length)
   target?.focus()
 }
+function closeFinder(reason: 'dismiss' | 'select') {
+  finder.value = false
+  // The dialog's native return target may have disappeared during a workspace check.
+  if (reason === 'dismiss') void restoreAccessFocus()
+}
+watch([adminKey, accessNotice, botLoading, botSaving], ([project, message, loading, saving], [previous]) => {
+  if (project !== previous || props.workspace?.active === false) return
+  const notice = root.value?.querySelector<HTMLElement>('.bot-withdrawn')
+  if (!notice?.contains(document.activeElement)) return
+  // Move off a button before Vue disables it, even if the check takes several frames.
+  if (!message) void restoreAccessFocus()
+  else if (loading || saving) notice.focus()
+})
 watch(botVisible, visible => {
-  if (!visible && managing.value && admin.value) void resolveAccess('withdraw')
+  if (!visible && managing.value && admin.value) {
+    navigate('Server design')
+    void restoreAccessFocus()
+  }
 })
 function pending(name: Page) {
   return name === 'Onboarding' && communityDirty.value || name === 'Bot Management' && !!botDraft.value
@@ -191,6 +230,7 @@ const target = ref('')
 const mobile = ref(false)
 const selection = computed(() => find(config.value, id.value))
 const categories = computed(() => config.value.categories)
+const categoryOptions = computed(() => resourceLabels(categories.value))
 const count = computed(() => categories.value.reduce((sum, c) => sum + c.channels.length, 0))
 const issues = computed(() => warnings(config.value))
 const blockers = computed(() => legacyIssues(config.value))
@@ -220,6 +260,10 @@ function openJSON() {
   show('Configuration')
   json.value = format(config.value)
 }
+function openPreview() {
+  sidebar.value = true
+  focusView('nav.reveal input')
+}
 function dismissPanels() {
   sidebar.value = false
   inspecting.value = false
@@ -246,6 +290,7 @@ watch(() => current.value?.id, reset)
 watch(
   () => current.value?.config,
   () => {
+    if (modal.value === 'Checkpoints' || modal.value === 'Edit channels' || modal.value === 'Access matrix') close()
     if (id.value && !selection.value.item) id.value = ''
   },
 )
@@ -255,6 +300,7 @@ function choose(key: string, reveal = false) {
   tab.value = selection.value.role ? 'Roles' : 'Structure'
   inspecting.value = true
   sidebar.value = false
+  if (reveal || mobile.value || !key) focusView('.inspector input')
   if (reveal) nextTick(() => center.value?.querySelector('.selected')?.scrollIntoView({ block: 'nearest' }))
 }
 function show(mode: string, heading = mode) {
@@ -270,11 +316,19 @@ function show(mode: string, heading = mode) {
   legacy.value = false
   filename.value = 'server-' + crypto.randomUUID() + '.json'
   dialog.value?.showModal()
-  nextTick(() => dialog.value?.querySelector<HTMLElement>('[autofocus]')?.focus())
+  focusDialog()
+}
+function focusDialog() {
+  nextTick(() => {
+    const form = dialog.value
+    const target = form?.querySelector<HTMLElement>('[autofocus]') ?? form?.querySelector<HTMLElement>('button')
+    target?.focus()
+  })
 }
 function close() {
   fileRequest++
   dialog.value?.close()
+  if (document.activeElement === document.body) root.value?.focus()
   modal.value = ''
   error.value = ''
 }
@@ -312,7 +366,11 @@ function applyType(kind: Kind) {
     else delete ch.userLimit
   })
 }
+function applyConfig(next: Config) {
+  if (update(draft => Object.assign(draft, next))) close()
+}
 function submit() {
+  if (modal.value === 'Checkpoints' || modal.value === 'Edit channels' || modal.value === 'Access matrix') return
   try {
     const value = name.value.trim()
     const mode = modal.value
@@ -397,6 +455,13 @@ async function saveWorkspace() {
   }
 }
 function keydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && !modal.value && !finder.value && !admin.value &&
+      e.target instanceof HTMLElement && e.target.closest('.inspector, nav.reveal') && !e.target.closest('select')) {
+    e.preventDefault()
+    dismissPanels()
+    focusView('.heading h1')
+    return
+  }
   if (modal.value || finder.value || (e.target instanceof HTMLElement && e.target.closest(
     'input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=reset]),textarea,select,dialog,[contenteditable]'
   ))) return
@@ -508,8 +573,8 @@ watch(root, (el, _, onCleanup) => {
         </button>
         </template>
       </header>
-      <Finder v-if="finder" :config="config" :workspace="!!workspace" :current="location" :bot="botVisible" @close="finder=false"
-        @page="navigate" @select="choose($event,true)" @action="task"/>
+      <Finder v-if="finder" :config="config" :workspace="!!workspace" :current="location" :bot="botVisible" @close="closeFinder"
+        @page="openPage" @select="choose($event,true)" @action="task"/>
       <div v-if="accessNotice" class="line alert bot-withdrawn" :class="{ verified: botStatus }" role="alert" tabindex="-1">
         <CircleCheck v-if="botStatus" />
         <TriangleAlert v-else />
@@ -523,14 +588,14 @@ watch(root, (el, _, onCleanup) => {
           <p v-if="botResult?.state==='not-enabled'">Restore access in discord-designer.json, then recheck.</p>
         </div>
         <div class="line">
-          <button class="outline" :disabled="botLoading || botSaving" @click="resolveAccess('recheck')">Recheck access</button>
-          <button class="outline" :disabled="botLoading || botSaving" @click="resolveAccess('dismiss')">
+          <button class="outline" :disabled="botLoading || botSaving" @click="refresh()">Recheck access</button>
+          <button class="outline" :disabled="botLoading || botSaving" @click="cancel()">
             {{ botDraft ? 'Discard bot draft' : 'Dismiss' }}
           </button>
         </div>
       </div>
       <div v-if="error && !modal" class="line alert" role="alert">
-        {{ error }}<button @click="error = ''"><X /></button>
+        {{ error }}<button aria-label="Dismiss error" @click="error = ''"><X /></button>
       </div>
       <div v-if="saving === 'Not saved'" class="line alert" role="alert">
         Save failed. Another window may have changed this project. Export a copy before reloading.<button
@@ -546,7 +611,7 @@ watch(root, (el, _, onCleanup) => {
             <button v-for="item in group.items" :key="item.name" :aria-label="item.name"
               :aria-description="pending(item.name) ? 'Unsaved draft' : undefined"
               :aria-current="location===item.name?'page':undefined"
-              @click="navigate(item.name)">
+              @click="openPage(item.name)">
               <component :is="item.icon"/>{{ item.name }}<i v-if="pending(item.name)" title="Unsaved draft" aria-hidden="true"/>
             </button>
           </template>
@@ -620,9 +685,9 @@ watch(root, (el, _, onCleanup) => {
           </div>
           <button class="bottom" @click="choose('')"><Settings />Server settings</button>
         </nav>
-        <div class="board">
+        <div class="board" :inert="mobile && (sidebar || inspecting)">
           <div class="line tabs">
-            <button class="left-toggle" title="Show server preview" @click="sidebar = true"><PanelLeft />Preview</button>
+            <button class="left-toggle" title="Show server preview" @click="openPreview"><PanelLeft />Preview</button>
             <button
               title="Edit configuration JSON"
               @click="openJSON"
@@ -640,13 +705,16 @@ watch(root, (el, _, onCleanup) => {
                 issues.length ? quantity(issues.length, 'warning') : 'Valid'
               }}
             </button>
-            <button v-if="!inspecting" title="Show inspector" @click="inspecting = true"><PanelRight /></button>
+            <button v-if="!inspecting" title="Show inspector" @click="inspecting = true; focusView('.inspector input')"><PanelRight /></button>
           </div>
           <div ref="center" class="scroll canvas">
             <div class="line heading">
               <h1>{{ tab === 'Structure' ? 'Server structure' : 'Server roles' }}</h1>
               <span class="space" />
+              <button class="outline" @click="show('Checkpoints')">Checkpoints</button>
+              <button class="outline" @click="show('Access matrix')"><Shield />Access matrix</button>
               <template v-if="tab==='Structure'">
+                <button v-if="count" class="outline" @click="show('Edit channels')">Edit channels</button>
                 <button class="outline" @click="show('category', 'Add category')"><Plus />Add category</button>
                 <button class="primary" v-if="categories.length" @click="newChannel(selection.category ?? categories[0])"><Plus />Add channel</button>
               </template>
@@ -723,7 +791,7 @@ watch(root, (el, _, onCleanup) => {
           class="scrim"
           v-if="sidebar || (mobile && inspecting)"
           title="Dismiss panel"
-          @click="dismissPanels"
+          @click="dismissPanels(); focusView('.heading h1')"
         />
         <Inspector
           v-if="inspecting"
@@ -733,7 +801,7 @@ watch(root, (el, _, onCleanup) => {
           :project="current.name"
           :update="update"
           @select="choose"
-          @close="inspecting = false"
+          @close="inspecting = false; focusView('.heading h1')"
           @duplicate="clone"
           @delete="show('delete', 'Delete resource?')"
           @type="changeType"
@@ -747,13 +815,17 @@ watch(root, (el, _, onCleanup) => {
       </div>
     </template>
     <p v-else>{{ error || 'Opening local projects…' }}</p>
-    <dialog ref="dialog" @cancel.prevent="close" :aria-label="title">
+    <dialog ref="dialog" :class="{ 'bulk-dialog': modal === 'Edit channels' || modal === 'Access matrix' }" @cancel.prevent="close" :aria-label="title">
       <form v-if="modal" @submit.prevent="submit">
         <div class="line">
           <h2>{{ title }}</h2>
           <span class="space" /><button type="button" title="Close" @click="close"><X /></button>
         </div>
-        <template v-if="modal === 'Projects'">
+        <Checkpoints v-if="modal === 'Checkpoints' && current" :key="current.id" :project="current"
+          :store="store.checkpoints" @restore="applyConfig" />
+        <BulkChannels v-else-if="modal === 'Edit channels'" :config="config" @apply="applyConfig" @cancel="close" />
+        <CategoryMatrix v-else-if="modal === 'Access matrix'" :config="config" />
+        <template v-else-if="modal === 'Projects'">
           <button type="button" class="outline" v-for="p in projects" :key="p.id" @click="openProject(p.id)">
             <FolderOpen /><span>{{ p.name }}</span
             ><span class="space" /><small>{{ p.id.slice(0, 8) }}</small
@@ -874,7 +946,7 @@ watch(root, (el, _, onCleanup) => {
         <template v-else>
           <label>Name<input autofocus required v-model="name" maxlength="100" /></label>
           <label v-if="modal==='channel'">Category<select v-model="parent" required>
-            <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+            <option v-for="c in categoryOptions" :key="c.id" :value="c.id">{{ c.label }}</option>
           </select></label>
           <label v-if="modal === 'channel'"
             >Channel type<select v-model="channelType">

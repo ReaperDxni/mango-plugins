@@ -1,13 +1,14 @@
 <script setup lang="ts">
+import { labels as resourceLabels } from './resourceLabels'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { ChevronRight, Folder, Plus, Search, Shield, X, Link2, Upload, Download, Braces, PanelLeft } from '@lucide/vue'
+import { Hash, ChevronRight, Folder, Plus, Search, Shield, X, Link2, Upload, Download, Braces, PanelLeft } from '@lucide/vue'
 import { sections, type Page } from './navigation'
 import { kinds } from './icons'
 import type { Config } from './model'
 
 const props = defineProps<{ config: Config; workspace: boolean; bot: boolean; current: Page }>()
 const emit = defineEmits<{
-  close: []
+  close: [reason: 'dismiss' | 'select']
   page: [name: Page]
   select: [id: string]
   action: [name: string]
@@ -18,14 +19,18 @@ const position = ref(0)
 const list = ref<HTMLElement>()
 const actions = [
   { name:'Add channel', icon:Plus, keywords:'create new kanal erstellen' },
+  { name:'Edit channels', icon:Hash, keywords:'bulk move multiple mehrere kanäle bearbeiten verschieben mehrfachedit' },
+  { name:'Access matrix', icon:Shield, keywords:'category permissions role preview rollen zugriff berechtigungsmatrix zugriffsmatrix kategorien' },
   { name:'Add category', icon:Plus, keywords:'create new kategorie erstellen' },
   { name:'Add role', icon:Plus, keywords:'create new rolle erstellen' },
   { name:'Server preview', icon:PanelLeft, keywords:'vorschau' },
   { name:'Workspace', icon:Link2, keywords:'link save review changes file datei speichern verknüpfen' },
   { name:'Import configuration', icon:Upload, keywords:'importieren' },
   { name:'Export configuration', icon:Download, keywords:'exportieren' },
+  { name:'Checkpoints', icon:Folder, keywords:'backup save restore draft sicherung sicherungspunkt wiederherstellen entwurf sichern' },
   { name:'Edit JSON', icon:Braces, keywords:'configuration' },
 ]
+const categories = computed(() => resourceLabels(props.config.categories))
 const matches = computed(() => {
   const term = query.value.toLowerCase().trim()
   const words = term.split(/\s+/)
@@ -38,8 +43,8 @@ const matches = computed(() => {
   const resource = (id:string, name:string, group:string, hint:string, icon:typeof Folder) =>
     ({ name, group, hint, icon, keywords:'', description:'', run:()=>emit('select',id) })
   const items = query.value.trim() ? [
-    ...props.config.categories.map(c => resource(c.id,c.name,'Categories','',Folder)),
-    ...props.config.categories.flatMap(c => c.channels.map(ch => resource(ch.id,ch.name,'Channels',c.name,kinds[ch.type]))),
+    ...categories.value.map(c => resource(c.id,c.label,'Categories','',Folder)),
+    ...props.config.categories.flatMap((c,i) => c.channels.map(ch => resource(ch.id,ch.name,'Channels',categories.value[i]!.label,kinds[ch.type]))),
     ...props.config.roles.map(r => resource(r.id,r.name,'Roles','',Shield)),
   ] : []
   const results = [...pages,...tools,...items].filter(item => {
@@ -58,36 +63,40 @@ function move(delta:number) {
   position.value = (position.value + delta + size) % size
   nextTick(() => list.value?.querySelector('[data-active=true]')?.scrollIntoView({block:'nearest'}))
 }
-function close() {
+function close(reason: 'dismiss' | 'select') {
   // Close the native dialog before unmounting so focus returns to its opener.
   dialog.value?.close()
-  emit('close')
+  emit('close', reason)
 }
 function run(index:number) {
   const item = matches.value[index]
   if (!item) return
-  close()
+  close('select')
   item.run()
 }
 onMounted(() => dialog.value?.showModal())
 </script>
 
 <template>
-  <dialog ref="dialog" class="finder" aria-label="Find a task" @cancel.prevent="close" @click.self="close">
+  <dialog ref="dialog" class="finder" aria-label="Find a task" @cancel.prevent="close('dismiss')" @click.self="close('dismiss')">
     <div>
       <div class="line find-field">
         <Search />
         <input autofocus type="text" aria-label="Search tasks, channels and roles" placeholder="Search tasks, channels and roles"
           v-model="query" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
           @keydown.enter.prevent="run(position)">
-        <span class="sr-only" aria-live="polite">{{ matches[position]?.name }} · {{ matches.length }} matches</span>
-        <button aria-label="Close search" @click="close"><X/></button>
+        <button aria-label="Close search" @click="close('dismiss')"><X/></button>
       </div>
       <div class="scroll find-list" ref="list">
-        <p v-if="!matches.length">No matches. Try a channel name or “welcome”.</p>
+        <div aria-live="polite" aria-atomic="true">
+          <p v-if="!matches.length">No matches. Try a channel name or “welcome”.</p>
+          <span v-else class="sr-only">
+            {{ [matches[position]?.name, matches[position]?.group, matches[position]?.hint, (position + 1) + ' of ' + matches.length].filter(Boolean).join(' · ') }}
+          </span>
+        </div>
         <template v-for="(item,i) in matches" :key="i">
           <small v-if="item.group!==matches[i-1]?.group">{{ item.group }}</small>
-          <button :aria-label="item.name" :data-active="i===position" @focus="position=i" @click="run(i)">
+          <button :aria-label="item.name" :aria-description="[item.group,item.hint].filter(Boolean).join(' · ')" :data-active="i===position" @focus="position=i" @click="run(i)">
             <component :is="item.icon"/><span>{{ item.name }}</span><span class="space"/>
             <span class="hint">{{ item.hint }}</span><ChevronRight/>
           </button>

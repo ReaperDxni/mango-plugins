@@ -157,13 +157,18 @@ function resources(config: Config) {
   })
   return result
 }
-export function summary(file: Config, draft: Config) {
+export function summary(file: Config, draft: Config, destinationAccess?: ReadonlyMap<string, string>) {
   const changes: string[] = []
   if (file.server.name !== draft.server.name)
     changes.push('Rename server from ' + file.server.name + ' to ' + draft.server.name)
   if (file.server.description !== draft.server.description) changes.push('Edit server description')
   const before = resources(file)
   const after = resources(draft)
+  function destination(parent: string) {
+    if (!parent) return ''
+    const access = destinationAccess?.get(parent)
+    return ' to “' + after.get(parent)!.name + '”' + (access ? ' (' + access + ')' : '')
+  }
   for (const [id, old] of before) {
     if (after.get(id)?.type !== old.type) changes.push('Remove ' + old.type.toLowerCase() + ' “' + old.name + '”')
   }
@@ -171,12 +176,12 @@ export function summary(file: Config, draft: Config) {
     const old = before.get(id)
     const label = current.type.toLowerCase() + ' “' + current.name + '”'
     if (old?.type !== current.type) {
-      changes.push('Add ' + label)
+      changes.push('Add ' + label + destination(current.parent))
       continue
     }
     if (old.name !== current.name)
       changes.push('Rename ' + old.type.toLowerCase() + ' “' + old.name + '” to “' + current.name + '”')
-    if (old.parent !== current.parent) changes.push('Move ' + label + ' to “' + after.get(current.parent)!.name + '”')
+    if (old.parent !== current.parent) changes.push('Move ' + label + destination(current.parent))
     else if (old.index !== current.index) changes.push('Move ' + label + ' to position ' + (current.index + 1))
     if (old.settings !== current.settings)
       changes.push('Edit ' + label + (current.type === 'Category' ? ' access' : ' settings'))

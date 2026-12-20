@@ -15,6 +15,7 @@ The checked-in module and stylesheet are ready to use. No package installation o
 The sidebar groups the layout editor, community settings and simulations. Choose **Menu** in narrow tabs to reach the same pages and file actions. Choose **Preview** to open the server tree alongside the editor.
 
 - **Find a task** searches pages, actions, categories, channels and roles. Type `/` when the designer has focus outside a field, enter a search term and use the arrow keys and Enter. Prefix a channel name with `#` to search only channels. The search also recognizes common German task names.
+- Open **Edit channels**, **Access matrix** or **Checkpoints** from the search with Enter. Tab moves between controls. Use Space to toggle channels and arrow keys to move between matrix cells. Press Enter to show the selected rule. Escape closes the dialog. In **Review links → Choose**, use the arrow keys to preview a match, Enter to confirm or Escape to cancel.
 - **Server design → Add channel** lets you select the destination category before creating a channel. **Roles** and **Server settings** open directly from the navigation.
 - **Administration** shows setup checks. Select a check to open its settings. In **Onboarding**, insert member, server and channel placeholders at the cursor. Review a summary of your edits alongside both JSON versions before saving.
 - In an exercise, the **Act as** shortcut switches to an available staff profile. Use the profile selector to switch back. A profile change clears unfinished forms for that profile. Submitted exercises stay available according to each profile’s access.
@@ -40,12 +41,13 @@ All checks run offline. No live bot connection is measured.
 
 ## Compare server (0.7.0)
 
-Choose **Server → Compare server** or search for “Vergleich”. **Try an example** creates a fictional capture from the draft. Expand a difference and choose **Open in editor** to jump to the matching item. Return to the comparison to see how a draft edit changes the result.
+Choose **Server → Compare server** or search for “Vergleich”, “Serververgleich”, “Serverabgleich” or “Serveraufnahme”. **Try an example** creates a fictional capture from the draft. Expand a difference and choose **Open in editor** to jump to the matching item. Return to the comparison to see how a draft edit changes the result.
 
 1. For a real comparison, obtain a private observation from an authorized bot operator. The Designer never requests a Discord token. **Load capture** opens an observation file on your device. In a linked V1 bot project, **Project captures** lists files in the project's `observations/` folder on demand.
-2. Check the server ID and capture time. Under **Review links**, verify each suggested ID before selecting **Link**. Start with roles and categories. **Choose** also lists renamed and moved items of the same kind. Integration roles cannot be linked.
-3. Choose **Show comparison** to review differences from the captured server to the current draft. Unlinked objects are preserved. Missing links can appear as new items or conflicts. Check permission overrides before making any access decisions. The view omits server metadata changes, guild-wide role permissions, messages, threads and live member access.
-4. **Export links** downloads a private file for later use. **Load links** restores it after checking the server, resource types and IDs. Loading another capture for the same guild retains the current links. Switching projects, clearing or closing the tab clears the comparison. No capture is stored in the layout or applied to Discord.
+2. Check the server ID and capture time. Under **Review links**, review **Open**, **Confirmed** and any **Outdated links** separately. Verify each suggested ID, then select its checkbox and choose **Confirm selected** to link several items together. Changing the filter or links clears the selection. **Link** confirms one suggestion. Start with roles and categories. Channel suggestions appear after linking their category. Ambiguous matches require **Choose**. **Choose** also lists renamed and moved items of the same kind. Names only suggest matches. Integration roles cannot be linked. If a draft item is deleted or a Discord ID disappears from a later capture, choose **Unlink** beside that outdated link. Other links stay intact.
+3. Choose **Show comparison** to review differences from the captured server to the current draft. Under **Differences**, combine **Resource type** and **Change type** with a search for a name, draft resource ID or reason. Renamed items match both their captured and draft names. The menus show totals across the comparison. The summary counts matching changes, including multiple changes to one item. **Reset filters** restores the full list. Unlinked objects are preserved. Missing links can appear as new items or conflicts. Expand a **Permissions** change to distinguish same-named captured roles by their full Discord IDs. An unlinked draft role shows its name and **Draft ID** until you confirm a match. The view omits server metadata changes, guild-wide role permissions, messages, threads and live member access.
+4. Choose **Preview report** and select **Markdown** or **JSON**. Check the preview before downloading. Both formats include all differences, even those hidden by filters, plus conflicts, open links and preserved items. Keep reports private because they contain names and IDs. Channel topic text and member details are omitted. See [report fields](CONFIGURATION.md#comparison-reports).
+5. **Export links** downloads a private file for later use. **Load links** restores it after checking the server, resource types and IDs. Loading another capture for the same guild retains the current links. Switching projects, clearing or closing the tab clears the comparison. No capture is stored in the layout or applied to Discord.
 
 ## Administration (0.4.0)
 
@@ -99,12 +101,27 @@ Opening the tab never writes to the workspace or starts the bot. After saving re
 
 The active Mango project root must match the link. Links stay local to the designer project and do not transfer to duplicates or exports. The standalone development preview has no workspace access. **Import** and **Export** remain one-time transfers.
 
+## Draft checkpoints
+
+In **Server design → Checkpoints**, enter a name and choose **Save checkpoint**. You can also search for “backup” or “Sicherungspunkt”. Each save creates a separate local copy of the applied server layout. A duplicate project starts with no checkpoints.
+
+Choose **Review** beside a saved name to see what would change in your current draft. **Cancel** leaves it untouched. **Confirm restore** replaces the layout as one undoable edit and saves it locally. A linked file stays unchanged until you explicitly review and save it. Checkpoints remain in local storage and do not travel with exports.
+
+### Check a restore offline
+
+1. Save a checkpoint before editing. In **Edit channels**, select two channels and set slowmode to 15 seconds. Apply the changes.
+2. Open **Access matrix** to inspect category access. With more than five custom roles, use **Role columns** to reach the next group. Press Escape to return.
+3. In **Checkpoints**, review the saved layout. For each added channel or channel moved between categories, check the channel ID, destination category name and ID, and saved access preset (Public, Private or Read only). Confirm the restore, then export the version 1 JSON.
+4. Import that JSON as a separate project. The layout keeps its resource IDs. The new project starts with an empty checkpoint list. Switch back to the original project to review its saved checkpoints.
+
 ## Editing offline
 
 - **Import** opens a UTF-8 JSON file or accepts pasted JSON. It creates a separate project. The file picker can open files in your workspace. See [configuration and compatibility](CONFIGURATION.md).
 - Select a category or channel in the main list or in **Preview**. Edit the inspector and leave the field to apply. Use the category's **+** for channels. Drag to a row to reorder, or to a category header to append a channel. The inspector also has position buttons and a category selector. The new category's access preset applies immediately.
+- In **Server structure**, choose **Edit channels** and select channels across categories. Set a destination, slowmode or age restriction. Blank settings keep existing values. Check the preview and choose **Apply changes**. Moved channels inherit the destination access preset and are appended in server order. Channels already there keep their positions. IDs and references stay intact. One **Undo** restores the whole edit.
 - Right-click a resource or use its action menu to edit, duplicate or delete. Deletion requires confirmation. Removing a category also removes its channels. Removing a role clears its category references.
 - **Roles** edits custom role names and order. The built-in @everyone role is fixed. Category settings assign roles to access presets. These presets describe intent. They do not measure effective access.
+- Open **Access matrix** in **Server design** or **Roles** to preview each category for @everyone and one additional role at a time. Select a cell for its explanation. Public ignores saved selections. Read only allows selected writers to post. Private hides the category from unselected roles. The preview assumes basic viewing and posting rights and excludes channel exceptions, voice participation and profile settings. For sample profiles use **Permissions**.
 - **JSON** opens a version 1 editor for the current configuration. **Validate and apply** replaces the configuration as one undoable edit. Select the validation badge for structural warnings. Invalid changes are rejected.
 - Use the toolbar or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z with the designer focused outside a text field. Each project has up to 50 undo steps during the tab session. The last valid draft persists locally. Unapplied field text, open dialogs and undo stacks do not persist.
 - **Export** previews the JSON. Download or copy it, or use **Save to workspace** in a Mango project. This last action creates a new file under the displayed project root and refreshes Git status. Review the file in Changes before committing. A desktop webview may handle file downloads differently from Chromium. Copy and workspace save are independent alternatives.

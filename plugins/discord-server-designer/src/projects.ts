@@ -16,6 +16,10 @@ export interface ProgressStore {
   write(id: string, source: string | null, revision: number): Promise<number>
 }
 export interface Storage {
+  checkpoints: {
+    list(projectId: string): Promise<unknown[]>
+    add(point: import('./checkpoints.ts').Checkpoint): Promise<void>
+  }
   progress?: ProgressStore
   load(): Promise<Entry[]>
   save(project: Project, revision: number): Promise<number>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { labels as resourceLabels } from './resourceLabels'
 import { computed } from 'vue'
 import {
   SlidersHorizontal,
@@ -25,6 +26,7 @@ const props = defineProps<{
 const emit = defineEmits(['close', 'duplicate', 'delete', 'select', 'type'])
 const selected = computed(() => find(props.config, props.id))
 const cat = computed(() => selected.value.category)
+const categoryOptions = computed(() => resourceLabels(props.config.categories))
 const ch = computed(() => selected.value.channel)
 const list = computed(() => (ch.value ? cat.value!.channels : cat.value ? props.config.categories : props.config.roles))
 const position = computed(() => list.value.findIndex((r) => r.id === props.id))
@@ -90,7 +92,7 @@ function changeType(e: Event) {
             <span class="select"
               ><Folder />
               <select :value="cat.id" @change="relocate(500, value($event))">
-                <option v-for="c in config.categories" :key="c.id" :value="c.id">{{ c.name }}</option></select
+                <option v-for="c in categoryOptions" :key="c.id" :value="c.id">{{ c.label }}</option></select
               ><ChevronDown />
             </span>
           </label>

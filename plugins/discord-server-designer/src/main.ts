@@ -11,6 +11,17 @@ export function activate(mango: MangoPluginApi) {
   const collection = 'servers'
   const pending = new Set<Promise<unknown>>()
   const store: Storage = {
+    checkpoints: {
+      async list(projectId) {
+        return (await mango.data.list('checkpoints-' + projectId)).map(doc => doc.data)
+      },
+      async add(point) {
+        const request = mango.data.write([{ op: 'put', collection: 'checkpoints-' + point.projectId,
+          id: point.id, data: point, expectedRev: 0 }])
+        pending.add(request)
+        try { await request } finally { pending.delete(request) }
+      },
+    },
     progress: {
       async read(id) {
         const doc = await mango.data.get('simulations', id)
