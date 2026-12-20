@@ -45,7 +45,7 @@ function board(state, projects = ['/a', '/b']) {
   }
   const all = (match, root = render()) => [...walk(root)].filter(match)
   const find = (match, root = render()) => [...walk(root)].find(match)
-  const click = label => find(n => n.children === label).props.onClick({ stopPropagation: noop })
+  const click = label => find(n => n.children === label || (n.type === 'button' && n.props?.['aria-label'] === label)).props.onClick({ stopPropagation: noop })
   const options = () => {
     if (find(n => n.type === 'button' && n.children === 'Board options').props['aria-expanded'] === 'false') click('Board options')
   }
@@ -63,9 +63,7 @@ function board(state, projects = ['/a', '/b']) {
     assert.ok(stopped, label + ' must not bubble to the chat')
     return menu
   }
-  const fromDirectory = name => find(n => n.type === 'button' && n.props.class === 'mc-m-box' &&
-    n.children.some(c => c.type === 'strong' && c.children === name)).props.onClick()
-  return { select, options, click, query, cardAction, warnings, opened, views, tabs, fromDirectory, all, menu: () => menu, find, agentEvent, statusEvent, endEvent }
+  return { select, options, click, query, cardAction, warnings, opened, views, tabs, all, menu: () => menu, find, agentEvent, statusEvent, endEvent }
 }
 
 test('a folded project links to its running missions and keeps the original chat count', async t => {
@@ -88,9 +86,15 @@ test('a folded project links to its running missions and keeps the original chat
   const badge = () => b.find(n => n.props?.class === 'mc-action mc-orchestrator')
   const resume = () => b.find(n => typeof n.children === 'function' && n.children() === 'Resume scheduling').props.onClick()
   assert.equal(badge(), undefined)
-  b.click('Missions')
-  assert.ok(!b.find(n => n.children === 'Pause scheduling'))
-  b.fromDirectory('North')
+  const openMission = id => {
+    const fold = () => b.find(n => n.props?.key === 'project:/b').children[0].children[0].props.onClick()
+    fold()
+    const card = b.find(n => n.props?.key === id && n.props.role === 'button')
+    const link = b.find(n => n.children === 'Plugin mission',card)
+    fold()
+    link.props.onClick({stopPropagation(){}})
+  }
+  openMission('North')
   assert.equal(b.views.get('orchestrator').restore, true)
   assert.deepEqual(b.opened.at(-1), { id:'orchestrator', key:'mission:North', title:'North', state:{ kind:'mission',id:'North' } })
   assert.equal(b.find(n => n.props?.class === 'mc-card-title').children, 'North · Lead Developer')
@@ -110,8 +114,8 @@ test('a folded project links to its running missions and keeps the original chat
   assert.deepEqual(b.opened.at(-1), b.opened[0])
   b.click('Assignments')
   await b.click('← Mission Control')
-  await b.click('Missions')
-  b.fromDirectory('South')
+  b.click('← All chats')
+  openMission('South')
   assert.equal(b.opened.at(-1).key, 'mission:South')
   b.click('Team details')
   assert.equal(b.find(n => n.children === 'Orchestrator').props['aria-pressed'], 'true')
@@ -590,6 +594,11 @@ test('phone actions and approvals target the selected card without opening deskt
   assert.equal(b.find(n=>n.type==='table'),undefined)
 })
 
+test('the main board has no Missions shortcut', () => {
+  const b = board({ threads:[] })
+  assert.ok(!b.find(n => n.children === 'Missions' || n.props?.['aria-label'] === 'Missions'))
+})
+
 test('provider teams have independent tabs and unavailable tabs never switch to a different team', async t => {
   const thread = (id, title, parentId, status = 'working') => ({
     id, title, parentId, status, projectPath:'/a', agent:'codex', messages:[],
@@ -613,8 +622,8 @@ test('provider teams have independent tabs and unavailable tabs never switch to 
   assert.ok(b.find(n => n.props?.['data-chat'] === 'a2'))
   await b.click('← Mission Control')
   assert.ok(!b.find(n => n.children === 'Check facts' || n.children === 'Pause scheduling'))
-  await b.click('Missions')
-  b.fromDirectory('Audit')
+  b.click('← All chats')
+  b.find(n => n.children === 'Provider-managed team', b.find(n => n.props?.key === 'b' && n.props.role === 'button')).props.onClick({stopPropagation(){}})
   assert.equal(b.opened.at(-1).key,'native:b')
   assert.ok(b.find(n => n.children === 'Check facts'))
   assert.ok(!b.find(n => n.children === 'Research' || n.children === 'Cancel mission'))
@@ -666,13 +675,11 @@ test('Mango persona chats open a full Mission Control for exactly one run, inclu
   b.click('Filters')
   b.query().onInput({ target:{ value:'Backend' } })
   assert.ok(card('Backend') && !card('Lead'))
-  b.click('Missions')
-  b.fromDirectory('Review')
+  openSwitcher(b).open('two')
   assert.equal(count('all'),'1')
   assert.equal(b.query().value,'')
   assert.match(b.find(n => n.props?.class === 'mc-sum').props.title,/80 tokens/)
-  b.click('Missions')
-  b.fromDirectory('Build')
+  openSwitcher(b).open('one')
   assert.equal(b.query().value,'Backend')
   b.click('Clear filters')
   assert.equal(b.query().value,'')
@@ -938,7 +945,8 @@ test('All chats discovers a third synced worktree before its chats load and isol
   openThird()
   assert.ok(b.find(n => n.children === 'No team chats yet.'))
   const panel = () => b.find(hasClass('mc-insights'))
-  assert.match(renderedText(panel()),/Planning/)
+  assert.match(renderedText(b.find(hasClass('mc-run-overview'))),/Planning/)
+  b.find(hasClass('mc-run-overview')).props.onClick()
   assert.equal(b.find(hasClass('mc-phase'),panel()),undefined)
   const previews = () => b.all(n => n.type === 'button' && n.children === 'Preview',panel())
   assert.equal(previews().length,0)
@@ -957,12 +965,12 @@ test('All chats discovers a third synced worktree before its chats load and isol
   b.click('← All chats')
   assert.ok(!card('lead') && !card('reviewer') && !card('private'))
   openThird()
-  b.click('Open in Mango')
+  b.click('Open orchestrator')
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(calls,[['open',path],['active',path],['show','orchestrator\u0001'+path]])
 })
 
-test('Open in Mango checks local project membership and current run after opening', async t => {
+test('Open orchestrator checks local project membership and current run after opening', async t => {
   const projects = ['/a']
   const run = mangoRun('third','Ship',{},'/closed','environment')
   let current = run
@@ -971,10 +979,10 @@ test('Open in Mango checks local project membership and current run after openin
   const b = board({ threads:[], store:{show:id => calls.push(id)}, workspace,
     orchestrator:{runs:[run],current:()=>current}, onDispose:fn=>t.after(fn) },projects)
   openSwitcher(b).open('third')
-  b.click('Open in Mango')
+  b.click('Open orchestrator')
   await new Promise(resolve => setImmediate(resolve))
   workspace.openProject = async p => { projects.push(p); current = {id:'replacement'} }
-  b.click('Open in Mango')
+  b.click('Open orchestrator')
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(b.warnings.length,2)
   assert.deepEqual(calls,[])
@@ -1010,13 +1018,14 @@ test('Run insights discloses the selected project’s phases, assignments and re
   const insights = () => b.find(hasClass('mc-insights'))
   assert.equal(insights(),undefined)
   b.openRun('catalog')
+  const overview = () => b.find(hasClass('mc-run-overview'))
+  assert.equal(overview().props['aria-expanded'],'false')
+  assert.equal(insights(),undefined)
+  assert.match(renderedText(overview()),/Run insights.*1 [/] 2 phases/)
+  overview().props.onClick()
+  assert.equal(overview().props['aria-expanded'],'true')
   const panel = insights()
   assert.ok(panel,'Selected run has insights')
-  assert.equal(panel.type,'details')
-  const summary = renderedText(b.find(n => n.type === 'summary',panel))
-  assert.match(summary,/Run insights/)
-  assert.match(renderedText(b.find(hasClass('mc-team-meta'))),/1 [/] 2 phases/)
-  assert.match(summary,/1\s*(?:\/|of)\s*2/)
   const phases = b.all(hasClass('mc-phase'),panel)
   assert.equal(phases.length,3)
   assert.ok(phases.some(phase => /Import.*Skipped/.test(renderedText(phase))))
@@ -1041,6 +1050,7 @@ test('Run insights discloses the selected project’s phases, assignments and re
   assert.match(renderedText(worker),/Add lookup/)
   assert.doesNotMatch(renderedText(panel),/Invoices|Accountant/)
   b.openRun('billing')
+  overview().props.onClick()
   assert.match(renderedText(insights()),/Export receipts/)
   assert.match(renderedText(insights()),/Accountant/)
   assert.doesNotMatch(renderedText(insights()),/Data engineer|migration|undefined|NaN/i)
@@ -1048,7 +1058,7 @@ test('Run insights discloses the selected project’s phases, assignments and re
   run.phases.at(-1).status = 'done'
   run.phases.at(-1).tasks[0].status = 'done'
   b.openRun('catalog')
-  const progress = b.find(n => n.type === 'progress',insights())
+  const progress = b.find(n => n.type === 'progress',overview())
   assert.equal(progress.props.max,2)
   assert.equal(progress.props.value,2)
   assert.match(renderedText(insights()),/Verified 42 rows/)
@@ -1067,6 +1077,7 @@ test('roster only previews the current conversation matching project, run and pe
     { id:'wrong-run', team:{ run:'previous', persona:'worker' } },
   ])
   b.openRun('active')
+  b.find(hasClass('mc-run-overview')).props.onClick()
   const previews = () => {
     const roster = b.find(hasClass('mc-insights-team'))
     assert.ok(roster,'Selected run has a roster')
@@ -1098,8 +1109,7 @@ test('assignment diffs open and close inside the dedicated mission details tab',
       get:async () => null, write:async () => [] },
   })
   await new Promise(resolve => setImmediate(resolve))
-  b.click('Missions')
-  b.fromDirectory('Release')
+  b.find(hasClass('mc-mission-launch')).props.onClick()
   b.click('Team details')
   b.click('Inspect assignment diffs')
   const dialog = () => b.find(n => n.type === 'dialog' && n.props['aria-label'] === 'Reported file changes')
@@ -1173,7 +1183,14 @@ test('native run tools follow live events and keep disclosure, filters and copy 
   assert.equal(control('mc-run-tools-panel'),undefined)
   b.openRun('first')
   assert.equal(control('mc-activity'),undefined)
+  const header = control('mc-run-header')
+  assert.ok(!b.find(n => n.children === 'Missions'))
+  assert.ok(b.find(hasClass('mc-activity-toggle'),header))
+  assert.ok(b.find(n => n.props?.['aria-label'] === 'Copy handoff',header))
+  control('mc-run-overview').props.onClick()
+  assert.ok(control('mc-insights'))
   control('mc-activity-toggle').props.onClick()
+  assert.equal(control('mc-insights'),undefined)
   b.find(n => n.props?.['aria-label'] === 'Activity category').props.onChange({ target:{ value:'task' } })
   first.events.push({ at:1, kind:'started' },{ at:2, kind:'task-started' })
   assert.equal(b.all(hasClass('mc-activity-row')).length,1)
@@ -1286,7 +1303,7 @@ test('a settled running team stays hidden when its chats load and remains reacha
   assert.deepEqual(state.settledOrchestrators,[])
 })
 
-test('settling from a team tab preserves the tab and favorites but removes the team from Missions', async t => {
+test('settling from a team tab preserves the tab and favorites but hides the team from the main board', async t => {
   const b = await runBoards(t,[
     mangoRun('one','Build',{lead:'a'}),mangoRun('two','Test',{lead:'b'}),
   ],[{id:'a'},{id:'b'}])
@@ -1297,18 +1314,15 @@ test('settling from a team tab preserves the tab and favorites but removes the t
   assert.deepEqual(menu.ids(),['one'])
   menu.close()
   assert.ok(b.card('b'))
-  b.click('Missions')
-  const entries = () => b.all(hasClass('mc-m-box')).map(n => n.props.key)
-  assert.deepEqual(entries(),['mango:one'])
-  b.click('← Chats')
+  b.click('← All chats')
+  assert.ok(!b.card('b'))
   const restore = openSwitcher(b)
   restore.filter('settled')
   restore.settle('two').onClick()
   assert.deepEqual(restore.ids(),['two','one'])
   assert.equal(restore.favorite('two')['aria-pressed'],'true')
   restore.close()
-  b.click('Missions')
-  assert.deepEqual(entries(),['mango:one','mango:two'])
+  assert.ok(b.find(n => n.props?.key === 'status:mango:two'))
   assert.deepEqual(b.calls,[])
 })
 

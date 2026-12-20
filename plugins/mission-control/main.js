@@ -1658,7 +1658,6 @@ export function activate(mango) {
     return [...byId.values()]
   })
   const threads = () => merged.value
-  const missionsOpen = ref(false)
   const openDashboard = ({ kind, id, name }) => {
     if (!mango.workspace.activeProject()) return mango.ui.toast({ title:'Open a project first', kind:'warning' })
     mango.ui.tabs.open('orchestrator', { title:name, key:kind + ':' + id, state:{ kind, id } })
@@ -1945,13 +1944,8 @@ export function activate(mango) {
         else view.value = { ...view.value, query }
       }
       const detailsOpen = ref(false)
-      const showMain = directory => { missionsOpen.value = directory; openBoard() }
       // Relative times ("4m") need a clock; the chats themselves are reactive on their own.
       const now = ref(Date.now())
-      const openMissions = () => {
-        if (scoped) showMain(true)
-        else missionsOpen.value = true
-      }
       const narrow = ref(false)
       const phone = computed(() => narrow.value || view.value.phoneLayout)
       let observer
@@ -2700,7 +2694,6 @@ export function activate(mango) {
         const multiple = filtered && selected.length !== 1
         return h('div',{class:'mc-top'},[
           h('div',{class:'mc-phone-title'},[h('div',{class:'mc-title'},'Mission Control'),summary]),
-          !scoped && icon('Missions','network',openMissions),
           icon('Filters and display','sliders-horizontal',()=>showPane('filters','Filters and display'),hasFilters),
           !scoped && icon('New chat','plus',()=>newChat()),
           h('div',{class:'mc-phone-search'},[
@@ -2839,10 +2832,9 @@ export function activate(mango) {
       }
       const overlaps = computed(() => sharedEdits(localThreads()))
       const { review, inspect, inspectRuns, reviewDialog } = fileReview()
-      const renderMissions = missionPanel(mango, runtime, now, () => {
-        if (scoped) detailsOpen.value = false
-        else missionsOpen.value = false
-      }, { catalog:scoped ? catalog : overview, openDashboard, target, inspectRuns, display:session?.display })
+      const renderDetails = scoped && missionPanel(mango, runtime, now, () => {
+        detailsOpen.value = false
+      }, { catalog, target, inspectRuns, display:session.display })
       const card = ({ thread, children, status }, col, ids) => {
         const id = thread.id
         const entry = catalog.value.byChat.get(id)
@@ -3130,28 +3122,34 @@ export function activate(mango) {
       }
 
       // Each native tab owns its disclosure and filters, independent of synced run updates.
-      const activityOpen = ref(false)
+      const runPanelView = ref(null)
+      const togglePanel = name => { runPanelView.value = runPanelView.value === name ? null : name }
+      const runIcon = (label, icon, onClick) => h('button', {
+        type:'button', class:'mc-action mc-run-icon', title:label, 'aria-label':label, onClick,
+      }, h(Icon, { icon }))
       const activityFilters = ref({})
-      const runTools = run => h('div', { class:'mc-run-tools-panel' }, [
+      const runTools = run => [
         h('button', {
-          type:'button', class:'mc-activity-toggle', 'aria-expanded':String(activityOpen.value),
-          onClick:() => { activityOpen.value = !activityOpen.value },
-        }, 'Activity · ' + (run.events?.length || 0)),
-        h('button', {
-          type:'button', class:'mc-handoff', title:'Copy this run’s progress and next steps',
-          onClick:async () => {
-            try {
-              await copyRunHandoff(run)
-              mango.ui.toast({ title:'Handoff copied', kind:'success', timeout:2500 })
-            } catch {
-              mango.ui.toast({ title:'Could not copy handoff', kind:'error' })
-            }
-          },
-        }, 'Copy handoff'),
-        activityOpen.value && activityTimeline(h, run, activityFilters.value, (key, value) => {
-          activityFilters.value = { ...activityFilters.value, [key]:value }
+          type:'button', class:'mc-action mc-activity-toggle', 'aria-expanded':String(runPanelView.value === 'activity'),
+          onClick:() => togglePanel('activity'),
+        }, ['Activity', h('span', { class:'mc-count' }, String(run.events?.length || 0))]),
+        runIcon('Copy handoff', 'copy', async () => {
+          try {
+            await copyRunHandoff(run)
+            mango.ui.toast({ title:'Handoff copied', kind:'success', timeout:2500 })
+          } catch {
+            mango.ui.toast({ title:'Could not copy handoff', kind:'error' })
+          }
         }),
-      ])
+      ]
+      const runPanelContent = entry => {
+        if (runPanelView.value === 'insights') return runInsights(h, entry, runRoster(h, entry, teamChats.value, openPreview))
+        if (runPanelView.value === 'activity') return h('div', { class:'mc-run-tools-panel' }, [
+          activityTimeline(h, entry.run, activityFilters.value, (key, value) => {
+            activityFilters.value = { ...activityFilters.value, [key]:value }
+          }),
+        ])
+      }
 
       const runQuery = ref(null)
       const runFilter = ref('all')
@@ -3309,16 +3307,24 @@ export function activate(mango) {
         const currentRun = entry?.kind === 'mango' && mango.stores?.byId?.('orchestrator')?.current?.(entry.project)
         const workspace = mango.stores?.workspace
         const showRun = currentRun && !entry.run?.archived && currentRun.id === entry.id && workspace?.setActiveProject && mango.stores.threads?.show
-        return h('div', { class:'mc-team-header' }, [
-          action('← All chats', () => showMain(false)),
+        const run = entry?.run
+        const status = run?.archived ? 'archived' : entry?.status
+        const project = run && [projectLabel(entry.project), entry.readOnly && 'Read-only'].filter(Boolean).join(' · ')
+        return h('div', { class:run ? 'mc-team-header mc-run-header' : 'mc-team-header' }, [
+          action('← All chats', openBoard),
           findRuns(),
-          entry ? h('div', { class:'mc-team-identity' }, [
+          run ? h('div', { class:'mc-run-title' }, [
+            h('strong', { class:'mc-heading', title:entry.name }, entry.name),
+            h('span', { class:'mc-insight-state', 'data-state':status }, status[0].toUpperCase() + status.slice(1)),
+            h('span', { class:'mc-heading mc-team-meta', title:project }, project),
+          ]) : entry ? h('div', { class:'mc-team-identity' }, [
             h('strong', { class:'mc-heading', title:entry.name }, entry.name),
             h('span', { class:'mc-team-meta' }, (entry.readOnly ? 'Environment team' : teamType(entry)) + ' · ' + teamSummary(entry)),
           ]) : h('div', { class:'mc-spacer' }),
-          action('Missions', openMissions),
+          run && runOverview(h, run, runPanelView.value === 'insights', () => togglePanel('insights')),
+          ...(run ? runTools(run) : []),
           entry && entry.kind !== 'mango' ? action('Team details', () => { detailsOpen.value = true }) : null,
-          showRun ? action('Open in Mango', async () => {
+          showRun ? runIcon('Open orchestrator', 'external-link', async () => {
             const { project, id } = entry
             const available = () => mango.workspace.openProjects().includes(project)
             const current = () => mango.stores.byId('orchestrator')?.current?.(project)?.id === id
@@ -3587,7 +3593,6 @@ export function activate(mango) {
           ? [['Review finished', () => startReview(list)]] : []),
         ...(list.some(canRetry)
           ? [['Retry all failed…', () => retryAll(list)]] : []),
-        ['Missions', openMissions],
         ...(scoped ? [] : [
           ['Templates', () => showPane('templates','Agent templates',{project:mango.workspace.activeProject()})],
           ['Automations', () => showPane('rules','Automation rules',
@@ -3764,10 +3769,10 @@ export function activate(mango) {
             ]) : null
           })),
         ])
-        if (scoped ? detailsOpen.value : missionsOpen.value) return h('div', {
+        if (scoped && detailsOpen.value) return h('div', {
           class: ['mc', phone.value && 'mc-phone', view.value.oled && 'mc-oled'],
           key: 'missions', onVnodeMounted: observeWidth, style: { '--mc-radius': view.value.radius + 'px' },
-        }, [renderMissions(), review.value ? reviewDialog() : null])
+        }, [renderDetails(), review.value ? reviewDialog() : null])
         const usage = view.value.showSummary && mango.settings.get('showUsage') ? totals.value : null
 
         const summary = view.value.showSummary
@@ -3800,8 +3805,7 @@ export function activate(mango) {
         return h('div', { onVnodeMounted:observeWidth, tabindex: -1, style:{'--mc-radius':view.value.radius+'px','--mc-spacing':view.value.spacing+'px'}, class: ['mc', mangoBoard && 'mc-run-board', phone.value && 'mc-phone', view.value.oled && 'mc-oled', view.value.highlights && 'mc-highlights', view.value.compact && 'mc-compact', !phone.value && view.value.dashboard && 'mc-dashboard'], onKeydown: onKey }, [
           runQuery.value !== null && runItems.value.length ? runSwitcher() : null,
           scoped && teamHeader(),
-          team.value?.run && runInsights(h, team.value, runRoster(h, team.value, teamChats.value, openPreview)),
-          mangoBoard && team.value?.run?.id && runTools(team.value.run),
+          mangoBoard && team.value?.run?.id && runPanelContent(team.value),
           phone.value ? phoneHeader(projects,selected,hasFilters,summary) : h('div', { class: 'mc-top' }, [
             !scoped && h('div', { class: 'mc-title' }, 'Mission Control'),
             summary,
@@ -3813,7 +3817,6 @@ export function activate(mango) {
               }),
               disclosure('filters', 'Filters'),
               disclosure('arrange', 'Board options'),
-              !scoped && action('Missions', openMissions),
               !scoped && h(Button, { variant: 'primary', size: 'sm', onClick: () => newChat() }, () => [h(Icon, { icon: 'plus' }), 'New chat']),
             ]),
           ]),
@@ -5336,12 +5339,27 @@ function phaseProgress(run) {
   return { planned, activePhase, done:planned.filter(p => p.status === 'done').length }
 }
 
+function runOverview(h, run, expanded, onClick) {
+  const { planned, done, activePhase } = phaseProgress(run)
+  const progress = planned.length ? done + ' / ' + planned.length + ' phases'
+    : run.phases?.length ? 'All phases skipped' : !run.planned && run.status === 'running' ? 'Planning' : 'No phases yet'
+  return h('button', {
+    type:'button', class:'mc-action mc-run-overview', 'aria-expanded':String(expanded),
+    title:'Run insights · Phases and team workload', onClick,
+  }, [
+    h('strong', {}, 'Run insights'),
+    planned.length ? h('progress', { class:'mc-insights-progress', max:planned.length, value:done, 'aria-label':progress + ' complete' }) : null,
+    h('span', { class:'mc-insight-meta' }, progress),
+    activePhase?.title && h('span', { class:'mc-heading mc-current-phase', title:activePhase.title }, activePhase.title),
+  ])
+}
+
 function runInsights(h, entry, roster) {
   const run = entry?.run
   if (entry?.kind !== 'mango' || !run?.id) return null
 
   const phases = run.phases || []
-  const { planned, done, activePhase } = phaseProgress(run)
+  const { activePhase } = phaseProgress(run)
   const completed = items => items.filter(item => item.status === 'done').length
   const name = id => run.personas?.find(p => p.id === id)?.name || id
   const meta = text => h('span', { class:'mc-insight-meta' }, text)
@@ -5388,17 +5406,7 @@ function runInsights(h, entry, roster) {
       ...(phase.rounds || []).flatMap(reviews),
     ])
   }
-  const progress = planned.length ? done + ' / ' + planned.length + ' phases complete'
-    : phases.length ? 'All phases skipped' : !run.planned && run.status === 'running' ? 'Planning' : 'No phases yet'
-
-  // Leave native disclosure state to the browser. Stable keys keep it with the same run and work items.
-  return h('details', { class:'mc-insights', key:run.id }, [
-    h('summary', { class:'mc-insights-overview' }, [
-      h('strong', {}, 'Run insights'),
-      planned.length ? h('progress', { class:'mc-insights-progress', max:planned.length, value:done, 'aria-label':progress }) : null,
-      meta(progress),
-      activePhase && h('span', { class:'mc-heading mc-current-phase', title:activePhase.title }, activePhase.title),
-    ]),
+  return h('section', { class:'mc-insights', key:run.id }, [
     h('div', { class:'mc-insights-body' }, [
       h('div', { class:'mc-insights-phases' }, [
         copy('Goal', run.goal),
@@ -5481,12 +5489,10 @@ function teamSummary(entry, project = projectLabel(entry.project), { planned, do
 
 const MISSION_CSS = `
 .mc-run-tools-panel { --tools-pad:var(--space-6); flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); padding:var(--space-1) var(--tools-pad); border-bottom:1px solid var(--line-soft); background:var(--bg-panel); font-size:var(--text-sm); line-height:1.45; overflow-wrap:anywhere; }
-.mc-run-tools-panel :is(.mc-activity-toggle,.mc-handoff,select) { min-width:0; min-height:30px; border:1px solid transparent; border-radius:var(--radius-sm); padding:var(--space-1) var(--space-2); font:inherit; font-weight:550; color:var(--fg); background:transparent; cursor:pointer; }
-.mc-activity-toggle { display:inline-flex; align-items:center; gap:var(--space-2); margin-inline-start:calc(-1 * var(--space-2)); }
-.mc-activity-toggle::before { content:''; flex:none; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); }
-.mc-activity-toggle[aria-expanded="true"] { color:var(--accent-ink); background:var(--accent-soft); }
-.mc-activity-toggle[aria-expanded="true"]::before { transform:translateY(-2px) rotate(45deg); }
-.mc-run-tools-panel .mc-handoff { margin-inline-start:auto; border-color:var(--line-soft); }
+.mc-run-tools-panel select { min-width:0; min-height:30px; border:1px solid transparent; border-radius:var(--radius-sm); padding:var(--space-1) var(--space-2); font:inherit; font-weight:550; color:var(--fg); background:transparent; cursor:pointer; }
+.mc-run-header :is(.mc-activity-toggle,.mc-run-overview)::before { content:''; flex:none; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); }
+.mc-run-header button[aria-expanded="true"] { color:var(--accent-ink); background:var(--accent-soft); }
+.mc-run-header button[aria-expanded="true"]::before { transform:rotate(45deg); }
 .mc-run-tools-panel :is(button,select):enabled:hover { background:var(--bg-hover); border-color:var(--accent-line); }
 .mc-run-tools-panel :disabled { color:var(--fg-muted); cursor:default; }
 .mc-run-tools-panel :is(button,select,.mc-activity-list):focus-visible { outline:2px solid var(--accent-ink); outline-offset:1px; }
@@ -5513,15 +5519,15 @@ const MISSION_CSS = `
   .mc-activity-row { grid-template-columns:6em minmax(0,1fr); column-gap:var(--space-2); padding-inline:var(--space-2); }
 }
 @media (any-pointer:coarse) {
-  .mc-run-tools-panel :is(.mc-activity-toggle,.mc-handoff,select) { min-height:40px; }
+  .mc-run-tools-panel select { min-height:40px; }
 }
 .mc-insights { --insight-pad:var(--space-6); flex:none; background:var(--bg-panel); border-bottom:1px solid var(--line-soft); font-size:var(--text-sm); line-height:1.45; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .mc-insights summary, .mc-insight-person { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); padding:var(--space-2) var(--space-3); }
 .mc-insights summary { list-style:none; cursor:pointer; font-weight:550; }
 .mc-insights summary::-webkit-details-marker { display:none; }
 .mc-insights summary::before { content:''; flex:none; width:6px; height:6px; border:solid var(--fg-muted); border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); margin-right:var(--space-1); }
-.mc-insights[open] > summary::before, .mc-insights details[open] > summary::before { transform:rotate(45deg); border-color:var(--accent-ink); }
-.mc-insights .mc-insights-overview { padding-inline:var(--insight-pad); gap:var(--space-1) var(--space-3); }
+.mc-insights details[open] > summary::before { transform:rotate(45deg); border-color:var(--accent-ink); }
+
 .mc-insights-progress { flex:0 1 160px; min-width:60px; height:6px; border:none; border-radius:var(--radius-pill); overflow:hidden; background:var(--line-soft); accent-color:var(--accent); }
 .mc-insights-progress::-webkit-progress-bar { background:var(--line-soft); }
 .mc-insights-progress::-webkit-progress-value { background:var(--accent); border-radius:inherit; }
@@ -5557,10 +5563,10 @@ const MISSION_CSS = `
 @container (max-width:760px) {
   .mc-insights { --insight-pad:var(--space-3); }
   .mc-insights-body { grid-template-columns:minmax(0,1fr); max-height:clamp(128px,100vh - 590px,min(36vh,420px)); }
-  .mc-insights-progress { flex:auto; }
+
 }
 @container (max-width:480px) {
-  .mc-insights-progress { order:1; flex-basis:100%; }
+
   .mc-task { margin-inline:var(--space-2); }
   .mc-task > .mc-insight-copy { margin-inline:var(--space-1); }
 }
@@ -5651,7 +5657,7 @@ const MISSION_CSS = `
 .mc-team-identity strong { font-size:var(--text-lg); }
 .mc-team-meta { font-size:var(--text-xs); overflow-wrap:anywhere; color:var(--fg-muted); }
 .mc-team-header .mc-action { min-height:32px; }
-.mc-team-header .mc-action:last-child { color:var(--accent-ink); background:var(--accent-soft); }
+.mc-team-header:not(.mc-run-header) .mc-action:last-child { color:var(--accent-ink); background:var(--accent-soft); }
 .mc-team { display:grid; gap:var(--space-3); grid-template-columns:minmax(0,1fr); }
 .mc .mc-mission-launch { min-width:0; text-align:left; font-family:inherit; border:1px solid var(--line-soft); background:var(--bg-panel); color:inherit; border-radius:var(--radius-lg); padding:14px; cursor:pointer; }
 .mc-mission-launch:is(:hover,:focus-visible) { border-color:var(--accent-line); background:var(--bg-hover); }
@@ -5667,12 +5673,33 @@ const MISSION_CSS = `
   .mc-team-header .mc-action:first-child { margin-right:auto; }
 }
 
+.mc-team-header.mc-run-header { gap:6px; padding:7px 12px; }
+.mc-run-title { display:grid; grid-template-columns:minmax(0,auto) auto; align-items:center; justify-content:start; gap:2px 8px; min-width:0; flex:0 1 26%; padding-inline:10px; border-inline-start:1px solid var(--line-soft); }
+.mc-run-title strong { font-size:var(--text-lg); }
+.mc-run-title .mc-team-meta { grid-column:1 / -1; }
+.mc-run-header .mc-run-overview { flex:1 1 230px; min-width:0; flex-wrap:wrap; gap:3px 9px; padding:6px 12px; background:var(--bg-canvas); border:1px solid var(--line-soft); border-radius:var(--radius-md); }
+.mc-run-overview .mc-insights-progress { flex:1 1 70px; max-width:140px; min-width:36px; }
+.mc-run-header .mc-run-icon { justify-content:center; width:32px; padding:0; color:var(--fg-muted); }
+.mc-run-header .mc-run-icon:hover { color:var(--accent-ink); }
+@container (max-width:950px) {
+  .mc-run-header .mc-run-title { flex:1 1 140px; }
+  .mc-run-header .mc-run-overview { order:1; flex-basis:100%; }
+}
+@container (max-width:620px) {
+  .mc-run-header .mc-run-title { flex-basis:calc(100% - 150px); padding-inline:6px; }
+  .mc-run-header .mc-run-overview { order:0; }
+  .mc-run-header .mc-activity-toggle { margin-right:auto; }
+  .mc-run-header .mc-action { min-height:38px; }
+}
 .mc-missions { flex:1; min-height:0; overflow:auto; container-type:inline-size; line-height:1.45; font-size:var(--text-sm); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .mc-missions .mc-top { padding-bottom:var(--space-4); border-bottom:1px solid var(--line-soft); }
-.mc-m-directory { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(315px,100%),1fr)); gap:12px; }
-.mc-m-directory button { white-space:normal; grid-template-rows:auto 1fr auto auto; color:inherit; font:inherit; text-align:left; cursor:pointer; border:1px solid var(--line-soft); overflow-wrap:anywhere; }
-.mc-m-directory button:hover { border-color:var(--accent-line); background:var(--bg-hover); }
-.mc-m-directory strong { font-size:var(--text-md); }
+.mc-m-open { grid-area:1 / 3 / 3; }
+@container (max-width:520px) {
+  .mc-m-directory button.mc-m-box { grid-template-columns:minmax(0,1fr) auto; }
+  .mc-m-directory .mc-m-flag { grid-area:3 / 1; }
+  .mc-m-directory .mc-m-open { grid-area:3 / 2; }
+  .mc-m-directory :is(strong,small) { grid-column:1 / -1; }
+}
 .mc-m-open { color:var(--accent-ink); font-size:var(--text-xs); font-weight:550; }
 .mc-missions :is(summary, input[type=checkbox]) { cursor:pointer; }
 .mc-missions summary { padding:5px 0; font-weight:550; }
@@ -6247,62 +6274,30 @@ export function missionPanel(mango, runtime, clock, close, { catalog, target, op
       ])) : null,
     )
   }
-  const directory = entries => {
-    const labels = projectLabels([...new Set(entries.map(e => e.project))])
-    const section = (title, items) => items.length ? stack(h('h2', {}, title),
-      h('div', { class:'mc-m-directory' }, items.map(entry => {
-        const { mission:m, root } = entry
-        const progress = !m ? entry.chatCount + (entry.chatCount === 1 ? ' chat' : ' chats') : !m.tasks.length ? 'No assignments yet'
-          : m.tasks.filter(t => t.status === 'completed').length + ' / ' + m.tasks.length + ' complete'
-        return h('button', {
-          type:'button', class:'mc-m-box', key:entry.kind + ':' + entry.id, disabled:busy.value,
-          onClick:() => openDashboard(entry),
-        }, [
-          line(note(labels.get(entry.project)), space(), flag(entry.status)),
-          h('strong', {}, entry.name),
-          note(entry.kind === 'mango' ? (entry.run?.personas || []).map(p => p.name).join(' · ') || 'Mango Orchestrator'
-            : (m ? 'Mission' : 'Provider-managed') + ' · ' + providerName(m?.config || root)),
-          line(note(progress), space(), h('span', { class:'mc-m-open' }, 'Open Mission Control ↗')),
-        ])
-      }))) : null
-    return stack(
-      section('Mango orchestrators', entries.filter(e => e.kind === 'mango' && !e.run?.archived)),
-      section('Missions', entries.filter(e => e.kind === 'mission')),
-      section('Provider-managed teams', entries.filter(e => e.kind === 'native')),
-      section('Archived orchestrators', entries.filter(e => e.run?.archived)),
-    )
-  }
   return () => {
     const { entries } = catalog.value
     const loading = runtime.loading?.value
-    if (!loading && !target && !entries.length && !creating.value) openDraft()
+    if (!loading && !target && !creating.value) openDraft()
     const content = () => {
       if (loading) return note('Loading dashboards…')
-      if (!target) return creating.value ? creator(draft.value) : directory(entries)
+      if (!target) return creator(draft.value)
       const entry = entries.find(e => e.kind === target.kind && e.id === target.id)
       if (entry?.mission) return dashboard(entry.mission)
       const root = entry?.kind === 'native' && runtime.snapshot(entry.id)
       if (root) return nativeDashboard(entry,root)
       return box(h('h2', {}, 'Dashboard unavailable'), note('This team is no longer available in this window.'))
     }
-    const back = () => {
-      if (creating.value && entries.length) {
-        creating.value = false
-        error.value = ''
-      } else close()
-    }
     const problem = (target?.kind !== 'native' && runtime.error.value) || error.value
     return h('div', { class:'mc-missions', onKeydown:e => {
       if (e.key === 'Escape' && !e.isComposing && !busy.value) {
         e.stopPropagation()
         if (edit.value) edit.value = null
-        else back()
+        else close()
       }
     } }, [
       h('div', { class:'mc-top' }, [
-        action(target ? '← Mission Control' : (creating.value && entries.length) ? '← Missions' : '← Chats', back),
-        h('div', { class:'mc-title' }, target ? 'Team details' : 'Missions'),
-        space(), !loading && !target && !creating.value ? action(draft.value ? 'Continue draft' : 'New mission', openDraft, true) : null,
+        action(target ? '← Mission Control' : '← Chats', close),
+        h('div', { class:'mc-title' }, target ? 'Team details' : 'New mission'),
       ]),
       h('div', { class:'mc-m-body mc-m-stack', key:creating.value ? 'new' : 'dashboards' }, [
         problem && h('p', { role:'alert', class:'mc-m-error' }, problem),

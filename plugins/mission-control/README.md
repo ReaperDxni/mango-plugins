@@ -17,7 +17,7 @@ Under **All chats → Status**, each Mango orchestrator has one card with its st
 
 Use the magnifying glass in the group heading to search all runs, including archived ones. On a team board it sits next to **← All chats**. In Project or Agent view, open **Board options** to find it.
 
-**⋯ → Settle** hides that team and its chats from the overview, counts and Missions directory. It also works for running and read-only teams. Mango keeps the run and its chats unchanged. Any open team tab stays available. Mission Control remembers the run ID locally across restarts.
+**⋯ → Settle** hides that team and its chats from the overview and counts. It also works for running and read-only teams. Mango keeps the run and its chats unchanged. Any open team tab stays available. Mission Control remembers the run ID locally across restarts.
 
 Choose **Undo** in the notification or choose **Settled → Restore** next to the group heading. If every team is settled, the menu opens on **Settled** automatically. Settling an orchestrator is separate from settling a single chat.
 
@@ -25,15 +25,15 @@ Choose **Undo** in the notification or choose **Settled → Restore** next to th
 
 Hover over a team card to see its active phase, project and member names. The completed count excludes skipped phases. Phase numbers in the activity feed and copied handoff follow the original plan.
 
-Open a native run from **Orchestrators**. Select **Activity** below **Run insights** to see the newest synced events first. Filter by category and team member together. Select **All activity** and **Everyone** to reset. Each tab keeps its own filters. The list scrolls independently and starts collapsed. It works without loaded chats and shows only the history Mango retains.
+Open a native run from **Orchestrators**. Select **Activity** in the team header to see the newest synced events first. Filter by category and team member together. Select **All activity** and **Everyone** to reset. Each tab keeps its own filters. The list scrolls independently and starts collapsed. It works without loaded chats and shows only the history Mango retains.
 
-**Copy handoff** puts this run’s title, ID, status, phase progress, up to four unfinished tasks with owners, issue counts and suggested next steps on the clipboard. Skipped phases do not count toward progress. Check titles and names before sharing. Neither feature includes raw event text, prompts, reports or chat messages. Both work on read-only teams without changing the run and are hidden in status-only privacy mode.
+The **Copy handoff** icon puts this run’s title, ID, status, phase progress, up to four unfinished tasks with owners, issue counts and suggested next steps on the clipboard. Skipped phases do not count toward progress. Check titles and names before sharing. Neither feature includes raw event text, prompts, reports or chat messages. Both work on read-only teams without changing the run and are hidden in status-only privacy mode.
 
 ## Team boards and run insights in 1.5.0
 
 A Mango run opens in **Team** view, with the lead and worker chats together. Each card shows the member’s role or name. Use **Board options** to group by status, project or agent. Each run remembers its own grouping during the session.
 
-Select a run under **Orchestrators** and expand **Run insights** below the team name. The active phase opens automatically. The progress bar counts completed phases and excludes skipped phases.
+Select a run under **Orchestrators** and select **Run insights** in the header to view phases and workload. Switching to **Activity** closes the insights panel. The arrow icon opens the current orchestrator when available. The active phase opens automatically. The progress bar counts completed phases and excludes skipped phases.
 
 - Expand a phase to inspect its goal, checks, assignments, summary and review findings. Expand a task for its brief and reported result.
 - **Team workload** shows assignments across the run, including working and failed tasks. Chat filters do not change these counts.
@@ -62,20 +62,11 @@ The board includes available idle persona chats for that run. Other closed-proje
 
 **Open in Mango** opens the current run in Mango’s native view, including for read-only teams. If needed, Mission Control asks Mango to open the project first. It checks that the project opened in this window and the same run is still current before switching.
 
-## Missions
-
-Open a project in Mango desktop with a configured provider. Choose **Missions → New mission** on the board. If there are no teams yet, the form opens directly. Execution requires Mango's chat, permission and document storage APIs and is unavailable in the browser preview.
-
-1. Name the mission, choose the project, orchestrator and model, and describe the outcome. Under **Completion, permissions and limits**, include the checks you expect the lead to run.
-2. Choose **Automatic team** to let the lead assign roles, or **Custom team** for a lead and 1–15 specialists. Copy Game Development, Full Stack Development, Bug Investigation, Code Review or Feature Development. Expand roles to edit instructions and specialist providers or models. Add or remove specialists, then **Save as preset** under a new name to keep a copy.
-3. **Create mission** saves a local draft and opens its dashboard in a new tab. Under **Team details**, **Start mission** sends the planning request and may incur charges. Keep secrets out of instructions, messages and reports. Mango stores them locally and shares mission context with the providers you select.
-4. By default, inspect the proposed assignments, dependencies and file ownership before **Approve plan**. The lead reviews completed work and can request corrections. **Approve integration** lets the lead combine results and validate the outcome. Each approval is optional at setup. **Reject** cancels the mission.
-
-### Mission Control for one orchestrator
+## Team boards
 
 In **Status**, select an orchestrator card to open its own Mission Control tab. Mango groups persona chats such as Lead, Backend and Frontend by run ID. Mission Control also recognizes its own missions. The main board keeps requests, errors and unread results visible under the team cards.
 
-- **Missions** lists Mango orchestrators, Mission Control missions and provider-managed teams separately. Select any team to open its board. **← All chats** returns to the main board.
+- Select **Provider-managed team** on a chat to open its board. **← All chats** returns to the main board.
 - Each team board shows only that team's chats, including sub-agents and earlier mission attempts. Search, status counts, usage, groupings and bulk actions work within that team. Clearing filters stays on the team. Each board remembers its filters and grouping during the session.
 - **Team details** opens a plugin mission's controls or the hierarchy for a provider-managed team. The provider controls delegation and stopping.
 - Opening the same team again in the active project focuses its existing tab. Mango can restore tabs with the main window. An unavailable team stays empty. Closing a tab leaves scheduling unchanged.
