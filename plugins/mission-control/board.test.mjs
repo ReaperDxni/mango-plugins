@@ -654,7 +654,7 @@ test('Mango persona chats open a full Mission Control for exactly one run, inclu
   assert.ok(card('Personal'))
   assert.ok(!card('Lead') && !card('Frontend'))
   assert.equal(count('all'),'5')
-  b.find(n => n.props?.key === 'status:mango:one').children[0].props.onClick()
+  b.find(hasClass('mc-team-launch'), b.find(n => n.props?.key === 'status:mango:one')).props.onClick()
   assert.equal(b.opened.at(-1).key,'mango:one')
   assert.ok(card('Lead') && card('Backend') && card('Frontend') && !card('Personal'))
   assert.equal(count('all'),'3')
@@ -719,10 +719,7 @@ async function runBoards(t, runs, threads) {
     return b.menu()
   }
   const openRun = id => {
-    const button = b.find(n => hasClass('mc-team-run')(n) && n.props.key === id)
-    assert.ok(button, 'Direct navigation to ' + id)
-    button.props.onClick({ stopPropagation() {} })
-    assert.equal(b.find(n => n.props?.['aria-current'] === 'page')?.props.key,id)
+    openSwitcher(b).open(id)
     assert.deepEqual(b.opened.at(-1), {
       id:'orchestrator', key:'mango:' + id, title:runs.find(r => r.id === id).title, state:{ kind:'mango',id },
     })
@@ -732,11 +729,22 @@ async function runBoards(t, runs, threads) {
 
 function openSwitcher(b, trigger) {
   const control = name => b.find(hasClass(name)).props
-  control('mc-team-all').onClick({ currentTarget:trigger })
-  assert.equal(control('mc-team-all')['aria-expanded'],'true')
+  control('mc-find-runs').onClick({ currentTarget:trigger })
+  assert.equal(control('mc-find-runs')['aria-expanded'],'true')
   const rows = () => b.all(hasClass('mc-run-row'))
   return {
     ids:() => rows().map(row => row.props.key),
+    open:id => {
+      const row = rows().find(row => row.props.key === id)
+      assert.ok(row,id)
+      b.find(hasClass('mc-run-open'),row).props.onClick()
+    },
+    close:() => control('mc-find-runs').onClick({}),
+    settle:id => {
+      const row = rows().find(row => row.props.key === id)
+      assert.ok(row,id)
+      return b.find(hasClass('mc-run-settle'),row).props
+    },
     search:value => control('mc-run-search').onInput({ target:{ value } }),
     filter:value => {
       const select = b.find(hasClass('mc-run-filter'))
@@ -751,15 +759,15 @@ function openSwitcher(b, trigger) {
   }
 }
 
-test('a chatless archive in a closed worktree opens alongside every live shortcut', t => {
+test('the single Orchestrators menu opens chatless archives and highlights the current run', t => {
   const live = ['one','two','three','four','five'].map(id => mangoRun(id,'Build',{}))
   const archived = { ...mangoRun('old','Build',{},'/closed/shop','environment'), archived:true }
   archived.personas[1].name = 'Reviewer'
   const runs = [archived,...live]
   const b = board({ threads:[], orchestrator:{ runs }, onDispose:fn => t.after(fn) })
-  const quick = () => b.all(hasClass('mc-team-run')).map(n => n.props.key)
+  assert.equal(b.all(hasClass('mc-team-run')).length,0)
   const ids = live.map(run => run.id)
-  assert.deepEqual(quick().sort(),[...ids].sort())
+  assert.equal(b.all(hasClass('mc-team-launch')).length,live.length)
   const menu = openSwitcher(b)
   assert.deepEqual(menu.ids().sort(),[...ids,'old'].sort())
   menu.filter('running')
@@ -779,9 +787,9 @@ test('a chatless archive in a closed worktree opens alongside every live shortcu
   open.props.onClick()
   assert.deepEqual(b.opened,[{ id:'orchestrator', key:'mango:old', title:'Build', state:{ kind:'mango', id:'old' } }])
   assert.ok(b.find(n => n.children === 'No team chats yet.'))
-  assert.deepEqual(quick().sort(),[...ids,'old'].sort())
-  const current = b.find(n => hasClass('mc-team-run')(n) && n.props['aria-current'] === 'page')
-  assert.equal(current.props.key,'old')
+  assert.deepEqual(openSwitcher(b).ids().sort(),[...ids,'old'].sort())
+  const current = b.find(n => hasClass('mc-run-open')(n) && n.props['aria-current'] === 'page')
+  assert.match(renderedText(current),/Build/)
   assert.match(renderedText(current),/Archived/)
 })
 
@@ -922,9 +930,11 @@ test('All chats discovers a third synced worktree before its chats load and isol
   const b = board({ store, workspace, threads:[], onDispose:fn => t.after(fn),
     orchestrator:{ runs, current:p => runs.find(r => r.projectPath === p) },
   },projects)
-  const nav = () => b.all(hasClass('mc-team-run'))
-  assert.deepEqual(nav().map(n => n.props.key).sort(),['one','three','two'])
-  const openThird = () => nav().find(n => n.props.key === 'three').props.onClick()
+  const openThird = () => {
+    const menu = openSwitcher(b)
+    assert.deepEqual(menu.ids().sort(),['one','three','two'])
+    menu.open('three')
+  }
   openThird()
   assert.ok(b.find(n => n.children === 'No team chats yet.'))
   const panel = () => b.find(hasClass('mc-insights'))
@@ -960,7 +970,7 @@ test('Open in Mango checks local project membership and current run after openin
   const workspace = { openProject:async () => ({path:'/closed'}), setActiveProject:p => calls.push(p) }
   const b = board({ threads:[], store:{show:id => calls.push(id)}, workspace,
     orchestrator:{runs:[run],current:()=>current}, onDispose:fn=>t.after(fn) },projects)
-  b.find(n=>n.props?.key==='third').props.onClick()
+  openSwitcher(b).open('third')
   b.click('Open in Mango')
   await new Promise(resolve => setImmediate(resolve))
   workspace.openProject = async p => { projects.push(p); current = {id:'replacement'} }
@@ -1138,11 +1148,10 @@ test('Status shows one launcher per synced running team even without loaded work
   const rows = launchers(b)
   assert.equal(rows.length,3)
   for (const [i,row] of rows.entries()) {
-    const direct = b.find(n => hasClass('mc-team-run')(n) && n.props.key === runs[i].id)
-    assert.equal(b.find(n => n.type === 'strong',row).children,direct.children[0].children)
-    assert.match(row.children[1].children[2].children,/lead · worker/)
+    assert.equal(b.find(n => n.type === 'strong',row).children,['1 · Release','2 · Release','Design'][i])
+    assert.match(row.props.title,/lead · worker/)
   }
-  assert.match(rows[2].children[1].children[2].children,/Read-only/)
+  assert.match(rows[2].props.title,/Read-only/)
   assert.equal(b.find(n => n.props?.class === 'mc-meter' && n.props.key === 'all').children[1].children,'2')
   assert.ok(b.find(n => n.props?.role === 'button' && n.props.key === 'a'))
   b.query().onInput({target:{value:'Design'}})
@@ -1200,13 +1209,157 @@ test('Status launchers show real phase progress without counting skipped phases 
   const planning = {...mangoRun('initial','New team',{}),phases:[]}
   const b = board({threads:[],orchestrator:{runs:[working,planning]}})
   const launch = () => b.find(hasClass('mc-launch-progress'))
-  const count = () => b.find(n => n.type === 'progress', launch()).props
+  const count = () => launch().props
   assert.equal(b.all(hasClass('mc-launch-progress')).length,1)
-  assert.equal(count().max,2)
-  assert.equal(count().value,1)
-  assert.match(renderedText(launch()),/Build/)
+  assert.equal(count()['aria-valuemax'],2)
+  assert.equal(count()['aria-valuenow'],1)
+  assert.match(count()['aria-label'],/Build/)
   working.phases[2].status = 'done'
-  assert.equal(count().value,2)
-  assert.doesNotMatch(renderedText(launch()),/Build/)
+  assert.equal(count()['aria-valuenow'],2)
+  assert.doesNotMatch(count()['aria-label'],/Build/)
   assert.equal(b.all(hasClass('mc-team-launch')).length,2)
+})
+
+function settleRun(b, root) {
+  const button = b.find(hasClass('mc-run-more'),root)
+  button.props.onClick({ currentTarget:{}, preventDefault() {} })
+  b.menu().find(item => item.label === 'Settle').onSelect()
+}
+
+test('Settle hides just one read-only team and its descendants across reloads, without touching Mango', t => {
+  const runs = [
+    { ...mangoRun('first','Release',{lead:'lead'},'/b','environment'), status:'done' },
+    { ...mangoRun('other','Release',{lead:'other'},'/b','environment'), status:'paused' },
+  ]
+  const chat = id => ({ id, title:id, projectPath:'/b', agent:'codex', status:'working', messages:[] })
+  const threads = [chat('lead'),{ ...chat('child'), parentId:'lead' },chat('other'),chat('personal')]
+  const original = structuredClone({runs,threads})
+  const state = { threads, orchestrator:{runs}, onDispose:fn => t.after(fn), keepTabs:true }
+  const b = board(state)
+  const first = b.find(n => n.props?.key === 'status:mango:first')
+  assert.ok(first)
+  assert.ok(!b.find(hasClass('mc-run-settle'),b.find(hasClass('mc-team-launch'),first)))
+  settleRun(b,first)
+  assert.deepEqual(b.opened,[])
+  assert.deepEqual({runs,threads},original)
+  assert.deepEqual(state.settledOrchestrators,['first'])
+  runs[0].title = 'Renamed'
+  const next = board(state)
+  const shown = () => next.all(hasClass('mc-run-card')).map(n => n.props.key)
+  assert.deepEqual(shown(),['status:mango:other'])
+  assert.equal(next.find(n => n.props?.key === 'all' && hasClass('mc-meter')(n)).children[1].children,'2')
+  const menu = openSwitcher(next)
+  assert.deepEqual(menu.ids(),['other'])
+  menu.filter('settled')
+  assert.deepEqual(menu.ids(),['first'])
+  assert.equal(menu.settle('first')['aria-label'],'Restore Renamed')
+  menu.open('first')
+  assert.ok(next.find(n => n.props?.role === 'button' && n.props.key === 'lead'))
+  next.click('← All chats')
+  assert.deepEqual(shown(),['status:mango:other'])
+  const restore = openSwitcher(next)
+  restore.filter('settled')
+  restore.settle('first').onClick()
+  restore.close()
+  assert.deepEqual(state.settledOrchestrators,[])
+  assert.deepEqual(shown().sort(),['status:mango:first','status:mango:other'])
+})
+
+test('a settled running team stays hidden when its chats load and remains reachable with zero visible runs', t => {
+  const run = mangoRun('live','Shipping',{})
+  const state = { threads:[], orchestrator:{runs:[run]}, onDispose:fn => t.after(fn) }
+  const b = board(state)
+  settleRun(b)
+  assert.equal(run.status,'running')
+  assert.equal(b.all(hasClass('mc-team-launch')).length,0)
+  assert.match(renderedText(b.find(hasClass('mc-none'))),/restore a team/)
+  state.threads.push({id:'lead',title:'Lead',team:{run:'live'},projectPath:'/b',agent:'codex',status:'error',messages:[]})
+  const menu = openSwitcher(b)
+  assert.deepEqual(menu.ids(),['live'])
+  assert.equal(menu.settle('live')['aria-label'],'Restore Shipping')
+  menu.close()
+  b.options()
+  b.click('Project')
+  assert.ok(!b.find(n => n.props?.key === 'lead' && n.props?.role === 'button'))
+  b.warnings.at(-1).action.run()
+  assert.ok(b.find(n => n.props?.key === 'lead' && n.props?.role === 'button'))
+  assert.deepEqual(state.settledOrchestrators,[])
+})
+
+test('settling from a team tab preserves the tab and favorites but removes the team from Missions', async t => {
+  const b = await runBoards(t,[
+    mangoRun('one','Build',{lead:'a'}),mangoRun('two','Test',{lead:'b'}),
+  ],[{id:'a'},{id:'b'}])
+  b.openRun('two')
+  const menu = openSwitcher(b)
+  menu.favorite('two').onClick()
+  menu.settle('two').onClick()
+  assert.deepEqual(menu.ids(),['one'])
+  menu.close()
+  assert.ok(b.card('b'))
+  b.click('Missions')
+  const entries = () => b.all(hasClass('mc-m-box')).map(n => n.props.key)
+  assert.deepEqual(entries(),['mango:one'])
+  b.click('← Chats')
+  const restore = openSwitcher(b)
+  restore.filter('settled')
+  restore.settle('two').onClick()
+  assert.deepEqual(restore.ids(),['two','one'])
+  assert.equal(restore.favorite('two')['aria-pressed'],'true')
+  restore.close()
+  b.click('Missions')
+  assert.deepEqual(entries(),['mango:one','mango:two'])
+  assert.deepEqual(b.calls,[])
+})
+
+test('one collapsible grid disambiguates teams and keeps actionable chats visible when folded', t => {
+  const runs = [mangoRun('one','Build',{lead:'a'},'/alpha'),mangoRun('two','Build',{},'/beta')]
+  const state = {
+    threads:[{id:'a',title:'Lead',projectPath:'/alpha',status:'error',agent:'codex',messages:[]}],
+    orchestrator:{runs}, onDispose:fn => t.after(fn),
+  }
+  const b = board(state,['/alpha','/beta'])
+  assert.equal(b.all(hasClass('mc-run-grid')).length,1)
+  assert.equal(b.all(hasClass('mc-team-all')).length,0)
+  assert.equal(b.find(hasClass('mc-find-runs'), b.find(hasClass('mc-top'))),undefined)
+  assert.deepEqual(b.all(hasClass('mc-team-launch')).map(n=>b.find(c=>c.type==='strong',n).children),
+    ['Build · alpha','Build · beta'])
+  const toggle = () => b.find(hasClass('mc-runs-fold')).props.onClick()
+  toggle()
+  assert.equal(b.all(hasClass('mc-team-launch')).length,0)
+  assert.ok(b.find(n=>n.props?.key==='a' && n.props.role==='button'))
+  assert.equal(board(state,['/alpha','/beta']).find(hasClass('mc-runs-fold')).props['aria-expanded'],'false')
+  b.query().onInput({target:{value:'Build'}})
+  assert.equal(b.all(hasClass('mc-team-launch')).length,2)
+  b.query().onInput({target:{value:''}})
+  assert.equal(b.all(hasClass('mc-team-launch')).length,0)
+  toggle()
+  assert.equal(b.all(hasClass('mc-team-launch')).length,2)
+})
+
+test('Settled opens restoration directly from the group even after hiding every run', t => {
+  const state = {
+    threads:[{id:'solo',title:'Unrelated',projectPath:'/b',agent:'codex',messages:[],status:'working'}],
+    orchestrator:{runs:[mangoRun('one','Build',{}),mangoRun('two','Test',{})]}, onDispose:fn=>t.after(fn),
+  }
+  const b = board(state)
+  const restore = () => {
+    b.find(hasClass('mc-settled-runs')).props.onClick({})
+    assert.equal(b.find(hasClass('mc-run-filter')).props.value,'settled')
+    const rows = b.all(hasClass('mc-run-row'))
+    assert.deepEqual(rows.map(n=>n.props.key),['one'])
+    b.find(hasClass('mc-run-settle'),rows[0]).props.onClick()
+    b.find(hasClass('mc-find-runs')).props.onClick({})
+  }
+  settleRun(b)
+  restore()
+  settleRun(b)
+  settleRun(b)
+  assert.equal(b.all(hasClass('mc-run-card')).length,0)
+  assert.ok(b.find(n=>n.props?.key==='solo' && n.props.role==='button'))
+  b.find(hasClass('mc-settled-runs')).props.onClick({})
+  assert.deepEqual(b.all(hasClass('mc-run-row')).map(n=>n.props.key),['one','two'])
+  b.find(hasClass('mc-run-settle')).props.onClick()
+  assert.deepEqual(state.settledOrchestrators,['two'])
+  assert.equal(b.find(hasClass('mc-run-card')).props.key,'status:mango:one')
 })
