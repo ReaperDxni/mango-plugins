@@ -23441,8 +23441,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				if (!message) restoreAccessFocus();
 				else if (loading || saving) notice.focus();
 			});
-			(0, vue.watch)(botVisible, (visible) => {
-				if (!visible && managing.value && admin.value) {
+			(0, vue.watch)([adminKey, botVisible], ([project, visible], [previous]) => {
+				if (project === previous && !visible && managing.value && admin.value) {
 					navigate("Server design");
 					restoreAccessFocus();
 				}

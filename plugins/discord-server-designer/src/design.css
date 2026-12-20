@@ -253,7 +253,7 @@
   .dsd .heading {gap:8px;margin-bottom:12px}
   .dsd .heading h1 {width:100%}
   .dsd .heading .space {display:none}
-  .dsd .heading button {flex:1}
+  .dsd .heading button {flex:1 1 132px}
 }
 @container designer (max-width:1250px) {
   .dsd .toolbar .brand b {display:none}

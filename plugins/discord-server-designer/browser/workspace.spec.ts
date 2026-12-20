@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
 const workspace = (page: Page) => page.locator('.workspace-trigger')
@@ -2185,13 +2185,21 @@ for (const action of ['Discard bot draft', 'Recheck access']) {
   })
 }
 
-async function setManagementOptIn(page: Page, enabled: boolean) {
-  await page.evaluate(enabled => {
+async function notifyWithdrawal(page: Page) {
+  await withdrawManagement(page)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    h.change(h.root)
+  })
+}
+
+async function restoreManagement(page: Page) {
+  await page.evaluate(() => {
     const h = (window as any).host
     const path = h.root + '/discord-designer.json'
-    h.files[path] = JSON.stringify({...JSON.parse(h.files[path]),botManagement:enabled})
+    h.files[path] = JSON.stringify({...JSON.parse(h.files[path]),botManagement:true})
     h.change(h.root)
-  },enabled)
+  })
 }
 
 for (const width of [320,1350]) {
@@ -2208,7 +2216,7 @@ for (const width of [320,1350]) {
       await expect(tickets(page)).toBeEnabled()
     }
 
-    async function checkShortcut(page: Page, target: ReturnType<typeof button>) {
+    async function checkShortcut(page: Page, target: Locator) {
       await expect(target).toBeVisible()
       await expect(target).toBeInViewport({ratio:1})
       await expect(target).toBeFocused()
@@ -2216,6 +2224,13 @@ for (const width of [320,1350]) {
       await expect(search(page)).toBeFocused()
       await page.keyboard.press('Escape')
       await expect(target).toBeFocused()
+    }
+
+    async function focusTickets(page: Page, draft = true) {
+      if (draft) await tickets(page).press('Space')
+      else await tickets(page).focus()
+      await expect(tickets(page)).toBeChecked({checked:draft})
+      await expect(tickets(page)).toBeFocused()
     }
 
     async function checkDraft(page: Page) {
@@ -2232,26 +2247,23 @@ for (const width of [320,1350]) {
       await page.setViewportSize({width,height:720})
       await opener(page).press('Enter')
       await enterManagement(page)
-      await tickets(page).press('Space')
-      await expect(tickets(page)).toBeChecked()
-      await expect(tickets(page)).toBeFocused()
     })
 
     for (const origin of ['notice','Recheck access','Discard bot draft','moved focus']) {
       test('automatic restoration from ' + origin, async ({page}) => {
-        await withdrawManagement(page)
-        await setManagementOptIn(page,false)
+        await focusTickets(page)
+        await notifyWithdrawal(page)
         await expect(notice(page)).toBeFocused()
         await expect(button(page,'Recheck access')).toBeEnabled()
         const project = page.getByTitle('Switch project',{exact:true})
         if (origin === 'notice') {
-          await setManagementOptIn(page,true)
+          await restoreManagement(page)
         } else {
           const control = button(page,origin === 'moved focus' ? 'Recheck access' : origin)
           await control.focus()
           await expect(control).toBeFocused()
           await holdRead(page,'bot.json')
-          await setManagementOptIn(page,true)
+          await restoreManagement(page)
           await expect(control).toBeDisabled()
           if (origin === 'moved focus') {
             await project.focus()
@@ -2266,8 +2278,8 @@ for (const width of [320,1350]) {
     }
 
     test('delayed background check keeps access withdrawn', async ({page}) => {
-      await withdrawManagement(page)
-      await setManagementOptIn(page,false)
+      await focusTickets(page)
+      await notifyWithdrawal(page)
       const recheck = button(page,'Recheck access')
       await expect(recheck).toBeEnabled()
       await recheck.focus()
@@ -2277,29 +2289,43 @@ for (const width of [320,1350]) {
       await releaseRead(page)
       await expect(recheck).toBeEnabled()
       await expect(notice(page)).toContainText('Your draft stays in this tab')
-      await checkShortcut(page,page.locator('.bot-withdrawn:focus, .bot-withdrawn button:focus'))
-      await setManagementOptIn(page,true)
+      await checkShortcut(page,notice(page))
+      await restoreManagement(page)
       await expect(notice(page)).toHaveCount(0)
       await checkDraft(page)
     })
 
-    test('Escape after access is withdrawn with search open from a switch', async ({page}) => {
-      await page.keyboard.press('/')
-      await expect(search(page)).toBeFocused()
-      await search(page).fill('Bot Management')
-      const result = page.getByRole('dialog').getByRole('button',{name:'Bot Management'})
-      await expect(result).toBeVisible()
-      await withdrawManagement(page)
-      await setManagementOptIn(page,false)
-      await expect(result).toHaveCount(0)
-      await expect(notice(page)).toContainText('Your draft stays in this tab')
-      await expect(search(page)).toBeFocused()
-      await page.keyboard.press('Escape')
-      await expect(search(page)).toHaveCount(0)
-      await checkShortcut(page,notice(page))
-      await setManagementOptIn(page,true)
-      await expect(notice(page)).toHaveCount(0)
-      await checkDraft(page)
-    })
+    for (const draft of [false,true]) {
+      const scenario = draft ? 'with a draft' : 'without a draft'
+      test('Escape after withdrawal while searching from a switch ' + scenario, async ({page}) => {
+        await focusTickets(page,draft)
+        await page.keyboard.press('/')
+        await expect(search(page)).toBeFocused()
+        await search(page).fill('Bot Management')
+        const result = page.getByRole('dialog').getByRole('button',{name:'Bot Management'})
+        await expect(result).toBeVisible()
+        await notifyWithdrawal(page)
+        await expect(result).toHaveCount(0)
+        await expect(page.locator('.bot-management')).toHaveCount(0)
+        if (draft) await expect(notice(page)).toContainText('Your draft stays in this tab')
+        else await expect(notice(page)).toHaveCount(0)
+        await expect(search(page)).toBeFocused()
+        await page.keyboard.press('Escape')
+        await expect(search(page)).toHaveCount(0)
+        await checkShortcut(page,draft ? notice(page) : opener(page))
+        // The restored editor must leave room for every action label, even at 320px.
+        const actions = page.locator('.design-view .heading button')
+        await expect(actions.first()).toBeVisible()
+        expect(await actions.evaluateAll(items => items.filter(item => item.scrollWidth > item.clientWidth)
+          .map(item => item.textContent))).toEqual([])
+        if (draft) {
+          await restoreManagement(page)
+          await expect(notice(page)).toHaveCount(0)
+          await checkDraft(page)
+        } else {
+          expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+        }
+      })
+    }
   })
 }

@@ -180,8 +180,9 @@ watch([adminKey, accessNotice, botLoading, botSaving], ([project, message, loadi
   if (!message) void restoreAccessFocus()
   else if (loading || saving) notice.focus()
 })
-watch(botVisible, visible => {
-  if (!visible && managing.value && admin.value) {
+watch([adminKey, botVisible], ([project, visible], [previous]) => {
+  // Switching links also resets visibility. Leave focus to the new project in that case.
+  if (project === previous && !visible && managing.value && admin.value) {
     navigate('Server design')
     void restoreAccessFocus()
   }
