@@ -109,6 +109,7 @@ async function toggle(id: BotModuleId, event: Event) {
           <div>
             <small class="line"><FlaskConical />Offline simulation</small>
             <h1>Bot Management</h1>
+            <p v-if="loading && result && !saving" role="status">Checking permissions and modules…</p>
           </div>
           <button class="outline" :disabled="loading || saving" @click="reload"><RefreshCw />Reload</button>
         </div>

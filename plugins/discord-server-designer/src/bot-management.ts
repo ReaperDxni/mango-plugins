@@ -39,6 +39,7 @@ export function validateBotDraft(saved: ReadyBotManagement, draft: BotConfig | s
 export async function readBotManagement(
   workspace: Workspace | undefined, link: Link | undefined,
   onSamples?: (samples: Samples) => void,
+  onOptIn?: () => void,
 ): Promise<BotManagement> {
   const disabled = { state: 'not-enabled', message: 'Bot management is not enabled for this project.' } as const
   const prefix = destination(workspace, link)
@@ -67,6 +68,7 @@ export async function readBotManagement(
     }
     if (!options) return disabled
     optedIn = true
+    onOptIn?.()
 
     const files = entries.some(entry => entry.isDir && entry.name === 'config')
       ? await workspace.list(prefix + 'config') : []

@@ -82,6 +82,8 @@
 .dsd .admin-tools select,.dsd .admin-tools input {width:auto;max-width:170px;padding:6px 9px;font-size:13px}
 .dsd .admin-tools input {width:73px}
 .dsd .admin-tools button {background:var(--hover);padding:7px 10px;color:var(--text)}
+.dsd .admin-checking {flex-shrink:0;padding:10px clamp(12px,2.4cqw,38px);background:var(--tint);color:var(--lav);font-size:13px;overflow-wrap:anywhere}
+.dsd .admin-checking:focus-visible {outline-offset:-3px}
 .dsd .admin-body {flex:1;padding:clamp(14px,2.4cqw,38px);container:admin / inline-size}
 .dsd .admin-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:1090px;margin:0 auto;overflow-wrap:anywhere}
 .dsd .admin-intro {position:relative;isolation:isolate;overflow:hidden;padding:24px;border-radius:14px;background:#211e47;color:white}

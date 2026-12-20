@@ -104,10 +104,10 @@ export function activate(mango: MangoPluginApi) {
         pending.add(request)
         try { await request } finally { pending.delete(request) }
       },
-      async saveCommunity(link, value, expected, config) {
+      async saveCommunity(link, value, expected, config, current) {
         const prefix = destination(this, link)
         if (prefix === undefined) throw new Error('Invalid community destination.')
-        await saveCommunity(prefix, value, expected, config, this, write)
+        await saveCommunity(prefix, value, expected, config, this, write, current)
       },
       async replace(path, value, expected) {
         await replaceChecked(path, value, expected, read, write)

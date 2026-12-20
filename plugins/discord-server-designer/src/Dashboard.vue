@@ -148,7 +148,7 @@ function task(action:string) {
 const visited = ref(false)
 const drafts = new Map<string, import('./Administration.vue').Draft>()
 const adminKey = computed(() => JSON.stringify([current.value?.id, current.value?.link?.root, current.value?.link?.path, current.value?.link?.legacy]))
-const { visible: botVisible, result: botResult, original, botSamples, draft: botDraft, loading: botLoading, switches, blocked,
+const { visible: botVisible, result: botResult, original, botSamples, draft: botDraft, loading: botLoading, checking, switches, blocked,
   validation, edit, cancel, refresh, saving: botSaving, saveError: botError, saveStatus: botStatus, uncertain: botUncertain, save: saveBot,
 } = useBotManagement(adminKey, props.workspace, () => current.value?.link, props.workspace?.saveBot.bind(props.workspace))
 const accessNotice = computed(() => {
@@ -626,7 +626,7 @@ watch(root, (el, _, onCleanup) => {
           :saving="botSaving" :save-error="botError" :save-status="botStatus" @save="saveBot"
           :validation="validation" @update:draft="edit" @cancel="cancel" @reload="refresh" @navigate="openBotDestination"/>
         <Administration v-if="visited" v-show="admin && !comparing && !managing"
-          :bot-samples="botSamples" :switches="switches" :blocked-reason="blocked" @refresh="refresh" :key="adminKey" :config="config" :workspace="workspace"
+          :checking="checking" :bot-samples="botSamples" :switches="switches" :blocked-reason="blocked" @refresh="refresh" :key="adminKey" :config="config" :workspace="workspace"
           :link="current.link" :drafts="drafts" :identity="adminKey" :progress-store="store.progress" v-model:page="page" @dirty="communityDirty=$event"/>
         <div v-show="!admin" class="design-view">
       <main>

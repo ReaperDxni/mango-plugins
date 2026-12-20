@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { downloadJson } from './download'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Download, FileCheck, Bot } from '@lucide/vue'
 import type { BotConfig } from '../engine/core/bot.ts'
 import { parseCommunity, previewWelcomeTemplate, planVerification, restrictedRole, type Community } from '../engine/community/index.ts'
@@ -9,7 +9,7 @@ import type { Config } from './model'
 import type { Workspace, Link } from './workspace'
 
 const props = defineProps<{
-  paused?: boolean; modules?: BotConfig['modules']; blockedReason?: string
+  checking?: boolean; paused?: boolean; modules?: BotConfig['modules']; blockedReason?: string
   settings: Community; config: Config; actor: string; roles: string[]; workspace?: Workspace; link?: Link
   source?: string; dirty: boolean; checks: string[]; samples?: Samples; verificationIssue: string
 }>()
@@ -52,6 +52,7 @@ const changes = computed(() => {
 })
 const accepted = ref(false)
 const reviewing = ref(false)
+onBeforeUnmount(() => { reviewing.value = false })
 watch(reviewing, open => {
   if (open) nextTick(() => review.value?.scrollIntoView({block:'start'}))
 })
@@ -65,48 +66,56 @@ const preview = computed(() => {
 })
 const verification = computed(() => {
   try {
-    if (props.paused || props.blockedReason || props.verificationIssue) return
+    if (props.checking || props.paused || props.blockedReason || props.verificationIssue) return
     return planVerification(props.config, props.settings, { accepted: accepted.value, bot: false, roleIds: props.roles }, props.modules)
   } catch { return undefined }
 })
 const output = computed(() => {
   try { return validateSettings(props.config, props.settings) } catch { return '' }
 })
-watch([() => props.settings, () => props.config, ruleRequired, () => props.blockedReason], () => {
+watch([() => props.settings, () => props.config, ruleRequired], () => {
   reviewing.value = false
   error.value = status.value = ''
 }, { deep: true })
+watch([() => props.checking, () => props.blockedReason], () => {
+  reviewing.value = false
+})
 watch([() => props.actor, () => props.settings.verification, () => props.modules?.verification,
   () => props.paused, () => props.blockedReason, () => props.verificationIssue], () => { accepted.value = false }, { deep: true })
 function restricted(id: string) {
   return restrictedRole(props.config, id) || !!(props.samples && privilegedRole(props.samples, id))
 }
 function toggle() {
-  if (saving.value || (props.settings.verification && ruleRequired.value)) return
+  if (props.checking || saving.value || (props.settings.verification && ruleRequired.value)) return
   if (props.settings.verification) delete props.settings.verification
   else props.settings.verification = { rulesChannelId: channels.value[0]?.id ?? '',
     roleId: props.config.roles.find(r => !restricted(r.id))?.id ?? '' }
 }
+const canExport = computed(() => !props.checking && !!output.value && !missingRule.value)
+const canReview = computed(() => canExport.value && props.dirty && !saving.value && !props.verificationIssue)
+function toggleReview() {
+  if (canReview.value) reviewing.value = !reviewing.value
+}
 async function save() {
   const value = output.value
-  if (missingRule.value || props.verificationIssue || !reviewing.value || !value || !props.workspace || !props.link || props.source === undefined || saving.value) return
+  if (!canReview.value || !reviewing.value || !props.workspace || !props.link || props.source === undefined) return
   saving.value = true
-  error.value = ''
+  status.value = error.value = ''
   try {
-    await props.workspace.saveCommunity(props.link, value, props.source, props.config)
+    await props.workspace.saveCommunity(props.link, value, props.source, props.config, () => reviewing.value && !props.checking)
     emit('saved', value)
     status.value = 'Saved and verified config/community.json.'
   } catch (e) { error.value = problem(e) }
   finally { reviewing.value = saving.value = false }
 }
 function download() {
-  if (!output.value || missingRule.value) return
+  if (!canExport.value) return
   downloadJson('community.json', output.value)
 }
 </script>
 
 <template>
-  <p v-if="blockedReason" class="warn" role="status">Onboarding simulation paused. {{ blockedReason }}</p>
+  <p v-if="blockedReason && !checking" class="warn" role="status">Onboarding simulation paused. {{ blockedReason }}</p>
   <div class="admin-grid">
     <div class="admin-box">
       <h3>Welcome message</h3>
@@ -141,7 +150,7 @@ function download() {
     </div>
     <div class="admin-box">
       <label class="line">
-        <input type="checkbox" :checked="!!settings.verification" :disabled="saving || (ruleRequired && !!settings.verification)" @change="toggle">
+        <input type="checkbox" :checked="!!settings.verification" :disabled="checking || saving || (ruleRequired && !!settings.verification)" @change="toggle">
         {{ managed ? 'Configure verification rule' : 'Enable verification' }}
       </label>
       <p v-if="missingRule" class="warn">The saved verification module requires a rule. Choose a rules channel and member role before saving.</p>
@@ -176,8 +185,8 @@ function download() {
     <p v-if="error" class="warn" role="alert">{{ error }}</p>
     <p v-if="status" class="valid" role="status">{{ status }}</p>
     <div class="line admin-actions">
-      <button class="outline" :disabled="!output || missingRule" @click="download"><Download />Export community.json</button>
-      <button v-if="source!==undefined" class="primary" :disabled="!dirty || !output || saving || !!verificationIssue || missingRule" @click="reviewing=!reviewing">
+      <button class="outline" :disabled="!canExport" @click="download"><Download />Export community.json</button>
+      <button v-if="source!==undefined" class="primary" :disabled="!canReview" @click="toggleReview">
         <FileCheck />{{ reviewing?'Cancel review':'Review settings' }}
       </button>
     </div>
@@ -188,7 +197,7 @@ function download() {
         <label>Current file<textarea readonly rows="9" :value="source"/></label>
         <label>Proposed settings<textarea readonly rows="9" :value="output"/></label>
       </div>
-      <button class="primary" :disabled="saving || missingRule || !!verificationIssue" @click="save">Save reviewed settings</button>
+      <button class="primary" :disabled="!canReview" @click="save">Save reviewed settings</button>
     </template>
   </div>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { downloadJson } from './download'
-import { computed, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
 import { botModuleIds, type BotConfig } from '../engine/core/bot.ts'
 import { categories, type Ticket } from '../engine/tickets/index.ts'
 import { compareRoleAccess } from '../engine/core/permissions.ts'
@@ -49,12 +49,17 @@ const threads = computed(() => {
   return props.session.tickets.list(props.actor).map(t => props.session.tickets.transcript(props.actor,t.id))
 })
 watch([() => props.page, blocked], () => { error.value = '' })
+// KeepAlive retains the forms and their handlers while access is being checked.
+let active = false
+onActivated(() => { active = true })
+onDeactivated(() => { active = false })
 function run(action: () => void) {
-  if (blocked.value) return
+  if (!active || blocked.value) return
   error.value = ''
   try { action(); emit('changed') } catch (e) { error.value = problem(e) }
 }
 function exportTicket(id: number) {
+  if (!active || props.page !== 'Tickets') return
   const ticket = props.session.tickets.transcript(props.actor, id)
   downloadJson('ticket-' + id + '.json', JSON.stringify({ offline: true, ticket }, null, 2) + '\n')
 }

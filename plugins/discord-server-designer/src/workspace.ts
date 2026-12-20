@@ -16,7 +16,7 @@ export interface Workspace {
   save(path: string, value: string): Promise<void>
   replace(path: string, value: string, expected: string): Promise<void>
   saveBot(link: Link, value: string, expected: string, current: () => boolean): Promise<void>
-  saveCommunity(link: Link, value: string, expected: string, config: Config): Promise<void>
+  saveCommunity(link: Link, value: string, expected: string, config: Config, current: () => boolean): Promise<void>
   open(path: string): void
   subscribe(handler: () => void): () => void
 }

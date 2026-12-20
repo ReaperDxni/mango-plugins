@@ -381,7 +381,7 @@ function administrationFixture(prefix = '') {
     writes.push([path, value])
     files.set(path, value)
   }
-  const save = (value = reviewed) => saveCommunity(prefix, value, expected, layout, workspace, write)
+  const save = (value = reviewed, current = () => true) => saveCommunity(prefix, value, expected, layout, workspace, write, current)
   return { ...project, writes, reviewed, save }
 }
 
@@ -766,6 +766,239 @@ test('changing projects during a save invalidates the writer and discards late r
   assert.deepEqual(project.writes, [])
   assert.equal(view.saveStatus.value, '')
   assert.equal(view.saveError.value, '')
+})
+
+// Capture the bytes at the start of one read so later file changes cannot affect its result.
+function deferRead(project, path) {
+  const started = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const read = project.workspace.read
+  project.workspace.read = async file => {
+    if (file !== path) return read(file)
+    project.workspace.read = read
+    const text = await read(file)
+    started.resolve()
+    await release.promise
+    return text
+  }
+  return { started: started.promise, resume: release.resolve, fail: release.reject }
+}
+
+function assertChecking(view) {
+  assert.equal(view.checking.value, true)
+  assert.match(view.blocked.value, /Checking permissions and modules/)
+  assert.equal(view.botSamples.value, undefined)
+}
+
+function helperIsStaff(view) {
+  return simulation(layout, view.botSamples.value).profiles.find(p => p.id === 'helper').staff
+}
+
+function revokeHelper(project) {
+  const roster = JSON.parse(project.files.get(permissions))
+  roster.members[1].roleIds = []
+  project.files.set(permissions, JSON.stringify(roster))
+}
+
+test('a background check blocks immediately and restores unchanged settings without applying the draft', async t => {
+  const project = administrationFixture()
+  const { view } = await management(t, project)
+  view.edit(edited)
+  const review = useBotReview(reactive(view))
+  review.review()
+  assert.ok(review.reviewed.value)
+  const gate = deferRead(project, community)
+  const pending = view.refresh(true)
+  assertChecking(view)
+  await gate.started
+  assertChecking(view)
+  assert.equal(review.confirm(), false)
+  view.edit(settings)
+  gate.resume()
+  await pending
+  assert.equal(view.checking.value, false)
+  assert.equal(view.blocked.value, '')
+  assert.ok(helperIsStaff(view))
+  assert.deepEqual(view.switches.value, settings.modules)
+  assert.deepEqual(view.draft.value, edited)
+})
+
+test('a delayed roster read revokes staff even when the optional message read fails', async t => {
+  const project = administrationFixture()
+  const { view } = await management(t, project)
+  assert.ok(helperIsStaff(view))
+  revokeHelper(project)
+  project.files.set('config/messages.json/child.json', '{}')
+  const gate = deferRead(project, permissions)
+  const pending = view.refresh(true)
+  await gate.started
+  assertChecking(view)
+  gate.resume()
+  await pending
+  assert.equal(view.checking.value, false)
+  assert.ok(view.blocked.value)
+  assert.equal(helperIsStaff(view), false)
+})
+
+test('a failed permission read leaves actions blocked until fresh samples arrive', async t => {
+  const project = administrationFixture()
+  const { view } = await management(t, project)
+  const gate = deferRead(project, permissions)
+  const pending = view.refresh(true)
+  await gate.started
+  assertChecking(view)
+  gate.fail(Error('Synthetic host error'))
+  await pending
+  assert.equal(view.checking.value, false)
+  assert.equal(view.botSamples.value, undefined)
+  assert.match(view.blocked.value, /Check file access/)
+  await view.refresh(true)
+  assert.equal(view.blocked.value, '')
+  assert.ok(helperIsStaff(view))
+})
+
+for (const late of [false, true]) {
+  test('only the latest read can authorize staff and events when the older read finishes ' + (late ? 'last' : 'first'), async t => {
+    const project = administrationFixture()
+    const { view } = await management(t, project)
+    assert.ok(helperIsStaff(view))
+    assert.ok(view.switches.value.events)
+    const old = deferRead(project, community)
+    const first = view.refresh(true)
+    await old.started
+    revokeHelper(project)
+    project.files.set(bot, change)
+    const latest = deferRead(project, bot)
+    const second = view.refresh(true)
+    await latest.started
+    if (!late) {
+      old.resume()
+      await first
+    }
+    assertChecking(view)
+    latest.resume()
+    await second
+    assert.equal(view.checking.value, false)
+    assert.equal(view.blocked.value, '')
+    if (late) {
+      old.resume()
+      await first
+    }
+    assert.equal(helperIsStaff(view), false)
+    assert.equal(view.switches.value.events, false)
+  })
+}
+
+test('a notification during the final save check supersedes stale staff without losing verification', async t => {
+  const project = administrationFixture()
+  const written = Promise.withResolvers()
+  const { view } = await management(t, project, async (...args) => {
+    await saveBotManagement(project.workspace, ...args, async (path, text) => {
+      project.files.set(path, text)
+      await view.refresh(true)
+      assertChecking(view)
+    })
+    written.resolve(deferRead(project, community))
+  })
+  const restored = []
+  const stop = watch(view.checking, checking => {
+    if (!checking) restored.push(helperIsStaff(view))
+  }, { flush: 'sync' })
+  t.after(stop)
+  view.edit(edited)
+  const saving = view.save()
+  const stale = await written.promise
+  await stale.started
+  assertChecking(view)
+  revokeHelper(project)
+  const current = deferRead(project, permissions)
+  const pending = view.refresh(true)
+  await current.started
+  stale.resume()
+  await saving
+  assertChecking(view)
+  assert.equal(view.saving.value, true)
+  current.resume()
+  await pending
+  assert.deepEqual(restored, [false])
+  assert.equal(view.saving.value, false)
+  assert.equal(view.draft.value, undefined)
+  assert.deepEqual(view.switches.value, edited.modules)
+  assert.equal(view.saveStatus.value, 'Saved and verified config/bot.json.')
+})
+
+test('plain Administration stays usable during marker discovery and pauses when the project opts in', async t => {
+  const project = administrationFixture()
+  project.files.set(marker, original)
+  const { view } = await management(t, project)
+  const discovery = deferRead(project, marker)
+  const pending = view.refresh(true)
+  await discovery.started
+  assert.equal(view.checking.value, false)
+  assert.equal(view.blocked.value, '')
+  discovery.resume()
+  await pending
+  assert.ok(!project.calls.some(([, name]) => name === bot))
+  project.files.set(marker, enabled)
+  const optIn = deferRead(project, bot)
+  const enabledRead = view.refresh(true)
+  await optIn.started
+  assertChecking(view)
+  optIn.resume()
+  await enabledRead
+  assert.equal(view.checking.value, false)
+  assert.ok(helperIsStaff(view))
+})
+
+test('switching links supersedes a pending check and unlinking restores local exercises', async t => {
+  const project = administrationFixture()
+  const second = administrationFixture('Example/')
+  for (const entry of second.files) project.files.set(...entry)
+  project.files.set('Example/' + bot, change)
+  const { view, identity } = await management(t, project)
+  const old = deferRead(project, community)
+  const first = view.refresh(true)
+  await old.started
+  const current = deferRead(project, 'Example/' + bot)
+  project.link = second.link
+  identity.value = 'second'
+  await current.started
+  old.resume()
+  await first
+  assertChecking(view)
+  assert.equal(view.switches.value, undefined)
+  const finished = new Promise(resolve => watch(view.loading, resolve, { once: true }))
+  current.resume()
+  await finished
+  assert.deepEqual(view.switches.value, edited.modules)
+  project.calls.length = 0
+  project.link = undefined
+  identity.value = 'local'
+  assert.equal(view.checking.value, false)
+  assert.equal(view.blocked.value, '')
+  assert.equal(view.botSamples.value, undefined)
+  assert.equal(view.switches.value, undefined)
+  await view.refresh(true)
+  assert.deepEqual(project.calls, [])
+})
+
+test('a late opt-out roster cannot reinstate old staff after the marker is restored', async t => {
+  const project = administrationFixture()
+  const { view } = await management(t, project)
+  project.files.set(marker, disabled)
+  const old = deferRead(project, permissions)
+  const pending = view.refresh(true)
+  await old.started
+  assertChecking(view)
+  assert.equal(view.visible.value, false)
+  revokeHelper(project)
+  project.files.set(marker, enabled)
+  await view.refresh(true)
+  old.resume()
+  await pending
+  assert.equal(view.checking.value, false)
+  assert.equal(view.visible.value, true)
+  assert.equal(helperIsStaff(view), false)
 })
 
 test('broken messages cannot hide staff revocation and unverified samples never replace valid permissions', async t => {

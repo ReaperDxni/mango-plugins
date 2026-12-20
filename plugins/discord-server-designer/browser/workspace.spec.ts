@@ -1776,6 +1776,247 @@ async function releaseRead(page: Page) {
   })))
 }
 
+const checkingAccess = (page:Page) => page.locator('.admin').getByRole('status').filter({hasText:'Checking'})
+
+// Hold references from before the refresh to exercise the guards even after
+// Vue has removed the controls or moved the practice form into KeepAlive.
+async function rememberActions(page:Page, names:string[]) {
+  for (const name of names) {
+    await button(page,name).evaluate(node => {
+      const h = (window as any).host
+      h.actions ??= []
+      h.actions.push(node)
+    })
+  }
+}
+
+async function tryStaleActions(page:Page) {
+  await page.waitForFunction(() => !!(window as any).host.resume)
+  await expect(checkingAccess(page)).toBeInViewport({ratio:1})
+  await expect(page.locator('.admin [role=alert]')).toHaveCount(0)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    for (const control of h.actions) control.dispatchEvent(new MouseEvent('click', { bubbles:true }))
+    h.actions = []
+  })
+}
+
+test('Opening a linked exercise never exposes demo staff during a delayed profile read or marker failure', async ({page}) => {
+  await openManagement(page)
+  await holdRead(page,'permissions.json')
+  await button(page,'Events').click()
+  await page.waitForFunction(() => !!(window as any).host.resume)
+  const actor = page.getByLabel('Act as',{exact:true})
+  await expect(page.getByRole('status').filter({hasText:'Reading project settings'})).toBeVisible()
+  await expect(actor).toHaveCount(0)
+  await expect(button(page,'Advance')).toHaveCount(0)
+  await releaseRead(page)
+  await expect(actor).toHaveValue('visitor')
+  await expect(actor).toContainText('guide · Staff')
+  await page.evaluate(() => {
+    const h = (window as any).host
+    h.unreadable = h.root + '/discord-designer.json'
+  })
+  await button(page,'Reload').click()
+  await button(page,'Discard and reload').click()
+  await expect(page.getByText('Cannot load project profiles.',{exact:false})).toBeVisible()
+  await expect(actor).toHaveCount(0)
+  await expect(button(page,'Advance')).toHaveCount(0)
+  await page.evaluate(() => { (window as any).host.unreadable = undefined })
+  await button(page,'Reload').click()
+  await expect(actor).toHaveValue('visitor')
+  await expect(actor).toContainText('guide · Staff')
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+test('Delayed permissions check closes Progress and prevents revoked staff actions until the roster returns', async ({page}) => {
+  await openManagement(page)
+  const downloads:string[] = []
+  page.on('download', file => downloads.push(file.suggestedFilename()))
+  await button(page,'Events').press('Enter')
+  const actor = page.getByLabel('Act as',{exact:true})
+  const title = page.getByLabel('Event title')
+  await actor.selectOption('guide')
+  await title.fill('Orbit meetup')
+  await button(page,'Schedule event').press('Enter')
+  await title.fill('Future orbit')
+  await button(page,'Advance').press('Space')
+  await rememberActions(page,['Schedule event','Cancel event','Advance','Progress'])
+  await button(page,'Progress').press('Enter')
+  const dialog = page.getByRole('dialog',{name:'Simulation progress'})
+  await expect(dialog).toContainText('2 actions · Clock +10 min')
+  await rememberActions(page,['Save locally','Export simulation'])
+  await button(page,'Export simulation').focus()
+  await holdRead(page,'permissions.json')
+  const suspended = await page.evaluate(async () => {
+    const h = (window as any).host
+    const path = h.root + '/config/permissions.json'
+    h.roster = h.files[path]
+    const permissions = JSON.parse(h.roster)
+    permissions.members[1].roleIds = []
+    h.files[path] = JSON.stringify(permissions)
+    h.change(h.root)
+    // Vue must close the dialog in its next render, before any debounce timer.
+    await Promise.resolve()
+    return !!document.querySelector('.admin-checking') && !document.querySelector('dialog[open]')
+  })
+  expect(suspended).toBe(true)
+  await tryStaleActions(page)
+  await expect(dialog).toHaveCount(0)
+  await expect(checkingAccess(page)).toBeFocused()
+  await expect(actor).toHaveCount(0)
+  for (const name of ['Progress','Advance','Schedule event','Cancel event','Save locally','Export simulation'])
+    await expect(button(page,name)).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
+  expect(await page.evaluate(() => (window as any).host.backups)).toEqual({})
+  await releaseRead(page)
+  await expect(actor).toHaveValue('guide')
+  await expect(actor).not.toContainText('Staff')
+  await expect(page.getByRole('alert')).toContainText('Project permissions changed')
+  for (const name of ['Progress','Advance','Schedule event']) await expect(button(page,name)).toHaveCount(0)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    h.files[h.root+'/config/permissions.json'] = h.roster
+    h.change(h.root)
+  })
+  await expect(title).toHaveValue('Future orbit')
+  await expect(page.getByText('Orbit meetup · Upcoming')).toBeVisible()
+  await button(page,'Progress').press('Space')
+  await expect(dialog).toContainText('2 actions · Clock +10 min')
+  await page.keyboard.press('Escape')
+  expect(downloads).toEqual([])
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+test('Delayed module check hides private Tickets, then keeps disabled records readable and the draft intact at 320px', async ({page}) => {
+  await openManagement(page)
+  const downloads:string[] = []
+  page.on('download', file => downloads.push(file.suggestedFilename()))
+  async function tickets(enabled:boolean) {
+    await page.evaluate(enabled => {
+      const h = (window as any).host
+      const path = h.root + '/config/bot.json'
+      const config = JSON.parse(h.files[path])
+      config.modules.tickets = enabled
+      h.files[path] = JSON.stringify(config)
+      h.change(h.root)
+    },enabled)
+  }
+  await tickets(true)
+  await button(page,'Tickets').press('Enter')
+  await page.getByLabel('Subject').fill('Missing invitation')
+  await page.getByLabel('Request',{exact:true}).fill('Please resend the invitation.')
+  await button(page,'Open ticket').press('Space')
+  await page.getByLabel('Act as',{exact:true}).selectOption('guide')
+  await button(page,'Claim ticket').press('Enter')
+  const reply = page.getByLabel('Reply or closing reason')
+  await reply.fill('We will send a new one.')
+  await page.addStyleTag({content:'body > main { height: 100dvh }'})
+  await page.setViewportSize({width:320,height:720})
+  await rememberActions(page,['Export transcript','Reply','Close ticket','Advance'])
+  await button(page,'Reply').focus()
+  await holdRead(page,'bot.json')
+  await tickets(false)
+  await tryStaleActions(page)
+  await expect(checkingAccess(page)).toBeFocused()
+  await expect(page.getByText('Please resend the invitation.')).toHaveCount(0)
+  for (const name of ['Export transcript','Reply','Open ticket','Advance']) await expect(button(page,name)).toHaveCount(0)
+  await expect(page.locator('.admin-tools')).toContainText('0 min')
+  expect(await page.locator('.admin-view').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await releaseRead(page)
+  await expect(page.getByText(/Tickets module is disabled/)).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Tickets'})).toBeFocused()
+  await expect(page.getByText('Please resend the invitation.')).toBeVisible()
+  await expect(button(page,'Export transcript')).toBeEnabled()
+  await expect(button(page,'Reply')).toHaveCount(0)
+  await expect(button(page,'Open ticket')).toHaveCount(0)
+  await tickets(true)
+  await expect(reply).toHaveValue('We will send a new one.')
+  await button(page,'Progress').press('Space')
+  await expect(page.getByRole('dialog')).toContainText('2 actions · Clock +0 min')
+  await page.keyboard.press('Escape')
+  expect(downloads).toEqual([])
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+test('Delayed unchanged check cancels a restore, protects onboarding review and resumes the independent audit', async ({page}) => {
+  await openManagement(page)
+  const downloads:string[] = []
+  page.on('download', file => downloads.push(file.suggestedFilename()))
+  await button(page,'Administration').press('Enter')
+  await page.getByLabel('Act as',{exact:true}).selectOption('guide')
+  await button(page,'Progress').press('Enter')
+  await button(page,'Save locally').press('Enter')
+  await expect(page.getByText('Progress saved in Mango.')).toBeVisible()
+  const backups = await page.evaluate(() => (window as any).host.backups)
+  await page.keyboard.press('Escape')
+  await button(page,'Advance').press('Enter')
+  await button(page,'Progress').press('Enter')
+  await button(page,'Resume saved').press('Enter')
+  await rememberActions(page,['Restore simulation'])
+  await holdRead(page,'permissions.json',true)
+  await tryStaleActions(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
+  await button(page,'Permissions').press('Enter')
+  await expect(checkingAccess(page)).toBeVisible()
+  await expect(button(page,'Compare profiles')).toHaveCount(0)
+  await releaseRead(page)
+  await expect(button(page,'Compare profiles')).toBeEnabled()
+  await button(page,'Onboarding').press('Enter')
+  const template = page.getByLabel('Message template')
+  await template.fill('Hello {member}, welcome aboard!')
+  await button(page,'Review settings').press('Enter')
+  await rememberActions(page,['Save reviewed settings','Export community.json'])
+  await button(page,'Save reviewed settings').focus()
+  await holdRead(page,'bot.json',true)
+  await tryStaleActions(page)
+  await expect(button(page,'Review settings')).toBeDisabled()
+  await expect(button(page,'Export community.json')).toBeDisabled()
+  await expect(button(page,'Save reviewed settings')).toHaveCount(0)
+  await expect(page.getByText(/Reload valid project permissions/)).toHaveCount(0)
+  await expect(page.getByLabel(/Accept #rules/)).toHaveCount(0)
+  await template.focus()
+  await releaseRead(page)
+  await expect(button(page,'Review settings')).toBeEnabled()
+  await expect(button(page,'Export community.json')).toBeEnabled()
+  await expect(button(page,'Save reviewed settings')).toHaveCount(0)
+  await expect(template).toBeFocused()
+  await expect(template).toHaveValue('Hello {member}, welcome aboard!')
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
+  expect(await page.evaluate(() => (window as any).host.backups)).toEqual(backups)
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+  expect(downloads).toEqual([])
+})
+
+test('Delayed permissions check invalidates a community save during the final comparison', async ({page}) => {
+  await openManagement(page)
+  await button(page,'Onboarding').press('Enter')
+  const template = page.getByLabel('Message template')
+  await template.fill('Ready for launch, {member}?')
+  await button(page,'Review settings').press('Enter')
+  await holdRead(page,'community.json')
+  await button(page,'Save reviewed settings').press('Enter')
+  await page.waitForFunction(() => !!(window as any).host.resume)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    h.finishComparison = h.resume
+  })
+  await holdRead(page,'permissions.json',true)
+  await page.waitForFunction(() => !!(window as any).host.resume)
+  await expect(checkingAccess(page)).toBeVisible()
+  await page.evaluate(() => (window as any).host.finishComparison())
+  await expect(page.getByText(/Save cancelled/)).toBeVisible()
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+  await releaseRead(page)
+  await expect(template).toHaveValue('Ready for launch, {member}?')
+  await button(page,'Review settings').press('Enter')
+  await button(page,'Save reviewed settings').press('Enter')
+  await expect(page.getByText('Saved and verified config/community.json.')).toBeVisible()
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual(['/projects/Orbit/config/community.json'])
+})
+
 for (const origin of ['switch', 'review', 'moved']) {
   test('Bot Management keeps keyboard access after delayed background refresh from ' + origin, async ({page}) => {
     await openManagement(page)
@@ -1849,18 +2090,19 @@ async function reviewTickets(page: Page) {
 async function interruptBotReload(page: Page, problem: 'missing' | 'invalid') {
   await page.evaluate(problem => {
     const h = (window as any).host
-    h.reads = []
     h.afterVerification = problem
     h.originalBot = h.files[h.root + '/config/bot.json']
   }, problem)
   await button(page,'Save reviewed changes').press('Enter')
-  // Finish the preflight, final reload and debounced write notification before another review.
-  await page.waitForFunction(() => {
-    const h = (window as any).host
-    return h.reads.filter((path:string) => path === h.root + '/config/permissions.json').length >= 3
-  })
   const alert = page.locator('.bot-management [role=alert]')
   await expect(alert).toContainText(problem === 'missing' ? 'Add a version 1 config/bot.json' : 'Check config/bot.json')
+  await expect(alert).toContainText('after verification')
+  // An immediate write notification is covered by the final reload. Also
+  // deliver a late notification and verify the draft survives that check.
+  await holdRead(page,'permissions.json',true)
+  await expect(page.locator('.bot-heading [role=status]')).toContainText('Checking permissions and modules')
+  await releaseRead(page)
+  await expect(button(page,'Cancel changes')).toBeEnabled()
   await expect(alert).toContainText('after verification')
   await expect(page.getByText(/Saved and verified|Could not verify the save/)).toHaveCount(0)
   await expect(page.getByRole('heading',{name:'Bot settings unavailable'})).toBeFocused()

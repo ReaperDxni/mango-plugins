@@ -20,7 +20,7 @@ The sidebar groups the layout editor, community settings and simulations. Choose
 - **Administration** shows setup checks. Select a check to open its settings. In **Onboarding**, insert member, server and channel placeholders at the cursor. Review a summary of your edits alongside both JSON versions before saving.
 - In an exercise, the **Act as** shortcut switches to an available staff profile. Use the profile selector to switch back. A profile change clears unfinished forms for that profile. Submitted exercises stay available according to each profile’s access.
 
-## Bot Management (0.10.3)
+## Bot Management (0.10.4)
 
 Open an [opted-in project](CONFIGURATION.md#bot-management-files) and choose **Community → Bot Management**. In narrow tabs use **Menu**. You can also press `/`, type `bot management` and press Enter.
 
@@ -36,6 +36,8 @@ Open an [opted-in project](CONFIGURATION.md#bot-management-files) and choose **C
 - If someone edits the file, the Designer blocks a stale save. **Reload** keeps the draft. Note your intended changes before using **Cancel changes** to adopt the latest file, then reapply and review them. If verification fails, inspect the Git diff before retrying. Avoid concurrent writes.
 - **Onboarding** edits the separate welcome template and verification rule. Save a valid rule before enabling verification. Disable verification in the module file before removing its rule.
 - **Exercise** opens the selected simulation. Saved switches govern actions and progress imports. Disabled modules keep existing exercise records readable for authorized profiles.
+
+When Mango reports a project change or regains focus, **Checking permissions and modules…** appears while the Designer reads the linked files. The simulation hides private records and pauses actions, clock controls and exports immediately. Progress closes and pending reviews expire. When the check finishes, review any edits again before saving.
 
 If permissions change, unfinished practice forms stay with the selected profile. An exercise with recorded actions pauses. **Permissions** and **Onboarding** use the updated samples immediately. A staff profile active in both versions can use **Progress** to save or export the paused exercise. Restoring requires a matching roster. **Restart exercise** asks for confirmation before clearing recorded actions and unfinished practice forms. It keeps your onboarding draft. If the original permissions return before a restart, the exercise resumes automatically.
 

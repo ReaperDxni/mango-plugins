@@ -28,12 +28,12 @@ onMounted(async () => {
   if (!props.store) return
   try {
     key = await digest(props.identity)
-    saved.value = await props.store.read(key)
+    if (dialog.value?.open) saved.value = await props.store.read(key)
   } catch { error.value = 'Local save unavailable. You can still import or export a file.' }
 })
 
 async function write(remove = false) {
-  if ((props.backupOnly && remove) || busy.value || !props.store || saved.value === undefined) return
+  if (!dialog.value?.open || (props.backupOnly && remove) || busy.value || !props.store || saved.value === undefined) return
   busy.value = true
   status.value = error.value = confirmation.value = ''
   try {
@@ -45,15 +45,24 @@ async function write(remove = false) {
     error.value = 'Save failed or changed in another window. Export a copy and reopen Progress.'
   } finally { busy.value = false }
 }
+function exportProgress() {
+  if (!dialog.value?.open || busy.value) return
+  downloadJson('simulation.json', props.session.progress.serialize())
+}
+function restore() {
+  if (!dialog.value?.open || props.backupOnly || busy.value || !candidate.value) return
+  emit('restore', candidate.value)
+}
 function review(source: string) {
-  if (props.backupOnly) return
+  // A file read may finish after a permission check has closed this dialog.
+  if (!dialog.value?.open || props.backupOnly) return
   status.value = error.value = ''
   try { candidate.value = simulation(props.config, props.samples ?? demo(props.config), source, props.policy) }
   catch (e) { error.value = problem(e) }
 }
 async function loadFile() {
   const file = picker.value?.files?.[0]
-  if (!file || busy.value) return
+  if (!dialog.value?.open || props.backupOnly || !file || busy.value) return
   picker.value!.value = ''
   status.value = error.value = ''
   if (file.size > practiceByteLimit) { error.value = 'Simulation file exceeds 800 KB.'; return }
@@ -77,7 +86,7 @@ async function loadFile() {
       <p>Unsaved activity and unfinished exercise forms will be lost. The local save stays unchanged.</p>
       <div class="line admin-actions">
         <button class="outline" @click="candidate=undefined">Cancel</button>
-        <button class="primary" @click="emit('restore',candidate)">Restore simulation</button>
+        <button class="primary" @click="restore">Restore simulation</button>
       </div>
     </div>
     <div v-else-if="confirmation" class="admin-box">
@@ -99,7 +108,7 @@ async function loadFile() {
         <small v-if="store">One manual save per linked or local project on this device.</small>
       </div>
       <div class="line admin-actions">
-        <button class="outline" :disabled="busy" @click="downloadJson('simulation.json',session.progress.serialize())"><Download/>Export simulation</button>
+        <button class="outline" :disabled="busy" @click="exportProgress"><Download/>Export simulation</button>
         <button v-if="!backupOnly" class="outline" :disabled="busy" @click="picker?.click()"><Upload/>Import simulation</button>
         <input v-if="!backupOnly" ref="picker" hidden type="file" accept=".json,application/json" @change="loadFile"/>
       </div>

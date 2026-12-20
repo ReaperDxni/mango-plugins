@@ -5,6 +5,7 @@ import { destination, problem, readAdministrationSamples, type Samples } from '.
 import type { Link, Workspace } from './workspace'
 
 type SaveBot = (link: Link, value: string, expected: string, current: () => boolean) => Promise<void>
+type BotWrite = Pick<ReadyBotManagement, 'path' | 'text'>
 
 function snapshotConfig(config: BotConfig) {
   return Object.freeze({ ...config, modules: Object.freeze({ ...config.modules }) })
@@ -43,8 +44,9 @@ export function useBotManagement(
   const visible = ref(false)
   const saving = ref(false)
   const saveError = ref('')
+  let pendingReload: BotWrite | undefined
   // A later marker check describes access, not whether the reviewed bytes reached disk.
-  const verified = shallowRef<{ path: string; text: string }>()
+  const verified = shallowRef<BotWrite>()
   const saveStatus = computed(() => verified.value ? 'Saved and verified ' + verified.value.path + '.' : '')
   // Both cases require a file check if access is withdrawn while the draft is pending.
   const writeIssue = ref<'unverified' | 'reload-failed'>()
@@ -81,15 +83,19 @@ export function useBotManagement(
   async function load(sequence: number) {
     let roster: Samples | undefined
     const target = link()
-    const result = await readBotManagement(workspace, target, value => { roster = value })
+    const result = await readBotManagement(workspace, target, value => { roster = value }, () => {
+      // A project previously using plain Administration just opted in.
+      if (sequence === request && saved.value?.state === 'not-enabled' && !withdrawn.value)
+        saved.value = undefined
+    })
     if (sequence !== request) return
     if (scope() !== project) return reset()
+    if (result.state === 'not-enabled') withdrawn.value ||= visible.value
     saved.value = result.state === 'ready'
       ? Object.freeze({ ...result, config: snapshotConfig(result.config) })
       : result
     // An opt-out stops bot reads. The mounted exercise still needs current Administration roles.
     if (result.state === 'not-enabled') {
-      withdrawn.value ||= visible.value
       visible.value = false
       samples.value = undefined
       const prefix = destination(workspace, target)
@@ -108,18 +114,20 @@ export function useBotManagement(
   }
 
   async function refresh(background = false) {
-    // Writes can trigger file events. The save performs its own final refresh.
-    if (saving.value || workspace?.active === false) return
+    // The writer always starts a fresh read. Later notifications supersede that
+    // read and take responsibility for finishing the same save.
+    if ((saving.value && !pendingReload) || workspace?.active === false) return
     const sequence = ++request
     loading.value = true
     const result = await load(sequence)
-    if (sequence !== request) return
+    if (sequence !== request || !result) return
     loading.value = false
+    if (pendingReload) return finishSave(result, pendingReload)
     // A delayed workspace notification after our write must not erase the confirmation.
-    if (result?.state === 'ready') {
+    if (result.state === 'ready') {
       if (result.text !== verified.value?.text) verified.value = undefined
       if (writeIssue.value === 'reload-failed') clearFeedback()
-    } else if (result?.state === 'missing-config' || result?.state === 'invalid-config') {
+    } else if (result.state === 'missing-config' || result.state === 'invalid-config') {
       verified.value = undefined
     }
     if (!background && !uncertain.value) saveError.value = ''
@@ -127,10 +135,12 @@ export function useBotManagement(
 
   function reset() {
     project = scope()
-    saved.value = undefined
+    pendingReload = undefined
     samples.value = undefined
+    loading.value = workspace?.active !== false
+    saved.value = undefined
     withdrawn.value = false
-    visible.value = saving.value = loading.value = false
+    visible.value = saving.value = false
     cancel()
     if (workspace?.active !== false) void refresh()
   }
@@ -139,13 +149,15 @@ export function useBotManagement(
     reset()
   }, { immediate: true, flush: 'sync' })
 
-  const verifying = computed(() => saving.value || (withdrawn.value && loading.value))
-  const botSamples = computed(() => verifying.value ? undefined : samples.value)
+  // Marker discovery alone must not interrupt an unrelated Administration exercise.
+  const checking = computed(() => saving.value || (loading.value && destination(workspace, link()) !== undefined &&
+    (withdrawn.value || saved.value?.state !== 'not-enabled')))
+  const botSamples = computed(() => checking.value ? undefined : samples.value)
   const blocked = computed(() => {
-    if (verifying.value) return 'Checking project permissions…'
+    if (checking.value) return 'Checking permissions and modules…'
     if (withdrawn.value && !samples.value)
       return 'Cannot verify Administration access. Check discord-designer.json and the permission profiles.'
-    if (!saved.value) return 'Checking linked settings…'
+    if (!saved.value) return workspace?.active === false ? 'This project is inactive.' : ''
     if (saved.value.state !== 'not-enabled' && saved.value.state !== 'ready') return saved.value.message
     return ''
   })
@@ -185,13 +197,17 @@ export function useBotManagement(
     }
     if (sequence !== request) return
     if (!current()) return reset()
-    const result = await load(sequence)
-    if (!current()) return
+    pendingReload = { path: next.path, text: next.text }
+    await refresh(true)
+  }
+
+  function finishSave(result: BotManagement, next: BotWrite) {
+    pendingReload = undefined
     saving.value = false
     if (saveError.value) return
     // A withdrawn opt-in prevents further reads but does not contradict a verified write.
     // Keep the original baseline for every failed reload so a replacement cannot be overwritten.
-    if (result?.state !== 'ready' && result?.state !== 'not-enabled') {
+    if (result.state !== 'ready' && result.state !== 'not-enabled') {
       writeIssue.value = 'reload-failed'
       saveError.value = 'The Designer could not reload the settings after verification. Check config/bot.json and the Git diff.'
       return
@@ -201,13 +217,13 @@ export function useBotManagement(
       return
     }
     cancel()
-    verified.value = { path: next.path, text: next.text }
+    verified.value = next
   }
 
   // The baseline is only for comparing edits. Delivery always describes the latest read.
   const original = computed(() => baseline.value?.config)
   return {
-    visible, result: saved, original, botSamples, draft, loading, switches, blocked, validation,
+    visible, result: saved, original, botSamples, draft, loading, checking, switches, blocked, validation,
     saving, saveError, saveStatus, uncertain, save, edit, cancel, refresh,
   }
 }

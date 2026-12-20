@@ -102,7 +102,7 @@ export function verificationProblem(config: Config, data: Samples, roleId: strin
 
 export async function saveCommunity(
   prefix: string, value: string, expected: string, config: Config,
-  files: SampleFiles, write: (path: string, text: string) => Promise<void>,
+  files: SampleFiles, write: (path: string, text: string) => Promise<void>, current: () => boolean,
 ) {
   const { administration, text } = await readOptions(files.read, prefix)
   const settings = parseCommunity(value)
@@ -124,6 +124,9 @@ export async function saveCommunity(
   validateSettings(disk.config, settings)
   const path = prefix + 'config/community.json'
   if (await files.read(path) !== expected) throw new SetupError('Community file changed. Export your draft before reloading.')
+  // Check the review at the write boundary. A notification from our own write
+  // may invalidate the review, but must never interrupt the read-back.
+  if (!current()) throw new SetupError('Save cancelled. Review the settings again after the check.')
   await write(path, value)
   if (await files.read(path) !== value) throw new SetupError('Save could not be verified. Check the community file.')
 }

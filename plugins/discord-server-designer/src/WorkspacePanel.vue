@@ -104,9 +104,13 @@ async function refresh(auto = false) {
 function schedule() {
   clearTimeout(timer)
   timer = setTimeout(() => {
-    emit('changed')
     if (!screen.value && !props.paused) void refresh(true)
   }, 160)
+}
+function workspaceChanged() {
+  // Recheck access immediately, even while the layout comparison is paused.
+  if (alive && link.value && !foreign.value) emit('changed')
+  schedule()
 }
 watch(
   () => props.current,
@@ -131,7 +135,7 @@ watch(
   },
 )
 onMounted(() => {
-  unsubscribe = props.workspace.subscribe(schedule)
+  unsubscribe = props.workspace.subscribe(workspaceChanged)
   void refresh(true)
 })
 onUnmounted(() => {
@@ -154,7 +158,7 @@ function close() {
   dialog.value?.close()
   screen.value = ''
   message.value = ''
-  if (link.value) schedule()
+  if (link.value) workspaceChanged()
 }
 async function run(action: () => Promise<void>) {
   if (busy.value) return

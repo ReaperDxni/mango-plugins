@@ -3,7 +3,7 @@ import type { Community } from '../engine/community/index.ts'
 export interface Draft { settings: Community; source?: string }
 </script>
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { PauseCircle, ChevronRight, RefreshCw, FlaskConical, Clock3, CircleCheck, TriangleAlert, Users, Hash, Shield, ArrowRight } from '@lucide/vue'
 import { botModuleIds, type BotConfig } from '../engine/core/bot.ts'
 import { modules, type Module } from './navigation'
@@ -22,7 +22,7 @@ import type { ProgressStore } from './projects'
 import type { Session } from './administration'
 import './admin.css'
 
-const props = defineProps<{ botSamples?: Samples; switches?: BotConfig['modules']; blockedReason?: string; progressStore?: ProgressStore; page: Module; workspace?: Workspace; link?: Link; config: Config; identity: string; drafts: Map<string, Draft> }>()
+const props = defineProps<{ checking?: boolean; botSamples?: Samples; switches?: BotConfig['modules']; blockedReason?: string; progressStore?: ProgressStore; page: Module; workspace?: Workspace; link?: Link; config: Config; identity: string; drafts: Map<string, Draft> }>()
 const emit = defineEmits<{ refresh: []; dirty: [value: boolean]; 'update:page': [value: Module] }>()
 const page = computed({ get: () => props.page, set: (name: Module) => emit('update:page',name) })
 const prefix = destination(props.workspace, props.link)
@@ -54,8 +54,8 @@ const confirmReload = ref(false)
 const scroll = ref<HTMLElement>()
 // A stable policy keeps existing exercise records readable when a switch changes.
 const policy = {} as BotConfig['modules']
-watch([() => props.switches, () => props.blockedReason, paused], () => {
-  for (const id of botModuleIds) policy[id] = !paused.value && !props.blockedReason && (props.switches?.[id] ?? true)
+watch([() => props.switches, () => props.blockedReason, () => props.checking, paused], () => {
+  for (const id of botModuleIds) policy[id] = !props.checking && !paused.value && !props.blockedReason && (props.switches?.[id] ?? true)
 }, { immediate: true, flush: 'sync' })
 const sessionState = computed(() => {
   reset.value
@@ -77,7 +77,19 @@ watch(sessionState, () => {
 const session = computed(() => restored.value ?? sessionState.value.session)
 const exercise = computed(() => paused.value?.exercise ?? session.value)
 // Keep the session intact for recovery, but never expose an unverified staff profile.
-const unverified = computed(() => !!props.blockedReason && !props.botSamples)
+const unverified = computed(() => loading.value || props.checking || (!!props.blockedReason && !props.botSamples))
+const view = ref<HTMLElement>()
+const checkingStatus = ref<HTMLElement>()
+// A check can remove a focused action or the entire modal. Keep shortcuts
+// available without moving focus out of an editor or another page.
+watch(() => props.checking, async checking => {
+  const focused = document.activeElement
+  if (!focused || !view.value?.contains(focused)) return
+  await nextTick()
+  if (document.activeElement !== document.body || !view.value?.getClientRects().length) return
+  const target = checking ? checkingStatus.value : view.value.querySelector('h1')
+  target?.focus()
+})
 watch(() => props.botSamples, next => {
   if (!next) return
   rosterWarning.value = ''
@@ -94,7 +106,7 @@ watch(() => props.botSamples, next => {
   }
 })
 function restart() {
-  if (unverified.value) return
+  if (!confirmReload.value || !paused.value || unverified.value) return
   // A fresh session for the latest samples is already serving the read-only audit.
   confirmReload.value = false
   progressOpen.value = false
@@ -102,7 +114,7 @@ function restart() {
   generation.value++
 }
 function restore(next: Session) {
-  if (paused.value || unverified.value) return
+  if (!progressOpen.value || !canBackUp.value || paused.value || unverified.value) return
   generation.value++
   progressOpen.value = false
   restored.value = next
@@ -131,6 +143,7 @@ const canBackUp = computed(() => backupProfiles.value.some(p => p.id === actor.v
 watch(canBackUp, allowed => { if (!allowed) progressOpen.value = false })
 const verificationIssue = computed(() => {
   const id = draft.value.settings.verification?.roleId
+  if (props.checking) return ''
   if (unverified.value) return 'Reload valid project permissions before saving.'
   if (!id) return ''
   if (!session.value || (draft.value.source !== undefined && !samples.value))
@@ -164,7 +177,7 @@ watch(() => props.config, () => { generation.value++ })
 watch([page, confirmReload, paused], () => { scroll.value?.scrollTo(0, 0) })
 const staff = computed(() => session.value?.profiles.find(p => p.staff && !session.value?.cases.muted(p.id)))
 const hint = computed(() => {
-  if (paused.value || props.blockedReason || botModuleIds.some(id => page.value.toLowerCase() === id && props.switches?.[id] === false)) return ''
+  if (unverified.value || paused.value || props.blockedReason || botModuleIds.some(id => page.value.toLowerCase() === id && props.switches?.[id] === false)) return ''
   if (!profile.value || profile.value.staff && !muted.value) return ''
   switch (page.value) {
     case 'Events': return 'To schedule events, switch to a staff profile.'
@@ -176,6 +189,7 @@ const hint = computed(() => {
   }
 })
 async function load(discard = false) {
+  if (discard && (!confirmReload.value || unverified.value || loading.value || paused.value)) return
   confirmReload.value = false
   if (discard) {
     generation.value++
@@ -201,11 +215,20 @@ async function load(discard = false) {
     }
   } catch (e) {
     warning.value = problem(e)
+    // A linked exercise must never switch to demo staff when its marker read fails.
+    if (atStart || props.botSamples || props.checking || props.blockedReason)
+      rosterWarning.value = 'Cannot load project profiles. Check discord-designer.json and reload.'
   } finally { loading.value = false }
 }
 onMounted(() => load())
+function actAs(id: string) {
+  if (!unverified.value && session.value?.profiles.some(p => p.id === id)) actor.value = id
+}
+function showProgress() {
+  if (canBackUp.value && !loading.value) progressOpen.value = true
+}
 function advance() {
-  if (unverified.value || paused.value || !session.value || !Number.isInteger(step.value) || step.value < 1 || step.value > 1440) return
+  if (!profile.value?.staff || muted.value || paused.value || !session.value || !Number.isInteger(step.value) || step.value < 1 || step.value > 1440) return
   try {
     session.value.cases.advance(actor.value, step.value)
     revision.value++
@@ -215,25 +238,28 @@ function advance() {
 
 <template>
   <div class="admin">
-    <div class="admin-view">
+    <div ref="view" class="admin-view">
       <div class="admin-tools line">
         <small class="line"><FlaskConical />{{ unverified || paused || sessionState.error ? 'Simulation paused' : samples ? 'Offline simulation' : 'Demo profiles' }}</small>
         <label v-if="profile" class="line">Act as
-          <select v-model="actor" aria-label="Act as">
+          <select :value="actor" aria-label="Act as" @change="actAs(($event.target as HTMLSelectElement).value)">
             <option v-for="p in session?.profiles" :key="p.id" :value="p.id">{{ p.id }}{{ p.staff ? ' · Staff' : '' }}</option>
           </select>
         </label>
-        <small v-if="muted" class="warn">Timed out</small>
+        <small v-if="profile && muted" class="warn">Timed out</small>
         <span class="space" />
         <small v-if="exercise" class="line"><Clock3 />{{ exercise.cases.minute }} min</small>
-        <button v-if="canBackUp" :disabled="loading" @click="progressOpen=true">Progress</button>
+        <button v-if="canBackUp" :disabled="loading" @click="showProgress">Progress</button>
         <template v-if="profile?.staff && !muted && !paused">
           <input v-model.number="step" type="number" min="1" max="1440" aria-label="Minutes to advance">
           <button :disabled="!Number.isInteger(step) || step<1 || step>1440" @click="advance">Advance</button>
         </template>
-        <button v-if="unverified" :disabled="loading" @click="emit('refresh')"><RefreshCw />Reload</button>
+        <button v-if="unverified" :disabled="loading || checking" @click="!checking && emit('refresh')"><RefreshCw />Reload</button>
         <button v-else-if="paused" @click="confirmReload=!confirmReload"><RefreshCw />Restart exercise</button>
         <button v-else title="Reload settings and reset simulation" :disabled="loading" @click="confirmReload=!confirmReload"><RefreshCw />Reload</button>
+      </div>
+      <div v-if="checking" ref="checkingStatus" class="line admin-checking" role="status" tabindex="-1">
+        <RefreshCw aria-hidden="true"/>{{ blockedReason || 'Checking permissions and modules…' }}
       </div>
       <ProgressPanel :policy="policy" :backup-only="!!paused" :key="JSON.stringify([switches,blockedReason,!!paused])"
         v-if="progressOpen && exercise && canBackUp" :session="exercise" :identity="identity"
@@ -252,7 +278,7 @@ function advance() {
             <div class="line"><button class="outline" @click="confirmReload=false">Cancel</button>
               <button class="primary" @click="load(true)">Discard and reload</button></div>
           </div>
-          <p v-if="loading">Reading project settings…</p>
+          <p v-if="loading" role="status">Reading project settings…</p>
           <template v-else>
             <div v-if="paused && !unverified" role="alert" class="admin-box exercise-paused">
               <PauseCircle />
@@ -271,20 +297,20 @@ function advance() {
               <div class="admin-intro">
                 <Banner/>
                 <small>{{ samples ? 'SERVER OVERVIEW' : 'LOCAL PREVIEW' }}</small>
-                <h1>{{ config.server.name }}</h1>
+                <h1 tabindex="-1">{{ config.server.name }}</h1>
                 <div class="line">
                   <span><Hash />{{ config.categories.flatMap(c=>c.channels).length }} channels</span>
                   <span><Shield />{{ config.roles.length }} roles</span>
                   <span><Users />{{ session?.profiles.length ?? 0 }} profiles</span>
                 </div>
               </div>
-              <p v-if="blockedReason" role="alert" class="warn">{{ blockedReason }}</p>
+              <p v-if="blockedReason && !checking" role="alert" class="warn">{{ blockedReason }}</p>
               <h3>Server setup</h3>
               <div class="admin-grid setup-grid">
                 <button class="admin-tile" @click="page='Onboarding'">
-                  <i><TriangleAlert v-if="checks.length"/><CircleCheck v-else/></i>
+                  <i><RefreshCw v-if="checking"/><TriangleAlert v-else-if="checks.length"/><CircleCheck v-else/></i>
                   <div><b>{{ dirty ? 'Continue editing onboarding' : 'Welcome & verification' }}</b>
-                    <p>{{ checks[0] ?? (report ? 'All onboarding checks passed.' : 'Access checks unavailable.') }}</p>
+                    <p>{{ checking ? 'Review the welcome message and verification rule.' : checks[0] ?? (report ? 'All onboarding checks passed.' : 'Access checks unavailable.') }}</p>
                     <small v-if="checks.length>1">{{ checks.length - 1 }} more to review</small>
                   </div><ChevronRight/>
                 </button>
@@ -306,14 +332,18 @@ function advance() {
             <template v-else>
               <div v-if="hint" class="line staff-help">
                 <p>{{ hint }}</p>
-                <button v-if="staff" class="outline" @click="actor=staff.id">Act as {{ staff.id }}<ArrowRight/></button>
+                <button v-if="staff" class="outline" @click="actAs(staff.id)">Act as {{ staff.id }}<ArrowRight/></button>
                 <small v-else>No active staff profile available.</small>
               </div>
-              <Onboarding :modules="switches" :paused="!!paused" :blocked-reason="blockedReason" v-if="page==='Onboarding'" :settings="draft.settings" :source="draft.source" :dirty="dirty" :samples="samples" :verification-issue="verificationIssue"
+              <Onboarding :checking="checking" :modules="switches" :paused="!!paused" :blocked-reason="blockedReason" v-if="page==='Onboarding'" :settings="draft.settings" :source="draft.source" :dirty="dirty" :samples="samples" :verification-issue="verificationIssue"
                 :workspace="workspace" :link="link" :config="config" :checks="checks" :actor="actor"
                 :roles="report?.members.find(m=>m.id===actor)?.roleIds ?? []" @saved="draft.source=$event; emit('refresh')" />
               <AccessReport v-else-if="page==='Permissions' && session && report" :report="report" :actor="actor"
                 :config="config" :session="session" :findings="sessionState.findings!.findings" />
+              <div v-else-if="checking" class="admin-box">
+                <h3><Shield/>Exercise on hold</h3>
+                <p>Records and actions are hidden during this check. Your progress and unfinished forms stay in this tab.</p>
+              </div>
               <p v-else-if="unverified" role="alert">{{ blockedReason }} Reload valid permissions to resume the exercise.</p>
               <p v-else-if="!paused && (!session || !profile)">Check the sample members in config/permissions.json and reload.</p>
             </template>
@@ -331,7 +361,7 @@ function advance() {
         <span v-else-if="dirty">Community edits unsaved</span>
         <span v-else-if="canBackUp">{{ paused ? 'Progress can save or export the paused exercise.' : 'Save via Progress before leaving or editing the layout.' }}</span>
         <span v-else-if="backupProfiles.length">Choose an eligible staff profile to back up progress.</span>
-        <span v-else-if="session">No eligible staff profile for backups.</span>
+        <span v-else-if="session && !checking">No eligible staff profile for backups.</span>
       </footer>
     </div>
   </div>
