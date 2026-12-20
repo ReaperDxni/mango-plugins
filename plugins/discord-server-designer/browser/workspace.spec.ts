@@ -2293,6 +2293,34 @@ for (const width of [320,1350]) {
       })
     }
 
+    for (const height of [700,720]) {
+      test('restoring access keeps the focused Moderation result fully visible at height ' + height, async ({page}) => {
+        await page.setViewportSize({width,height})
+        await focusTickets(page)
+        await notifyWithdrawal(page)
+        await expect(notice(page)).toBeFocused()
+        await page.keyboard.press('/')
+        await expect(search(page)).toBeFocused()
+        await expect(search(page)).toHaveValue('')
+        const dialog = page.getByRole('dialog')
+        const management = dialog.getByRole('button',{name:'Bot Management'})
+        const moderation = dialog.getByRole('button',{name:'Moderation'})
+        await expect(management).toHaveCount(0)
+        // Follow the keyboard path so Chromium sets the initial list scroll position.
+        for (let i = 0; i < 15; i++) {
+          if (await moderation.evaluate(el => el === document.activeElement)) break
+          await page.keyboard.press('Tab')
+        }
+        await expect(moderation).toBeFocused()
+        await restoreManagement(page)
+        await expect(management).toHaveCount(1)
+        await expect(moderation).toBeFocused()
+        await expect(moderation).toBeInViewport({ratio:1})
+        await page.keyboard.press('Escape')
+        await checkShortcut(page,opener(page))
+      })
+    }
+
     test('withdrawal preserves another focused search result', async ({page}) => {
       await focusTickets(page,false)
       await page.keyboard.press('/')

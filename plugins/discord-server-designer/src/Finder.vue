@@ -63,7 +63,11 @@ watch([matches, query], ([items, term], [previous, oldTerm]) => {
   const selected = previous[position.value]
   if (term === oldTerm && selected) {
     position.value = items.findIndex(item => item.key === selected.key)
-    if (position.value >= 0) return
+    if (position.value >= 0) {
+      // Inserting a result above the focused button can push it outside the list.
+      nextTick(() => list.value?.querySelector('button:focus')?.scrollIntoView({block:'nearest'}))
+      return
+    }
     // Keep Enter inactive until the user chooses a new result.
     if (list.value?.contains(document.activeElement)) field.value?.focus()
   } else position.value = 0

@@ -242,7 +242,7 @@
 .dsd .find-field {padding:12px 16px;border-bottom:1px solid var(--edge)}
 .dsd .find-field input {border:none;background:none;outline:0;padding:8px 0}
 .dsd .find-field:focus-within {border-color:var(--lav)}
-.dsd .find-list {padding:6px 12px 14px;max-height:min(65vh,490px)}
+.dsd .find-list {padding:6px 12px 14px;scroll-padding-block:6px;max-height:min(65vh,490px)}
 .dsd .find-list small {display:block;padding:13px 10px 6px;font-size:11px;letter-spacing:1px;text-transform:uppercase}
 .dsd .find-list button {width:100%;white-space:normal;overflow-wrap:anywhere;justify-content:start;padding:10px;color:var(--text);gap:12px}
 .dsd .find-list button svg,.dsd .find-list .hint {color:var(--muted);font-size:12px;max-width:38%}

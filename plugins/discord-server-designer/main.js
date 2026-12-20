@@ -21447,7 +21447,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				const selected = previous[position.value];
 				if (term === oldTerm && selected) {
 					position.value = items.findIndex((item) => item.key === selected.key);
-					if (position.value >= 0) return;
+					if (position.value >= 0) {
+						(0, vue.nextTick)(() => list.value?.querySelector("button:focus")?.scrollIntoView({ block: "nearest" }));
+						return;
+					}
 					if (list.value?.contains(document.activeElement)) field.value?.focus();
 				} else position.value = 0;
 				list.value?.scrollTo(0, 0);
