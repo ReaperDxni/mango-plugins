@@ -2249,6 +2249,63 @@ for (const width of [320,1350]) {
       await enterManagement(page)
     })
 
+    if (width === 1350) {
+      for (const draft of [false,true]) {
+        test('withdrawal removes the focused navigation entry ' + (draft ? 'with a draft' : 'without a draft'), async ({page}) => {
+          await focusTickets(page,draft)
+          await button(page,'Server design').press('Enter')
+          const entry = button(page,'Bot Management')
+          await entry.focus()
+          await expect(entry).toBeFocused()
+          await notifyWithdrawal(page)
+          await expect(entry).toHaveCount(0)
+          await expect(page.locator('.design-view')).toBeVisible()
+          await checkShortcut(page,draft ? notice(page) : opener(page))
+          expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+        })
+      }
+    }
+
+    for (const term of ['bot','Bot Management']) {
+      test('withdrawal removes the focused search result for ' + term, async ({page}) => {
+        await focusTickets(page,false)
+        await page.keyboard.press('/')
+        await search(page).fill(term)
+        await page.keyboard.press('Tab')
+        await page.keyboard.press('Tab')
+        const dialog = page.getByRole('dialog')
+        const result = dialog.getByRole('button',{name:'Bot Management'})
+        await expect(result).toBeFocused()
+        await notifyWithdrawal(page)
+        await expect(result).toHaveCount(0)
+        await expect(search(page)).toBeFocused()
+        await expect(search(page)).toHaveValue(term)
+        // Enter intended for the removed result must not open another page.
+        await page.keyboard.press('Enter')
+        await expect(search(page)).toBeFocused()
+        if (term === 'bot') {
+          const permissions = dialog.getByRole('button',{name:'Permissions'})
+          await page.keyboard.press('ArrowDown')
+          await expect(permissions).toHaveAttribute('data-active','true')
+        } else await expect(dialog).toContainText('No matches')
+        await page.keyboard.press('Escape')
+        await checkShortcut(page,opener(page))
+      })
+    }
+
+    test('withdrawal preserves another focused search result', async ({page}) => {
+      await focusTickets(page,false)
+      await page.keyboard.press('/')
+      await search(page).fill('bot')
+      const dialog = page.getByRole('dialog')
+      const permissions = dialog.getByRole('button',{name:'Permissions'})
+      await permissions.focus()
+      await notifyWithdrawal(page)
+      await expect(dialog.getByRole('button',{name:'Bot Management'})).toHaveCount(0)
+      await expect(permissions).toBeFocused()
+      await expect(permissions).toHaveAttribute('data-active','true')
+    })
+
     for (const origin of ['notice','Recheck access','Discard bot draft','moved focus']) {
       test('automatic restoration from ' + origin, async ({page}) => {
         await focusTickets(page)
@@ -2313,6 +2370,9 @@ for (const width of [320,1350]) {
         await page.keyboard.press('Escape')
         await expect(search(page)).toHaveCount(0)
         await checkShortcut(page,draft ? notice(page) : opener(page))
+        const footer = page.locator('.design-view footer')
+        await expect(footer.getByRole('status')).toBeInViewport({ratio:1})
+        expect(await footer.evaluate(el => el.innerText.includes('Schema v1'))).toBe(width === 1350)
         // The restored editor must leave room for every action label, even at 320px.
         const actions = page.locator('.design-view .heading button')
         await expect(actions.first()).toBeVisible()

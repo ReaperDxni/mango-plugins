@@ -182,10 +182,11 @@ watch([adminKey, accessNotice, botLoading, botSaving], ([project, message, loadi
 })
 watch([adminKey, botVisible], ([project, visible], [previous]) => {
   // Switching links also resets visibility. Leave focus to the new project in that case.
-  if (project === previous && !visible && managing.value && admin.value) {
-    navigate('Server design')
-    void restoreAccessFocus()
-  }
+  if (project !== previous || visible || props.workspace?.active === false) return
+  const onBotPage = managing.value && admin.value
+  const focusedEntry = root.value?.querySelector('.admin-menu [aria-label="Bot Management"]:focus')
+  if (onBotPage) navigate('Server design')
+  if (onBotPage || focusedEntry) void restoreAccessFocus()
 })
 function pending(name: Page) {
   return name === 'Onboarding' && communityDirty.value || name === 'Bot Management' && !!botDraft.value
@@ -810,7 +811,7 @@ watch(root, (el, _, onCleanup) => {
       </main>
       <footer v-if="!admin" class="line">
         <WifiOff />Offline mode<span class="vline" /><HardDrive /><span role="status">{{ accessNotice && saving==='Saved locally' ? 'Layout saved locally' : saving }}</span>
-        <span class="space" /><FileJson />Schema v1
+        <span class="space" /><span class="line"><FileJson />Schema v1</span>
       </footer>
         </div>
       </div>

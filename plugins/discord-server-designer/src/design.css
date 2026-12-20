@@ -131,7 +131,7 @@
 .dsd .switch:checked::after {transform:translateX(15px)}
 .dsd .divider {height:1px;margin:4px 0;background:var(--edge)}
 .dsd .inherit {padding:11px;background:var(--hover);font-size:13px;justify-content:start}
-.dsd footer {height:32px;flex-shrink:0;border-top:1px solid var(--edge);color:var(--muted);padding:0 18px;font-size:12px;background:var(--surface)}
+.dsd footer {min-height:32px;flex-shrink:0;border-top:1px solid var(--edge);color:var(--muted);padding:0 18px;font-size:12px;background:var(--surface)}
 .dsd footer svg {width:14px!important;height:14px!important}
 .dsd footer .vline {height:13px}
 .dsd dialog {color:inherit;background:var(--surface);width:min(480px,95vw);padding:0;max-height:88vh;box-shadow:0 14px 80px #0006;outline:none;border:1px solid var(--edge);border-radius:14px;margin:auto}
