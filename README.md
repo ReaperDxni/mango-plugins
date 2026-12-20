@@ -1,56 +1,59 @@
+# ![Mango Plugins](assets/banner.svg)
+
 <div align="center">
 
-<img src="assets/icon.svg" width="72" height="72" alt="Mango logo">
+**Three plugins for [Mango](https://github.com/ReaperMaga/mango) 0.4.2+** · No build required
 
-# Mango Plugins
-
-**Plugins for [Mango](https://github.com/ReaperMaga/mango), the desktop workbench for coding agents.**<br>
-Add tool windows, boards, slash commands and checks to the app you run your agents in.
-
-[![Mango](https://img.shields.io/badge/for-Mango%200.4.2%2B-informational)](https://github.com/ReaperMaga/mango)
-![Plugins](https://img.shields.io/badge/plugins-3-blue)
-![Install](https://img.shields.io/badge/install-no_build-lightgrey)
-
-[**Mango**](https://github.com/ReaperMaga/mango) ·
-[**Mango docs**](https://reapermaga.github.io/mango/) ·
-[**Write a plugin**](https://github.com/ReaperMaga/mango/blob/main/docs/plugins.md)
+[Install](#installation) &nbsp; · &nbsp; [Develop](#development) &nbsp; · &nbsp; [Mango docs](https://reapermaga.github.io/mango/)
 
 </div>
 
-## What this is
+<table>
+  <tr>
+    <td width="32%">
+      <a href="plugins/mission-control/screenshot.png"><img src="plugins/mission-control/screenshot.png" alt="Mission Control board with three teams and their progress"></a>
+    </td>
+    <td>
+      <h3><a href="plugins/mission-control/">Mission Control</a></h3>
+      <p>Track agents across projects on one board. Approve commands and answer questions without switching chats.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="32%">
+      <a href="plugins/flight-recorder/screenshot.png"><img src="plugins/flight-recorder/screenshot.png" alt="Flight Recorder showing a prompt, the agent’s reply and the files changed"></a>
+    </td>
+    <td>
+      <h3><a href="plugins/flight-recorder/">Flight Recorder</a></h3>
+      <p>Replay prompts, review file changes and compare screenshots. Copy selected turns as a Markdown handoff.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="32%">
+      <a href="assets/discord-server-designer.png"><img src="assets/discord-server-designer.png" alt="Discord Server Designer with the Orbit Community channel list and settings"></a>
+    </td>
+    <td>
+      <h3><a href="plugins/discord-server-designer/">Discord Server Designer</a></h3>
+      <p>Design a Discord server offline. Arrange channels, check role permissions and export your layout as JSON.</p>
+    </td>
+  </tr>
+</table>
 
-Mango loads plugins from the inside: a plugin is a folder with a `mango-plugin.json` manifest and one JavaScript
-module, and everything it adds goes through the `mango` object Mango hands to `activate`. This repository holds
-plugins made for Mango, one folder each under [`plugins/`](plugins/).
+## Installation
 
-## Plugins
+1. Open **Settings → Plugins → Browse** in Mango.
+2. If the plugins are missing, choose **Add repository**, paste `https://github.com/ReaperDxni/mango-plugins` and refresh the list.
+3. Choose **Install** next to the plugin you want.
 
-| Plugin | What it does | Needs |
-| --- | --- | --- |
-| [Mission Control](plugins/mission-control/) | A board of every agent chat across your projects: which agent, which project and branch, what it is doing now, what it has cost, and which ones need you. Approve commands and answer questions from the card. | Mango 0.4.2+ |
-| [Flight Recorder](plugins/flight-recorder/) | Replay prompts across Mango windows, compare screenshots, review file changes and copy selected turns as a Markdown handoff. | Mango 0.4.2+ |
-| [Discord Server Designer](plugins/discord-server-designer/) | Design, validate and export server structures offline. Includes local projects, a channel inspector and legacy JSON import. | Mango 0.4.2+ |
+**Local installation** — Clone this repository, select **Settings → Plugins → Add local folder** and choose a directory such as `plugins/mission-control/`. Press **Reload** after editing its files.
 
-![Mission Control](plugins/mission-control/screenshot.png)
+> Plugins run with the same permissions as Mango. Review the code and install only plugins you trust.
 
-![Flight Recorder with sample chats](plugins/flight-recorder/screenshot.png)
+## Development
 
-## Install a plugin
+<details>
+<summary><strong>Write a plugin</strong></summary>
 
-1. Clone this repository.
-2. In Mango, open **Settings > Plugins** and choose **Add local folder**.
-3. Pick the plugin's folder, for example `plugins/mission-control/`.
-4. After you edit a plugin's files, press **Reload** on it.
-
-Mango can also add a plugin from a git link, with the plugin's folder as the subpath. A plugin is trusted code with
-the same rights as Mango, so install only ones you trust, and read the code of ones you did not write.
-
-## Write a plugin
-
-1. Make `plugins/<plugin-id>/` with a `mango-plugin.json` and a `main.js` that exports `activate(mango)`.
-2. Register what the plugin adds through `mango`: `mango.commands`, `mango.chat`, `mango.ui`, `mango.theme` and so on.
-   Everything registered is taken out again when the plugin is turned off.
-3. Add the folder in Mango with **Add local folder** and press **Reload** after each edit.
+Create a folder under [`plugins/`](plugins/) with a `mango-plugin.json` manifest and a `main.js` entry point. Mango calls `activate(mango)` when the plugin starts and removes registered commands when it stops.
 
 ```js
 export function activate(mango) {
@@ -62,39 +65,31 @@ export function activate(mango) {
 }
 ```
 
-The module cannot `import` anything: Mango loads it from a `blob:` URL. Vue and every Mango feature come through
-the `mango` object, and a plugin with several files is bundled into one first. The full API is in Mango's
-[plugin guide](https://github.com/ReaperMaga/mango/blob/main/docs/plugins.md), with the types in
-[`plugins/mango-plugin.d.ts`](https://github.com/ReaperMaga/mango/blob/main/plugins/mango-plugin.d.ts).
+Mango loads the module from a `blob:` URL. Bundle imports into a single file and access Vue and Mango APIs through `mango`. Use the [local installation steps](#installation) to try your plugin.
 
-### House rules
+[Plugin guide](https://github.com/ReaperMaga/mango/blob/main/docs/plugins.md) · [API types](https://github.com/ReaperMaga/mango/blob/main/plugins/mango-plugin.d.ts)
 
-These follow what Mango's own catalog review looks at:
+</details>
 
-- Do what the README says and nothing else: no telemetry, nothing sent anywhere people did not ask for.
-- Draw agent output, chat messages and file contents as text. Never put them into `innerHTML` or `v-html`.
-- No secrets in logs, settings or storage, and no code fetched and run at runtime.
-- Undo what the plugin makes itself (timers, listeners) in `mango.onDispose`.
-- Use Mango's design tokens, so it works in the dark and light theme, and write plain sentence-case labels.
+<details>
+<summary><strong>Test and contribute</strong></summary>
 
-## Test
-
-Keep logic that does not need the app in named exports, so it can be tested with Node alone:
+Keep logic that runs outside Mango in named exports. Run the full Node.js test suite from the repository root with Node.js 24 or later.
 
 ```bash
 node --test plugins/*/*.test.mjs
 ```
 
-Discord Server Designer ships built files and keeps its Vue and TypeScript toolchain in its own folder.
-See its [development instructions](plugins/discord-server-designer/README.md#development) for type checking, browser tests and builds.
-Use Node.js 24+ for the full test suite.
+Discord Server Designer ships built files and has its own Vue and TypeScript toolchain. See its [development instructions](plugins/discord-server-designer/README.md#development) for type checking, browser tests and builds.
 
-## Contributing
+### Review checklist
 
-Use [Conventional Commits](https://www.conventionalcommits.org/) scoped to the plugin: `feat(mission-control): …`,
-`fix(mission-control): …`. Bump `version` in a plugin's `mango-plugin.json` with each change people should get.
+- Keep behavior consistent with the README. Avoid telemetry and send data only when the user requests it.
+- Render agent output, messages and file contents as text. Never pass them to `innerHTML` or `v-html`.
+- Keep secrets out of logs, settings and storage. Never fetch and execute code at runtime.
+- Clean up timers and listeners in `mango.onDispose`.
+- Use Mango’s design tokens for both light and dark themes. Write labels in sentence case.
 
-## Related
+Use [Conventional Commits](https://www.conventionalcommits.org/) scoped to the plugin, for example `feat(mission-control): …` or `fix(flight-recorder): …`. Bump `version` in the plugin’s `mango-plugin.json` for each change users should receive.
 
-- [Mango](https://github.com/ReaperMaga/mango)
-- [Mango docs](https://reapermaga.github.io/mango/)
+</details>
