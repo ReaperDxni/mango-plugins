@@ -14598,7 +14598,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 	// engine/community/messages.ts
 	var token = /\{(member|server|welcome|(?:channel|value):[A-Za-z0-9_-]{1,64})\}/g;
-	var styles = {
+	var styles$1 = {
 		primary: 1,
 		secondary: 2,
 		success: 3
@@ -14673,7 +14673,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (Object.keys(values).some((key) => !used.has(key))) throw new SetupError("Unused template value in " + item.id + ".");
 		const components = actions.map((action) => ({
 			type: 2,
-			style: styles[action.style],
+			style: styles$1[action.style],
 			label: action.label,
 			custom_id: action.customId,
 			...action.disabled && { disabled: true }
@@ -16410,6 +16410,38 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* This source code is licensed under the ISC license.
 	* See the LICENSE file in the root directory of this source tree.
 	*/
+	var ListChecks = createLucideIcon({
+		name: "list-checks",
+		size: 24,
+		node: [
+			["path", {
+				d: "M13 5h8",
+				key: "a7qcls"
+			}],
+			["path", {
+				d: "M13 12h8",
+				key: "h98zly"
+			}],
+			["path", {
+				d: "M13 19h8",
+				key: "c3s6r1"
+			}],
+			["path", {
+				d: "m3 17 2 2 4-4",
+				key: "1jhpwq"
+			}],
+			["path", {
+				d: "m3 7 2 2 4-4",
+				key: "1obspn"
+			}]
+		]
+	});
+	/**
+	* @license @lucide/vue v1.94.0 - ISC
+	*
+	* This source code is licensed under the ISC license.
+	* See the LICENSE file in the root directory of this source tree.
+	*/
 	var LockKeyhole = createLucideIcon({
 		name: "lock-keyhole",
 		size: 24,
@@ -16607,6 +16639,35 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			d: "M15 3v18",
 			key: "14nvp0"
 		}]]
+	});
+	/**
+	* @license @lucide/vue v1.94.0 - ISC
+	*
+	* This source code is licensed under the ISC license.
+	* See the LICENSE file in the root directory of this source tree.
+	*/
+	var PanelsTopLeft = createLucideIcon({
+		name: "panels-top-left",
+		size: 24,
+		node: [
+			["rect", {
+				width: "18",
+				height: "18",
+				x: "3",
+				y: "3",
+				rx: "2",
+				key: "afitv7"
+			}],
+			["path", {
+				d: "M3 9h18",
+				key: "1pudct"
+			}],
+			["path", {
+				d: "M9 21V9",
+				key: "1oto5p"
+			}]
+		],
+		aliases: ["layout"]
 	});
 	/**
 	* @license @lucide/vue v1.94.0 - ISC
@@ -17350,26 +17411,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 	}
 	// src/BotManagement.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$15 = { class: "scroll admin-body" };
-	var _hoisted_2$15 = { class: "admin-stack" };
-	var _hoisted_3$15 = { class: "line bot-heading" };
-	var _hoisted_4$15 = { class: "line" };
-	var _hoisted_5$15 = ["disabled"];
-	var _hoisted_6$15 = {
+	var _hoisted_1$16 = { class: "scroll admin-body" };
+	var _hoisted_2$16 = { class: "admin-stack" };
+	var _hoisted_3$16 = { class: "line bot-heading" };
+	var _hoisted_4$16 = { class: "line" };
+	var _hoisted_5$16 = ["disabled"];
+	var _hoisted_6$16 = {
 		key: 0,
 		role: "status"
 	};
-	var _hoisted_7$15 = {
+	var _hoisted_7$16 = {
 		key: 1,
 		class: "admin-box"
 	};
-	var _hoisted_8$14 = {
+	var _hoisted_8$15 = {
 		class: "admin-box",
 		role: "alert"
 	};
-	var _hoisted_9$13 = { class: "warn" };
-	var _hoisted_10$13 = { key: 0 };
-	var _hoisted_11$12 = {
+	var _hoisted_9$14 = { class: "warn" };
+	var _hoisted_10$14 = { key: 0 };
+	var _hoisted_11$13 = {
 		key: 1,
 		class: "line admin-actions"
 	};
@@ -17564,27 +17625,27 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					ref_key: "panel",
 					ref: panel,
 					class: "admin-view bot-management"
-				}, [(0, vue.createElementVNode)("div", _hoisted_1$15, [(0, vue.createElementVNode)("div", _hoisted_2$15, [(0, vue.createElementVNode)("div", _hoisted_3$15, [(0, vue.createElementVNode)("div", null, [(0, vue.createElementVNode)("small", _hoisted_4$15, [(0, vue.createVNode)((0, vue.unref)(FlaskConical)), _cache[3] || (_cache[3] = (0, vue.createTextVNode)("Offline simulation", -1))]), _cache[4] || (_cache[4] = (0, vue.createElementVNode)("h1", null, "Bot Management", -1))]), (0, vue.createElementVNode)("button", {
+				}, [(0, vue.createElementVNode)("div", _hoisted_1$16, [(0, vue.createElementVNode)("div", _hoisted_2$16, [(0, vue.createElementVNode)("div", _hoisted_3$16, [(0, vue.createElementVNode)("div", null, [(0, vue.createElementVNode)("small", _hoisted_4$16, [(0, vue.createVNode)((0, vue.unref)(FlaskConical)), _cache[3] || (_cache[3] = (0, vue.createTextVNode)("Offline simulation", -1))]), _cache[4] || (_cache[4] = (0, vue.createElementVNode)("h1", null, "Bot Management", -1))]), (0, vue.createElementVNode)("button", {
 					class: "outline",
 					disabled: __props.loading || __props.saving,
 					onClick: reload
-				}, [(0, vue.createVNode)((0, vue.unref)(RefreshCw)), _cache[5] || (_cache[5] = (0, vue.createTextVNode)("Reload", -1))], 8, _hoisted_5$15)]), __props.loading && !__props.result ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_6$15, "Reading bot settings from the linked project…")) : !__props.result || __props.result.state === "not-enabled" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_7$15, [..._cache[6] || (_cache[6] = [(0, vue.createElementVNode)("h3", null, "No bot configuration linked", -1), (0, vue.createElementVNode)("p", null, "Link a version 1 config/server.json and enable botManagement in discord-designer.json, then reload.", -1)])])) : __props.result.state !== "ready" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
+				}, [(0, vue.createVNode)((0, vue.unref)(RefreshCw)), _cache[5] || (_cache[5] = (0, vue.createTextVNode)("Reload", -1))], 8, _hoisted_5$16)]), __props.loading && !__props.result ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_6$16, "Reading bot settings from the linked project…")) : !__props.result || __props.result.state === "not-enabled" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_7$16, [..._cache[6] || (_cache[6] = [(0, vue.createElementVNode)("h3", null, "No bot configuration linked", -1), (0, vue.createElementVNode)("p", null, "Link a version 1 config/server.json and enable botManagement in discord-designer.json, then reload.", -1)])])) : __props.result.state !== "ready" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
 					key: 2,
 					class: (0, vue.normalizeClass)({ "bot-grid": __props.draft })
-				}, [(0, vue.createElementVNode)("section", _hoisted_8$14, [
+				}, [(0, vue.createElementVNode)("section", _hoisted_8$15, [
 					(0, vue.createElementVNode)("h3", {
 						ref_key: "statusHeading",
 						ref: statusHeading,
 						tabindex: "-1"
 					}, [(0, vue.createVNode)((0, vue.unref)(TriangleExclamationPoint)), _cache[7] || (_cache[7] = (0, vue.createTextVNode)("Bot settings unavailable", -1))], 512),
-					(0, vue.createElementVNode)("p", _hoisted_9$13, (0, vue.toDisplayString)(__props.result.message), 1),
-					__props.saveError && __props.saveError !== __props.result.message ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_10$13, (0, vue.toDisplayString)(__props.saveError), 1)) : (0, vue.createCommentVNode)("", true),
+					(0, vue.createElementVNode)("p", _hoisted_9$14, (0, vue.toDisplayString)(__props.result.message), 1),
+					__props.saveError && __props.saveError !== __props.result.message ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_10$14, (0, vue.toDisplayString)(__props.saveError), 1)) : (0, vue.createCommentVNode)("", true),
 					_cache[10] || (_cache[10] = (0, vue.createElementVNode)("p", null, [
 						(0, vue.createTextVNode)("Correct the linked project files and choose "),
 						(0, vue.createElementVNode)("b", null, "Reload"),
 						(0, vue.createTextVNode)(" to check again.")
 					], -1)),
-					__props.result.state === "invalid-dependency" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_11$12, [(0, vue.createElementVNode)("button", {
+					__props.result.state === "invalid-dependency" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_11$13, [(0, vue.createElementVNode)("button", {
 						class: "outline",
 						onClick: _cache[0] || (_cache[0] = ($event) => emit("navigate", "Onboarding"))
 					}, [_cache[8] || (_cache[8] = (0, vue.createTextVNode)("Onboarding ", -1)), (0, vue.createVNode)((0, vue.unref)(ArrowRight))]), (0, vue.createElementVNode)("button", {
@@ -17813,68 +17874,68 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 	];
 	// src/Banner.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$14 = {
+	var _hoisted_1$15 = {
 		class: "sky",
 		viewBox: "0 0 300 138",
 		preserveAspectRatio: "xMidYMid slice",
 		"aria-hidden": "true"
 	};
-	var _hoisted_2$14 = ["id"];
-	var _hoisted_3$14 = ["id"];
-	var _hoisted_4$14 = ["fill"];
-	var _hoisted_5$14 = [
+	var _hoisted_2$15 = ["id"];
+	var _hoisted_3$15 = ["id"];
+	var _hoisted_4$15 = ["fill"];
+	var _hoisted_5$15 = [
 		"cx",
 		"cy",
 		"r",
 		"opacity"
 	];
-	var _hoisted_6$14 = ["fill"];
-	var _hoisted_7$14 = ["transform"];
-	var _hoisted_8$13 = ["href", "transform"];
+	var _hoisted_6$15 = ["fill"];
+	var _hoisted_7$15 = ["transform"];
+	var _hoisted_8$14 = ["href", "transform"];
 	// src/Banner.vue
 	var Banner_default = /* @__PURE__ */ (0, vue.defineComponent)({
 		__name: "Banner",
 		setup(__props) {
 			const uid = "dsd-" + (0, vue.useId)();
 			return (_ctx, _cache) => {
-				return (0, vue.openBlock)(), (0, vue.createElementBlock)("svg", _hoisted_1$14, [
+				return (0, vue.openBlock)(), (0, vue.createElementBlock)("svg", _hoisted_1$15, [
 					(0, vue.createElementVNode)("defs", null, [
 						(0, vue.createElementVNode)("linearGradient", {
 							id: uid,
 							x2: "0",
 							y2: "1"
 						}, [..._cache[0] || (_cache[0] = [
-							(0, vue.createElementVNode)("stop", { "stop-color": "#292257" }, null, -1),
+							(0, vue.createElementVNode)("stop", { "stop-color": "#101935" }, null, -1),
 							(0, vue.createElementVNode)("stop", {
 								offset: ".38",
-								"stop-color": "#7355b4"
+								"stop-color": "#315499"
 							}, null, -1),
 							(0, vue.createElementVNode)("stop", {
 								offset: ".67",
-								"stop-color": "#ed9ec5"
+								"stop-color": "#8bb4ea"
 							}, null, -1),
 							(0, vue.createElementVNode)("stop", {
 								offset: "1",
-								"stop-color": "#443778"
+								"stop-color": "#264570"
 							}, null, -1)
 						])]),
 						(0, vue.createElementVNode)("linearGradient", {
 							id: uid + "m",
 							x2: ".3",
 							y2: "1"
-						}, [..._cache[1] || (_cache[1] = [(0, vue.createElementVNode)("stop", { "stop-color": "#fff5df" }, null, -1), (0, vue.createElementVNode)("stop", {
+						}, [..._cache[1] || (_cache[1] = [(0, vue.createElementVNode)("stop", { "stop-color": "#f7fcff" }, null, -1), (0, vue.createElementVNode)("stop", {
 							offset: "1",
-							"stop-color": "#ffbecd"
-						}, null, -1)])], 8, _hoisted_2$14),
+							"stop-color": "#b9d8ff"
+						}, null, -1)])], 8, _hoisted_2$15),
 						(0, vue.createElementVNode)("path", {
 							id: uid + "p",
 							d: "M0 0l-2 9h1l-3 6h2l-4 7h3l-5 8h6l1 5h2l1-5h6l-5-8h3l-4-7h2l-3-6h1Z"
-						}, null, 8, _hoisted_3$14)
+						}, null, 8, _hoisted_3$15)
 					]),
 					(0, vue.createElementVNode)("path", {
 						fill: "url(#" + uid + ")",
 						d: "M0 0h300v138H0z"
-					}, null, 8, _hoisted_4$14),
+					}, null, 8, _hoisted_4$15),
 					((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(74, (i) => {
 						return (0, vue.createElementVNode)("circle", {
 							key: i,
@@ -17883,7 +17944,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							r: .35 + i % 5 * .1,
 							fill: "#fff",
 							opacity: .3 + i % 7 * .1
-						}, null, 8, _hoisted_5$14);
+						}, null, 8, _hoisted_5$15);
 					}), 64)),
 					_cache[2] || (_cache[2] = (0, vue.createElementVNode)("path", {
 						fill: "#fff",
@@ -17894,7 +17955,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						cx: "196",
 						cy: "57",
 						r: "36",
-						fill: "#ffb5cd",
+						fill: "#b6daff",
 						opacity: ".14"
 					}, null, -1)),
 					(0, vue.createElementVNode)("circle", {
@@ -17902,23 +17963,23 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						cy: "57",
 						r: "26",
 						fill: "url(#" + uid + "m)"
-					}, null, 8, _hoisted_6$14),
-					_cache[4] || (_cache[4] = (0, vue.createStaticVNode)("<path fill=\"#ffc8df\" opacity=\".47\" d=\"M118 66l27-3 6-2 24 2 29 3zM214 50l38-5 18 2 30-2v4zM0 42l49 4 24 4H0zM62 65l46-3 18 3z\"></path><path fill=\"#8561b1\" d=\"M0 83l42-30 27 19 14-7 32 19 25-11 13 5 9-4 14 5 10-4 9 2 36-22 11 8 8-1 26 21 24-11v66H0Z\"></path><path fill=\"#554397\" d=\"M0 54l30 17 20-10 15 13 11 2 16 15 12-6 7 3 15-6 27 13 28-8 11 1 43-21 25-11 9 7 31-20v95H0Z\"></path><path fill=\"#392f72\" d=\"M0 68l24 12 4-2 46 20 24-2 43 12 68-13 13-9 10 3 30-16 12-1 26-10v76H0Z\"></path><path fill=\"#211e47\" d=\"M0 64l75 46 63 13 65-10 39-16 28-8 30-12v61H0Z\"></path>", 5)),
+					}, null, 8, _hoisted_6$15),
+					_cache[4] || (_cache[4] = (0, vue.createStaticVNode)("<path fill=\"#d4ecff\" opacity=\".47\" d=\"M118 66l27-3 6-2 24 2 29 3zM214 50l38-5 18 2 30-2v4zM0 42l49 4 24 4H0zM62 65l46-3 18 3z\"></path><path fill=\"#567fb6\" d=\"M0 83l42-30 27 19 14-7 32 19 25-11 13 5 9-4 14 5 10-4 9 2 36-22 11 8 8-1 26 21 24-11v66H0Z\"></path><path fill=\"#335387\" d=\"M0 54l30 17 20-10 15 13 11 2 16 15 12-6 7 3 15-6 27 13 28-8 11 1 43-21 25-11 9 7 31-20v95H0Z\"></path><path fill=\"#203861\" d=\"M0 68l24 12 4-2 46 20 24-2 43 12 68-13 13-9 10 3 30-16 12-1 26-10v76H0Z\"></path><path fill=\"#142445\" d=\"M0 64l75 46 63 13 65-10 39-16 28-8 30-12v61H0Z\"></path>", 5)),
 					((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)([0, 1], (side) => {
 						return (0, vue.createElementVNode)("g", {
 							key: side,
 							transform: side ? "translate(300 7) scale(-1 1)" : "",
-							fill: "#16182e"
+							fill: "#0e1a31"
 						}, [((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(34, (i) => {
 							return (0, vue.createElementVNode)("use", {
 								key: i,
 								href: "#" + uid + "p",
 								transform: "translate(" + i * 3 + " " + (46 + i * 2 + i * 31 % 19) + ") scale(" + (1.75 - i * .04) + ")"
-							}, null, 8, _hoisted_8$13);
-						}), 64))], 8, _hoisted_7$14);
+							}, null, 8, _hoisted_8$14);
+						}), 64))], 8, _hoisted_7$15);
 					}), 64)),
 					_cache[5] || (_cache[5] = (0, vue.createElementVNode)("path", {
-						fill: "#141620",
+						fill: "#0d1523",
 						d: "M0 89l49 19 48 11 47 5 18-3 29-8 45-6 64-15v46H0Z"
 					}, null, -1))
 				]);
@@ -17926,21 +17987,21 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 	});
 	// src/Onboarding.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$13 = {
+	var _hoisted_1$14 = {
 		key: 0,
 		class: "warn",
 		role: "status"
 	};
-	var _hoisted_2$13 = { class: "admin-grid" };
-	var _hoisted_3$13 = { class: "admin-box" };
-	var _hoisted_4$13 = ["disabled"];
-	var _hoisted_5$13 = ["value"];
-	var _hoisted_6$13 = ["disabled"];
-	var _hoisted_7$13 = { class: "line admin-actions" };
-	var _hoisted_8$12 = ["disabled"];
-	var _hoisted_9$12 = ["disabled"];
-	var _hoisted_10$12 = { class: "line" };
-	var _hoisted_11$11 = ["value"];
+	var _hoisted_2$14 = { class: "admin-grid" };
+	var _hoisted_3$14 = { class: "admin-box" };
+	var _hoisted_4$14 = ["disabled"];
+	var _hoisted_5$14 = ["value"];
+	var _hoisted_6$14 = ["disabled"];
+	var _hoisted_7$14 = { class: "line admin-actions" };
+	var _hoisted_8$13 = ["disabled"];
+	var _hoisted_9$13 = ["disabled"];
+	var _hoisted_10$13 = { class: "line" };
+	var _hoisted_11$12 = ["value"];
 	var _hoisted_12$9 = ["disabled"];
 	var _hoisted_13$9 = { class: "admin-box" };
 	var _hoisted_14$9 = {
@@ -18133,9 +18194,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 			return (_ctx, _cache) => {
 				return (0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, [
-					__props.blockedReason ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_1$13, "Onboarding simulation paused. " + (0, vue.toDisplayString)(__props.blockedReason), 1)) : (0, vue.createCommentVNode)("", true),
-					(0, vue.createElementVNode)("div", _hoisted_2$13, [
-						(0, vue.createElementVNode)("div", _hoisted_3$13, [
+					__props.blockedReason ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_1$14, "Onboarding simulation paused. " + (0, vue.toDisplayString)(__props.blockedReason), 1)) : (0, vue.createCommentVNode)("", true),
+					(0, vue.createElementVNode)("div", _hoisted_2$14, [
+						(0, vue.createElementVNode)("div", _hoisted_3$14, [
 							_cache[14] || (_cache[14] = (0, vue.createElementVNode)("h3", null, "Welcome message", -1)),
 							(0, vue.createElementVNode)("label", null, [_cache[10] || (_cache[10] = (0, vue.createTextVNode)("Destination ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
 								"onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => __props.settings.welcome.channelId = $event),
@@ -18144,8 +18205,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
 									key: c.id,
 									value: c.id
-								}, "#" + (0, vue.toDisplayString)(c.name), 9, _hoisted_5$13);
-							}), 128))], 8, _hoisted_4$13), [[vue.vModelSelect, __props.settings.welcome.channelId]])]),
+								}, "#" + (0, vue.toDisplayString)(c.name), 9, _hoisted_5$14);
+							}), 128))], 8, _hoisted_4$14), [[vue.vModelSelect, __props.settings.welcome.channelId]])]),
 							(0, vue.createElementVNode)("label", null, [_cache[11] || (_cache[11] = (0, vue.createTextVNode)("Message template ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("textarea", {
 								ref_key: "template",
 								ref: template,
@@ -18153,28 +18214,28 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								rows: "6",
 								maxlength: "2000",
 								disabled: saving.value
-							}, null, 8, _hoisted_6$13), [[vue.vModelText, __props.settings.welcome.template]])]),
-							(0, vue.createElementVNode)("div", _hoisted_7$13, [
+							}, null, 8, _hoisted_6$14), [[vue.vModelText, __props.settings.welcome.template]])]),
+							(0, vue.createElementVNode)("div", _hoisted_7$14, [
 								_cache[12] || (_cache[12] = (0, vue.createElementVNode)("small", null, "Insert", -1)),
 								(0, vue.createElementVNode)("button", {
 									class: "outline",
 									disabled: saving.value,
 									onClick: _cache[2] || (_cache[2] = ($event) => insert("member"))
-								}, "Member name", 8, _hoisted_8$12),
+								}, "Member name", 8, _hoisted_8$13),
 								(0, vue.createElementVNode)("button", {
 									class: "outline",
 									disabled: saving.value,
 									onClick: _cache[3] || (_cache[3] = ($event) => insert("server"))
-								}, "Server name", 8, _hoisted_9$12)
+								}, "Server name", 8, _hoisted_9$13)
 							]),
-							(0, vue.createElementVNode)("div", _hoisted_10$12, [(0, vue.withDirectives)((0, vue.createElementVNode)("select", {
+							(0, vue.createElementVNode)("div", _hoisted_10$13, [(0, vue.withDirectives)((0, vue.createElementVNode)("select", {
 								"onUpdate:modelValue": _cache[4] || (_cache[4] = ($event) => reference.value = $event),
 								"aria-label": "Channel reference"
 							}, [_cache[13] || (_cache[13] = (0, vue.createElementVNode)("option", { value: "" }, "Link a channel", -1)), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(channels.value, (c) => {
 								return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
 									key: c.id,
 									value: c.id
-								}, "#" + (0, vue.toDisplayString)(c.name), 9, _hoisted_11$11);
+								}, "#" + (0, vue.toDisplayString)(c.name), 9, _hoisted_11$12);
 							}), 128))], 512), [[vue.vModelSelect, reference.value]]), (0, vue.createElementVNode)("button", {
 								class: "outline",
 								disabled: saving.value || !reference.value,
@@ -18281,20 +18342,20 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 	});
 	// src/PermissionMatrix.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$12 = { class: "admin-box" };
-	var _hoisted_2$12 = { class: "line admin-actions" };
-	var _hoisted_3$12 = { class: "line" };
-	var _hoisted_4$12 = ["value"];
-	var _hoisted_5$12 = { class: "line" };
-	var _hoisted_6$12 = { "aria-live": "polite" };
-	var _hoisted_7$12 = {
+	var _hoisted_1$13 = { class: "admin-box" };
+	var _hoisted_2$13 = { class: "line admin-actions" };
+	var _hoisted_3$13 = { class: "line" };
+	var _hoisted_4$13 = ["value"];
+	var _hoisted_5$13 = { class: "line" };
+	var _hoisted_6$13 = { "aria-live": "polite" };
+	var _hoisted_7$13 = {
 		key: 0,
 		class: "scroll matrix"
 	};
-	var _hoisted_8$11 = ["aria-label"];
-	var _hoisted_9$11 = { scope: "row" };
-	var _hoisted_10$11 = { key: 0 };
-	var _hoisted_11$10 = [
+	var _hoisted_8$12 = ["aria-label"];
+	var _hoisted_9$12 = { scope: "row" };
+	var _hoisted_10$12 = { key: 0 };
+	var _hoisted_11$11 = [
 		"title",
 		"aria-label",
 		"aria-pressed",
@@ -18355,25 +18416,25 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				} : void 0;
 			});
 			return (_ctx, _cache) => {
-				return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_1$12, [
-					(0, vue.createElementVNode)("div", _hoisted_2$12, [(0, vue.createElementVNode)("label", _hoisted_3$12, [_cache[2] || (_cache[2] = (0, vue.createTextVNode)("Permission ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => flag.value = $event) }, [((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(flags, (label, key) => {
+				return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_1$13, [
+					(0, vue.createElementVNode)("div", _hoisted_2$13, [(0, vue.createElementVNode)("label", _hoisted_3$13, [_cache[2] || (_cache[2] = (0, vue.createTextVNode)("Permission ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => flag.value = $event) }, [((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(flags, (label, key) => {
 						return (0, vue.createElementVNode)("option", {
 							key,
 							value: key
-						}, (0, vue.toDisplayString)(label), 9, _hoisted_4$12);
-					}), 64))], 512), [[vue.vModelSelect, flag.value]])]), (0, vue.createElementVNode)("label", _hoisted_5$12, [(0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+						}, (0, vue.toDisplayString)(label), 9, _hoisted_4$13);
+					}), 64))], 512), [[vue.vModelSelect, flag.value]])]), (0, vue.createElementVNode)("label", _hoisted_5$13, [(0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 						type: "checkbox",
 						"onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => different.value = $event)
 					}, null, 512), [[vue.vModelCheckbox, different.value]]), _cache[3] || (_cache[3] = (0, vue.createTextVNode)("Differences only", -1))])]),
-					(0, vue.createElementVNode)("p", _hoisted_6$12, [detail.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [(0, vue.createElementVNode)("b", null, (0, vue.toDisplayString)(detail.value.cell.member) + " · " + (0, vue.toDisplayString)(detail.value.row.group) + " / " + (0, vue.toDisplayString)(detail.value.row.name), 1), (0, vue.createTextVNode)(" · " + (0, vue.toDisplayString)(detail.value.cell.allowed ? "Allow" : "Deny") + " · " + (0, vue.toDisplayString)(detail.value.cell.reason), 1)], 64)) : rows.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [(0, vue.createTextVNode)("Select a cell to see why access is allowed or denied.")], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 2 }, [(0, vue.createTextVNode)((0, vue.toDisplayString)(different.value ? "No differences for this permission." : "No channels support this permission."), 1)], 64))]),
-					rows.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_7$12, [(0, vue.createElementVNode)("table", { "aria-label": flags[flag.value] }, [(0, vue.createElementVNode)("thead", null, [(0, vue.createElementVNode)("tr", null, [_cache[4] || (_cache[4] = (0, vue.createElementVNode)("th", { scope: "col" }, "Channel", -1)), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(__props.report.members, (m) => {
+					(0, vue.createElementVNode)("p", _hoisted_6$13, [detail.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [(0, vue.createElementVNode)("b", null, (0, vue.toDisplayString)(detail.value.cell.member) + " · " + (0, vue.toDisplayString)(detail.value.row.group) + " / " + (0, vue.toDisplayString)(detail.value.row.name), 1), (0, vue.createTextVNode)(" · " + (0, vue.toDisplayString)(detail.value.cell.allowed ? "Allow" : "Deny") + " · " + (0, vue.toDisplayString)(detail.value.cell.reason), 1)], 64)) : rows.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [(0, vue.createTextVNode)("Select a cell to see why access is allowed or denied.")], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 2 }, [(0, vue.createTextVNode)((0, vue.toDisplayString)(different.value ? "No differences for this permission." : "No channels support this permission."), 1)], 64))]),
+					rows.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_7$13, [(0, vue.createElementVNode)("table", { "aria-label": flags[flag.value] }, [(0, vue.createElementVNode)("thead", null, [(0, vue.createElementVNode)("tr", null, [_cache[4] || (_cache[4] = (0, vue.createElementVNode)("th", { scope: "col" }, "Channel", -1)), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(__props.report.members, (m) => {
 						return (0, vue.openBlock)(), (0, vue.createElementBlock)("th", {
 							key: m.id,
 							scope: "col"
 						}, (0, vue.toDisplayString)(m.id), 1);
 					}), 128))])]), (0, vue.createElementVNode)("tbody", null, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(rows.value, (row, i) => {
-						return (0, vue.openBlock)(), (0, vue.createElementBlock)("tr", { key: row.id }, [(0, vue.createElementVNode)("th", _hoisted_9$11, [
-							rows.value[i - 1]?.group !== row.group ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_10$11, (0, vue.toDisplayString)(row.group), 1)) : (0, vue.createCommentVNode)("", true),
+						return (0, vue.openBlock)(), (0, vue.createElementBlock)("tr", { key: row.id }, [(0, vue.createElementVNode)("th", _hoisted_9$12, [
+							rows.value[i - 1]?.group !== row.group ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_10$12, (0, vue.toDisplayString)(row.group), 1)) : (0, vue.createCommentVNode)("", true),
 							row.voice ? ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(Volume2), {
 								key: 1,
 								"aria-label": "Voice"
@@ -18394,31 +18455,31 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 									channel: row.id,
 									member: cell.member
 								}
-							}, [cell.allowed ? ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(Check), { key: 0 })) : ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(Minus), { key: 1 }))], 10, _hoisted_11$10)]);
+							}, [cell.allowed ? ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(Check), { key: 0 })) : ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(Minus), { key: 1 }))], 10, _hoisted_11$11)]);
 						}), 128))]);
-					}), 128))])], 8, _hoisted_8$11)])) : (0, vue.createCommentVNode)("", true)
+					}), 128))])], 8, _hoisted_8$12)])) : (0, vue.createCommentVNode)("", true)
 				]);
 			};
 		}
 	});
 	// src/AccessReport.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$11 = { class: "line admin-actions" };
-	var _hoisted_2$11 = ["aria-pressed"];
-	var _hoisted_3$11 = ["aria-pressed"];
-	var _hoisted_4$11 = {
+	var _hoisted_1$12 = { class: "line admin-actions" };
+	var _hoisted_2$12 = ["aria-pressed"];
+	var _hoisted_3$12 = ["aria-pressed"];
+	var _hoisted_4$12 = {
 		key: 1,
 		class: "admin-box"
 	};
-	var _hoisted_5$11 = { class: "line admin-actions" };
-	var _hoisted_6$11 = { class: "line" };
-	var _hoisted_7$11 = { class: "line" };
-	var _hoisted_8$10 = {
+	var _hoisted_5$12 = { class: "line admin-actions" };
+	var _hoisted_6$12 = { class: "line" };
+	var _hoisted_7$12 = { class: "line" };
+	var _hoisted_8$11 = {
 		key: 2,
 		class: "admin-box"
 	};
-	var _hoisted_9$10 = ["value"];
-	var _hoisted_10$10 = { class: "admin-box" };
-	var _hoisted_11$9 = { class: "warn" };
+	var _hoisted_9$11 = ["value"];
+	var _hoisted_10$11 = { class: "admin-box" };
+	var _hoisted_11$10 = { class: "warn" };
 	// src/AccessReport.vue
 	var AccessReport_default = /* @__PURE__ */ (0, vue.defineComponent)({
 		__name: "AccessReport",
@@ -18449,26 +18510,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 			return (_ctx, _cache) => {
 				return (0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, [
-					(0, vue.createElementVNode)("div", _hoisted_1$11, [(0, vue.createElementVNode)("button", {
+					(0, vue.createElementVNode)("div", _hoisted_1$12, [(0, vue.createElementVNode)("button", {
 						class: (0, vue.normalizeClass)(comparing.value ? "outline" : "primary"),
 						"aria-pressed": !comparing.value,
 						onClick: _cache[0] || (_cache[0] = ($event) => comparing.value = false)
-					}, "View as", 10, _hoisted_2$11), (0, vue.createElementVNode)("button", {
+					}, "View as", 10, _hoisted_2$12), (0, vue.createElementVNode)("button", {
 						class: (0, vue.normalizeClass)(comparing.value ? "primary" : "outline"),
 						"aria-pressed": comparing.value,
 						onClick: _cache[1] || (_cache[1] = ($event) => comparing.value = true)
-					}, "Compare profiles", 10, _hoisted_3$11)]),
+					}, "Compare profiles", 10, _hoisted_3$12)]),
 					comparing.value ? ((0, vue.openBlock)(), (0, vue.createBlock)(PermissionMatrix_default, {
 						key: 0,
 						report: __props.report,
 						config: __props.config
-					}, null, 8, ["report", "config"])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_4$11, [
+					}, null, 8, ["report", "config"])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_4$12, [
 						(0, vue.createElementVNode)("h3", null, "View as " + (0, vue.toDisplayString)(member.value.id), 1),
 						(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(member.value.roleIds.map(name).join(" · ") || "@everyone") + " · " + (0, vue.toDisplayString)(visible.value.length) + " of " + (0, vue.toDisplayString)(member.value.channels.length) + " channels visible", 1),
-						(0, vue.createElementVNode)("div", _hoisted_5$11, [(0, vue.createElementVNode)("label", _hoisted_6$11, [(0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+						(0, vue.createElementVNode)("div", _hoisted_5$12, [(0, vue.createElementVNode)("label", _hoisted_6$12, [(0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 							type: "checkbox",
 							"onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => bot.value = $event)
-						}, null, 512), [[vue.vModelCheckbox, bot.value]]), _cache[5] || (_cache[5] = (0, vue.createTextVNode)("View as bot", -1))]), (0, vue.createElementVNode)("label", _hoisted_7$11, [(0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+						}, null, 512), [[vue.vModelCheckbox, bot.value]]), _cache[5] || (_cache[5] = (0, vue.createTextVNode)("View as bot", -1))]), (0, vue.createElementVNode)("label", _hoisted_7$12, [(0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 							type: "checkbox",
 							"onUpdate:modelValue": _cache[3] || (_cache[3] = ($event) => visibleOnly.value = $event)
 						}, null, 512), [[vue.vModelCheckbox, visibleOnly.value]]), _cache[6] || (_cache[6] = (0, vue.createTextVNode)("Visible only", -1))])]),
@@ -18486,11 +18547,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							]);
 						}), 128))
 					])),
-					!comparing.value && member.value.id !== "bot" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_8$10, [(0, vue.createElementVNode)("label", null, [_cache[8] || (_cache[8] = (0, vue.createTextVNode)("Preview adding a role", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[4] || (_cache[4] = ($event) => role.value = $event) }, [_cache[7] || (_cache[7] = (0, vue.createElementVNode)("option", { value: "" }, "Choose role", -1)), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(__props.config.roles, (r) => {
+					!comparing.value && member.value.id !== "bot" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_8$11, [(0, vue.createElementVNode)("label", null, [_cache[8] || (_cache[8] = (0, vue.createTextVNode)("Preview adding a role", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[4] || (_cache[4] = ($event) => role.value = $event) }, [_cache[7] || (_cache[7] = (0, vue.createElementVNode)("option", { value: "" }, "Choose role", -1)), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(__props.config.roles, (r) => {
 						return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
 							key: r.id,
 							value: r.id
-						}, (0, vue.toDisplayString)(r.name), 9, _hoisted_9$10);
+						}, (0, vue.toDisplayString)(r.name), 9, _hoisted_9$11);
 					}), 128))], 512), [[vue.vModelSelect, role.value]])]), changes.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [
 						(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(changes.value.assignment.allowed ? "Bot can assign" : "Bot blocked") + " · " + (0, vue.toDisplayString)(changes.value.assignment.reason), 1),
 						(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(changes.value.alreadyAssigned ? "Already assigned" : changes.value.changes.length + " hypothetical changes"), 1),
@@ -18498,12 +18559,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("p", { key: i }, (0, vue.toDisplayString)(name(change.id)) + " · " + (0, vue.toDisplayString)(change.permission) + " → " + (0, vue.toDisplayString)(change.after.allowed ? "Allow" : "Deny"), 1);
 						}), 128))
 					], 64)) : (0, vue.createCommentVNode)("", true)])) : (0, vue.createCommentVNode)("", true),
-					(0, vue.createElementVNode)("div", _hoisted_10$10, [
+					(0, vue.createElementVNode)("div", _hoisted_10$11, [
 						(0, vue.createElementVNode)("h3", null, "Access review · " + (0, vue.toDisplayString)(__props.findings.length) + " " + (0, vue.toDisplayString)(__props.findings.length === 1 ? "finding" : "findings"), 1),
 						_cache[9] || (_cache[9] = (0, vue.createElementVNode)("small", null, "Based on the layout and sample settings before practice actions.", -1)),
 						((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(__props.findings, (f, i) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", { key: i }, [
-								(0, vue.createElementVNode)("b", _hoisted_11$9, (0, vue.toDisplayString)(f.severity) + " · " + (0, vue.toDisplayString)(name(f.target)), 1),
+								(0, vue.createElementVNode)("b", _hoisted_11$10, (0, vue.toDisplayString)(f.severity) + " · " + (0, vue.toDisplayString)(name(f.target)), 1),
 								(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(f.message) + " " + (0, vue.toDisplayString)(f.recommendation), 1),
 								(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(f.subjects.join(" · ")), 1)
 							]);
@@ -18514,31 +18575,31 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 	});
 	// src/Practice.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$10 = {
+	var _hoisted_1$11 = {
 		key: 0,
 		role: "status",
 		class: "admin-box"
 	};
-	var _hoisted_2$10 = {
+	var _hoisted_2$11 = {
 		key: 1,
 		role: "alert",
 		class: "warn"
 	};
-	var _hoisted_3$10 = {
+	var _hoisted_3$11 = {
 		key: 2,
 		class: "warn"
 	};
-	var _hoisted_4$10 = {
+	var _hoisted_4$11 = {
 		key: 0,
 		class: "admin-box"
 	};
-	var _hoisted_5$10 = { class: "admin-grid" };
-	var _hoisted_6$10 = { key: 1 };
-	var _hoisted_7$10 = { key: 0 };
-	var _hoisted_8$9 = ["onClick"];
-	var _hoisted_9$9 = ["onClick"];
-	var _hoisted_10$9 = ["onClick"];
-	var _hoisted_11$8 = ["onClick"];
+	var _hoisted_5$11 = { class: "admin-grid" };
+	var _hoisted_6$11 = { key: 1 };
+	var _hoisted_7$11 = { key: 0 };
+	var _hoisted_8$10 = ["onClick"];
+	var _hoisted_9$10 = ["onClick"];
+	var _hoisted_10$10 = ["onClick"];
+	var _hoisted_11$9 = ["onClick"];
 	var _hoisted_12$8 = ["onUpdate:modelValue"];
 	var _hoisted_13$8 = { class: "line" };
 	var _hoisted_14$8 = ["onClick"];
@@ -18741,12 +18802,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 			return (_ctx, _cache) => {
 				return (0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, null, [
-					blocked.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_1$10, (0, vue.toDisplayString)(blocked.value), 1)) : (0, vue.createCommentVNode)("", true),
-					error.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_2$10, (0, vue.toDisplayString)(error.value), 1)) : (0, vue.createCommentVNode)("", true),
-					__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_3$10, "Timed out. Switch to a staff profile to review the case or advance time.")) : (0, vue.createCommentVNode)("", true),
+					blocked.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_1$11, (0, vue.toDisplayString)(blocked.value), 1)) : (0, vue.createCommentVNode)("", true),
+					error.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_2$11, (0, vue.toDisplayString)(error.value), 1)) : (0, vue.createCommentVNode)("", true),
+					__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_3$11, "Timed out. Switch to a staff profile to review the case or advance time.")) : (0, vue.createCommentVNode)("", true),
 					__props.page === "Tickets" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 3 }, [
-						!blocked.value && !__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_4$10, [
-							(0, vue.createElementVNode)("div", _hoisted_5$10, [(0, vue.createElementVNode)("label", null, [_cache[16] || (_cache[16] = (0, vue.createTextVNode)("Category", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => category.value = $event) }, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(categories), (c) => {
+						!blocked.value && !__props.muted ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_4$11, [
+							(0, vue.createElementVNode)("div", _hoisted_5$11, [(0, vue.createElementVNode)("label", null, [_cache[16] || (_cache[16] = (0, vue.createTextVNode)("Category", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => category.value = $event) }, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(categories), (c) => {
 								return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", { key: c }, (0, vue.toDisplayString)(c), 1);
 							}), 128))], 512), [[vue.vModelSelect, category.value]])]), (0, vue.createElementVNode)("label", null, [_cache[17] || (_cache[17] = (0, vue.createTextVNode)("Subject", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 								"onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => subject.value = $event),
@@ -18761,7 +18822,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								onClick: open
 							}, "Open ticket")
 						])) : (0, vue.createCommentVNode)("", true),
-						!threads.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_6$10, "No tickets visible to " + (0, vue.toDisplayString)(__props.actor) + ".", 1)) : (0, vue.createCommentVNode)("", true),
+						!threads.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_6$11, "No tickets visible to " + (0, vue.toDisplayString)(__props.actor) + ".", 1)) : (0, vue.createCommentVNode)("", true),
 						((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(threads.value, (t) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
 								key: t.id,
@@ -18773,24 +18834,24 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 									return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
 										key: i,
 										class: "admin-message"
-									}, [(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(entry.actor) + " · " + (0, vue.toDisplayString)(entry.type), 1), "message" in entry ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_7$10, (0, vue.toDisplayString)(entry.message), 1)) : (0, vue.createCommentVNode)("", true)]);
+									}, [(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(entry.actor) + " · " + (0, vue.toDisplayString)(entry.type), 1), "message" in entry ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_7$11, (0, vue.toDisplayString)(entry.message), 1)) : (0, vue.createCommentVNode)("", true)]);
 								}), 128)),
 								(0, vue.createElementVNode)("button", {
 									class: "outline",
 									onClick: ($event) => exportTicket(t.id)
-								}, "Export transcript", 8, _hoisted_8$9),
+								}, "Export transcript", 8, _hoisted_8$10),
 								!blocked.value && activeStaff.value && __props.actor !== t.requester ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [t.closed ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: 0,
 									class: "outline",
 									onClick: ($event) => run(() => __props.session.tickets.act(__props.actor, t.id, { type: "reopen" }))
-								}, "Reopen ticket", 8, _hoisted_9$9)) : !t.assigned ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+								}, "Reopen ticket", 8, _hoisted_9$10)) : !t.assigned ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: 1,
 									class: "outline",
 									onClick: ($event) => run(() => __props.session.tickets.act(__props.actor, t.id, { type: "claim" }))
-								}, "Claim ticket", 8, _hoisted_10$9)) : t.assigned === __props.actor ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+								}, "Claim ticket", 8, _hoisted_10$10)) : t.assigned === __props.actor ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: 2,
 									onClick: ($event) => run(() => __props.session.tickets.act(__props.actor, t.id, { type: "release" }))
-								}, "Release ticket", 8, _hoisted_11$8)) : (0, vue.createCommentVNode)("", true)], 64)) : (0, vue.createCommentVNode)("", true),
+								}, "Release ticket", 8, _hoisted_11$9)) : (0, vue.createCommentVNode)("", true)], 64)) : (0, vue.createCommentVNode)("", true),
 								!blocked.value && !__props.muted && !t.closed && (t.requester === __props.actor || t.assigned === __props.actor) ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [(0, vue.createElementVNode)("label", null, [_cache[19] || (_cache[19] = (0, vue.createTextVNode)("Reply or closing reason", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("textarea", {
 									"onUpdate:modelValue": ($event) => reply.value[t.id] = $event,
 									maxlength: "1500"
@@ -18987,26 +19048,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 	});
 	// src/ProgressPanel.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$9 = { class: "line" };
-	var _hoisted_2$9 = ["disabled"];
-	var _hoisted_3$9 = { key: 0 };
-	var _hoisted_4$9 = {
+	var _hoisted_1$10 = { class: "line" };
+	var _hoisted_2$10 = ["disabled"];
+	var _hoisted_3$10 = { key: 0 };
+	var _hoisted_4$10 = {
 		key: 1,
 		class: "admin-box"
 	};
-	var _hoisted_5$9 = { class: "line admin-actions" };
-	var _hoisted_6$9 = {
+	var _hoisted_5$10 = { class: "line admin-actions" };
+	var _hoisted_6$10 = {
 		key: 2,
 		class: "admin-box"
 	};
-	var _hoisted_7$9 = { class: "line admin-actions" };
-	var _hoisted_8$8 = { class: "admin-box" };
-	var _hoisted_9$8 = {
+	var _hoisted_7$10 = { class: "line admin-actions" };
+	var _hoisted_8$9 = { class: "admin-box" };
+	var _hoisted_9$9 = {
 		key: 0,
 		class: "line admin-actions"
 	};
-	var _hoisted_10$8 = ["disabled"];
-	var _hoisted_11$7 = ["disabled"];
+	var _hoisted_10$9 = ["disabled"];
+	var _hoisted_11$8 = ["disabled"];
 	var _hoisted_12$7 = { key: 1 };
 	var _hoisted_13$7 = { class: "line admin-actions" };
 	var _hoisted_14$7 = ["disabled"];
@@ -19110,32 +19171,32 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					"aria-label": "Simulation progress",
 					onCancel: _cache[10] || (_cache[10] = (0, vue.withModifiers)(($event) => !busy.value && emit("close"), ["prevent"]))
 				}, [
-					(0, vue.createElementVNode)("div", _hoisted_1$9, [
+					(0, vue.createElementVNode)("div", _hoisted_1$10, [
 						_cache[11] || (_cache[11] = (0, vue.createElementVNode)("h2", null, "Simulation progress", -1)),
 						_cache[12] || (_cache[12] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
 						(0, vue.createElementVNode)("button", {
 							title: "Close progress",
 							disabled: busy.value,
 							onClick: _cache[0] || (_cache[0] = ($event) => emit("close"))
-						}, [(0, vue.createVNode)((0, vue.unref)(X))], 8, _hoisted_2$9)
+						}, [(0, vue.createVNode)((0, vue.unref)(X))], 8, _hoisted_2$10)
 					]),
-					__props.backupOnly ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_3$9, "Backup only. This exercise uses the previous profiles. Restoring it requires a matching roster.")) : (0, vue.createCommentVNode)("", true),
+					__props.backupOnly ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_3$10, "Backup only. This exercise uses the previous profiles. Restoring it requires a matching roster.")) : (0, vue.createCommentVNode)("", true),
 					_cache[20] || (_cache[20] = (0, vue.createElementVNode)("p", null, "Includes all profiles, private tickets, cases, signups, votes and applications. Keep backups private.", -1)),
-					candidate.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_4$9, [
+					candidate.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_4$10, [
 						_cache[13] || (_cache[13] = (0, vue.createElementVNode)("h3", null, "Replace the current exercise?", -1)),
 						(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(candidate.value.progress.count) + " saved " + (0, vue.toDisplayString)(candidate.value.progress.count === 1 ? "action" : "actions") + " · Clock +" + (0, vue.toDisplayString)(candidate.value.cases.minute) + " min", 1),
 						_cache[14] || (_cache[14] = (0, vue.createElementVNode)("p", null, "Unsaved activity and unfinished exercise forms will be lost. The local save stays unchanged.", -1)),
-						(0, vue.createElementVNode)("div", _hoisted_5$9, [(0, vue.createElementVNode)("button", {
+						(0, vue.createElementVNode)("div", _hoisted_5$10, [(0, vue.createElementVNode)("button", {
 							class: "outline",
 							onClick: _cache[1] || (_cache[1] = ($event) => candidate.value = void 0)
 						}, "Cancel"), (0, vue.createElementVNode)("button", {
 							class: "primary",
 							onClick: _cache[2] || (_cache[2] = ($event) => emit("restore", candidate.value))
 						}, "Restore simulation")])
-					])) : confirmation.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_6$9, [
+					])) : confirmation.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_6$10, [
 						(0, vue.createElementVNode)("h3", null, (0, vue.toDisplayString)(confirmation.value === "remove" ? "Remove the local save?" : "Replace the local save?"), 1),
 						_cache[15] || (_cache[15] = (0, vue.createElementVNode)("p", null, "The previous save will be lost. Your current exercise stays open.", -1)),
-						(0, vue.createElementVNode)("div", _hoisted_7$9, [(0, vue.createElementVNode)("button", {
+						(0, vue.createElementVNode)("div", _hoisted_7$10, [(0, vue.createElementVNode)("button", {
 							class: "outline",
 							onClick: _cache[3] || (_cache[3] = ($event) => confirmation.value = "")
 						}, "Cancel"), (0, vue.createElementVNode)("button", {
@@ -19143,19 +19204,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							onClick: _cache[4] || (_cache[4] = ($event) => write(confirmation.value === "remove"))
 						}, "Confirm " + (0, vue.toDisplayString)(confirmation.value), 1)])
 					])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 3 }, [
-						(0, vue.createElementVNode)("div", _hoisted_8$8, [
+						(0, vue.createElementVNode)("div", _hoisted_8$9, [
 							(0, vue.createElementVNode)("h3", null, (0, vue.toDisplayString)(__props.config.server.name), 1),
 							(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(__props.session.progress.count) + " " + (0, vue.toDisplayString)(__props.session.progress.count === 1 ? "action" : "actions") + " · Clock +" + (0, vue.toDisplayString)(__props.session.cases.minute) + " min", 1),
-							__props.store && saved.value !== void 0 ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_9$8, [(0, vue.createElementVNode)("button", {
+							__props.store && saved.value !== void 0 ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_9$9, [(0, vue.createElementVNode)("button", {
 								class: "primary",
 								disabled: busy.value,
 								onClick: _cache[5] || (_cache[5] = ($event) => saved.value ? confirmation.value = "replace" : write())
-							}, [(0, vue.createVNode)((0, vue.unref)(Save)), _cache[16] || (_cache[16] = (0, vue.createTextVNode)("Save locally", -1))], 8, _hoisted_10$8), saved.value && !__props.backupOnly ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+							}, [(0, vue.createVNode)((0, vue.unref)(Save)), _cache[16] || (_cache[16] = (0, vue.createTextVNode)("Save locally", -1))], 8, _hoisted_10$9), saved.value && !__props.backupOnly ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 								key: 0,
 								class: "outline",
 								disabled: busy.value,
 								onClick: _cache[6] || (_cache[6] = ($event) => review(saved.value.source))
-							}, [(0, vue.createVNode)((0, vue.unref)(RotateCcwClock)), _cache[17] || (_cache[17] = (0, vue.createTextVNode)("Resume saved", -1))], 8, _hoisted_11$7)) : (0, vue.createCommentVNode)("", true)])) : (0, vue.createCommentVNode)("", true),
+							}, [(0, vue.createVNode)((0, vue.unref)(RotateCcwClock)), _cache[17] || (_cache[17] = (0, vue.createTextVNode)("Resume saved", -1))], 8, _hoisted_11$8)) : (0, vue.createCommentVNode)("", true)])) : (0, vue.createCommentVNode)("", true),
 							__props.store ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_12$7, "One manual save per linked or local project on this device.")) : (0, vue.createCommentVNode)("", true)
 						]),
 						(0, vue.createElementVNode)("div", _hoisted_13$7, [
@@ -19194,26 +19255,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 	});
 	// src/Administration.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$8 = { class: "admin" };
-	var _hoisted_2$8 = { class: "admin-view" };
-	var _hoisted_3$8 = { class: "admin-tools line" };
-	var _hoisted_4$8 = { class: "line" };
-	var _hoisted_5$8 = {
+	var _hoisted_1$9 = { class: "admin" };
+	var _hoisted_2$9 = { class: "admin-view" };
+	var _hoisted_3$9 = { class: "admin-tools line" };
+	var _hoisted_4$9 = { class: "line" };
+	var _hoisted_5$9 = {
 		key: 0,
 		class: "line"
 	};
-	var _hoisted_6$8 = ["value"];
-	var _hoisted_7$8 = {
+	var _hoisted_6$9 = ["value"];
+	var _hoisted_7$9 = {
 		key: 1,
 		class: "warn"
 	};
-	var _hoisted_8$7 = {
+	var _hoisted_8$8 = {
 		key: 2,
 		class: "line"
 	};
-	var _hoisted_9$7 = ["disabled"];
-	var _hoisted_10$7 = ["disabled"];
-	var _hoisted_11$6 = ["disabled"];
+	var _hoisted_9$8 = ["disabled"];
+	var _hoisted_10$8 = ["disabled"];
+	var _hoisted_11$7 = ["disabled"];
 	var _hoisted_12$6 = ["disabled"];
 	var _hoisted_13$6 = { class: "admin-stack" };
 	var _hoisted_14$6 = {
@@ -19522,26 +19583,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				}
 			}
 			return (_ctx, _cache) => {
-				return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_1$8, [(0, vue.createElementVNode)("div", _hoisted_2$8, [
-					(0, vue.createElementVNode)("div", _hoisted_3$8, [
-						(0, vue.createElementVNode)("small", _hoisted_4$8, [(0, vue.createVNode)((0, vue.unref)(FlaskConical)), (0, vue.createTextVNode)((0, vue.toDisplayString)(unverified.value || paused.value || sessionState.value.error ? "Simulation paused" : samples.value ? "Offline simulation" : "Demo profiles"), 1)]),
-						profile.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("label", _hoisted_5$8, [_cache[16] || (_cache[16] = (0, vue.createTextVNode)("Act as ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
+				return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_1$9, [(0, vue.createElementVNode)("div", _hoisted_2$9, [
+					(0, vue.createElementVNode)("div", _hoisted_3$9, [
+						(0, vue.createElementVNode)("small", _hoisted_4$9, [(0, vue.createVNode)((0, vue.unref)(FlaskConical)), (0, vue.createTextVNode)((0, vue.toDisplayString)(unverified.value || paused.value || sessionState.value.error ? "Simulation paused" : samples.value ? "Offline simulation" : "Demo profiles"), 1)]),
+						profile.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("label", _hoisted_5$9, [_cache[16] || (_cache[16] = (0, vue.createTextVNode)("Act as ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
 							"onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => actor.value = $event),
 							"aria-label": "Act as"
 						}, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(session.value?.profiles, (p) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
 								key: p.id,
 								value: p.id
-							}, (0, vue.toDisplayString)(p.id) + (0, vue.toDisplayString)(p.staff ? " · Staff" : ""), 9, _hoisted_6$8);
+							}, (0, vue.toDisplayString)(p.id) + (0, vue.toDisplayString)(p.staff ? " · Staff" : ""), 9, _hoisted_6$9);
 						}), 128))], 512), [[vue.vModelSelect, actor.value]])])) : (0, vue.createCommentVNode)("", true),
-						muted.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_7$8, "Timed out")) : (0, vue.createCommentVNode)("", true),
+						muted.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_7$9, "Timed out")) : (0, vue.createCommentVNode)("", true),
 						_cache[20] || (_cache[20] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
-						exercise.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_8$7, [(0, vue.createVNode)((0, vue.unref)(Clock3)), (0, vue.createTextVNode)((0, vue.toDisplayString)(exercise.value.cases.minute) + " min", 1)])) : (0, vue.createCommentVNode)("", true),
+						exercise.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_8$8, [(0, vue.createVNode)((0, vue.unref)(Clock3)), (0, vue.createTextVNode)((0, vue.toDisplayString)(exercise.value.cases.minute) + " min", 1)])) : (0, vue.createCommentVNode)("", true),
 						canBackUp.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 							key: 3,
 							disabled: loading.value,
 							onClick: _cache[1] || (_cache[1] = ($event) => progressOpen.value = true)
-						}, "Progress", 8, _hoisted_9$7)) : (0, vue.createCommentVNode)("", true),
+						}, "Progress", 8, _hoisted_9$8)) : (0, vue.createCommentVNode)("", true),
 						profile.value?.staff && !muted.value && !paused.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 4 }, [(0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 							"onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => step.value = $event),
 							type: "number",
@@ -19556,12 +19617,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						]]), (0, vue.createElementVNode)("button", {
 							disabled: !Number.isInteger(step.value) || step.value < 1 || step.value > 1440,
 							onClick: advance
-						}, "Advance", 8, _hoisted_10$7)], 64)) : (0, vue.createCommentVNode)("", true),
+						}, "Advance", 8, _hoisted_10$8)], 64)) : (0, vue.createCommentVNode)("", true),
 						unverified.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 							key: 5,
 							disabled: loading.value,
 							onClick: _cache[3] || (_cache[3] = ($event) => emit("refresh"))
-						}, [(0, vue.createVNode)((0, vue.unref)(RefreshCw)), _cache[17] || (_cache[17] = (0, vue.createTextVNode)("Reload", -1))], 8, _hoisted_11$6)) : paused.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+						}, [(0, vue.createVNode)((0, vue.unref)(RefreshCw)), _cache[17] || (_cache[17] = (0, vue.createTextVNode)("Reload", -1))], 8, _hoisted_11$7)) : paused.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 							key: 6,
 							onClick: _cache[4] || (_cache[4] = ($event) => confirmReload.value = !confirmReload.value)
 						}, [(0, vue.createVNode)((0, vue.unref)(RefreshCw)), _cache[18] || (_cache[18] = (0, vue.createTextVNode)("Restart exercise", -1))])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
@@ -20476,25 +20537,25 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		return next;
 	}
 	// src/ServerComparison.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$7 = { class: "scroll admin-body" };
-	var _hoisted_2$7 = { class: "admin-stack" };
-	var _hoisted_3$7 = { class: "line admin-actions" };
-	var _hoisted_4$7 = { class: "line" };
-	var _hoisted_5$7 = ["disabled"];
-	var _hoisted_6$7 = ["aria-expanded", "disabled"];
-	var _hoisted_7$7 = ["disabled"];
-	var _hoisted_8$6 = {
+	var _hoisted_1$8 = { class: "scroll admin-body" };
+	var _hoisted_2$8 = { class: "admin-stack" };
+	var _hoisted_3$8 = { class: "line admin-actions" };
+	var _hoisted_4$8 = { class: "line" };
+	var _hoisted_5$8 = ["disabled"];
+	var _hoisted_6$8 = ["aria-expanded", "disabled"];
+	var _hoisted_7$8 = ["disabled"];
+	var _hoisted_8$7 = {
 		key: 0,
 		tabindex: "-1",
 		class: "warn load-error",
 		role: "alert"
 	};
-	var _hoisted_9$6 = {
+	var _hoisted_9$7 = {
 		key: 1,
 		class: "admin-box"
 	};
-	var _hoisted_10$6 = { key: 0 };
-	var _hoisted_11$5 = ["disabled", "onClick"];
+	var _hoisted_10$7 = { key: 0 };
+	var _hoisted_11$6 = ["disabled", "onClick"];
 	var _hoisted_12$5 = {
 		key: 2,
 		class: "admin-box"
@@ -20926,28 +20987,28 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					ref_key: "panel",
 					ref: panel,
 					class: "admin-view comparison"
-				}, [(0, vue.createElementVNode)("div", _hoisted_1$7, [(0, vue.createElementVNode)("div", _hoisted_2$7, [
-					(0, vue.createElementVNode)("div", _hoisted_3$7, [
-						(0, vue.createElementVNode)("h2", _hoisted_4$7, [(0, vue.createVNode)((0, vue.unref)(GitCompare)), _cache[18] || (_cache[18] = (0, vue.createTextVNode)("Compare server", -1))]),
+				}, [(0, vue.createElementVNode)("div", _hoisted_1$8, [(0, vue.createElementVNode)("div", _hoisted_2$8, [
+					(0, vue.createElementVNode)("div", _hoisted_3$8, [
+						(0, vue.createElementVNode)("h2", _hoisted_4$8, [(0, vue.createVNode)((0, vue.unref)(GitCompare)), _cache[18] || (_cache[18] = (0, vue.createTextVNode)("Compare server", -1))]),
 						_cache[21] || (_cache[21] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
 						capture.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 							key: 0,
 							class: "outline",
 							disabled: busy.value,
 							onClick: _cache[0] || (_cache[0] = ($event) => replace())
-						}, "Clear", 8, _hoisted_5$7)) : (0, vue.createCommentVNode)("", true),
+						}, "Clear", 8, _hoisted_5$8)) : (0, vue.createCommentVNode)("", true),
 						(0, vue.unref)(prefix) !== void 0 ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 							key: 1,
 							class: "outline browse",
 							"aria-expanded": !!filenames.value,
 							disabled: busy.value,
 							onClick: browse
-						}, [(0, vue.createVNode)((0, vue.unref)(Folder)), _cache[19] || (_cache[19] = (0, vue.createTextVNode)("Project captures", -1))], 8, _hoisted_6$7)) : (0, vue.createCommentVNode)("", true),
+						}, [(0, vue.createVNode)((0, vue.unref)(Folder)), _cache[19] || (_cache[19] = (0, vue.createTextVNode)("Project captures", -1))], 8, _hoisted_6$8)) : (0, vue.createCommentVNode)("", true),
 						(0, vue.createElementVNode)("button", {
 							class: "primary load-capture",
 							disabled: busy.value,
 							onClick: _cache[1] || (_cache[1] = ($event) => file.value?.click())
-						}, [(0, vue.createVNode)((0, vue.unref)(Upload)), _cache[20] || (_cache[20] = (0, vue.createTextVNode)("Load capture", -1))], 8, _hoisted_7$7),
+						}, [(0, vue.createVNode)((0, vue.unref)(Upload)), _cache[20] || (_cache[20] = (0, vue.createTextVNode)("Load capture", -1))], 8, _hoisted_7$8),
 						(0, vue.createElementVNode)("input", {
 							ref_key: "file",
 							ref: file,
@@ -20958,17 +21019,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							onChange: _cache[2] || (_cache[2] = ($event) => load(file.value))
 						}, null, 544)
 					]),
-					error.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_8$6, (0, vue.toDisplayString)(error.value) + (0, vue.toDisplayString)(capture.value ? " Previous comparison retained." : ""), 1)) : (0, vue.createCommentVNode)("", true),
-					filenames.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_9$6, [
+					error.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_8$7, (0, vue.toDisplayString)(error.value) + (0, vue.toDisplayString)(capture.value ? " Previous comparison retained." : ""), 1)) : (0, vue.createCommentVNode)("", true),
+					filenames.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_9$7, [
 						_cache[22] || (_cache[22] = (0, vue.createElementVNode)("h3", null, "Project captures", -1)),
-						!filenames.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_10$6, "No captures found in observations/.")) : (0, vue.createCommentVNode)("", true),
+						!filenames.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_10$7, "No captures found in observations/.")) : (0, vue.createCommentVNode)("", true),
 						((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(filenames.value, (name) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 								key: name,
 								class: "outline",
 								disabled: busy.value,
 								onClick: ($event) => fromProject(name)
-							}, (0, vue.toDisplayString)(name), 9, _hoisted_11$5);
+							}, (0, vue.toDisplayString)(name), 9, _hoisted_11$6);
 						}), 128))
 					])) : (0, vue.createCommentVNode)("", true),
 					!capture.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_12$5, [
@@ -21287,25 +21348,25 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		announcements: "Read only"
 	};
 	// src/Finder.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$6 = { class: "line find-field" };
-	var _hoisted_2$6 = {
+	var _hoisted_1$7 = { class: "line find-field" };
+	var _hoisted_2$7 = {
 		"aria-live": "polite",
 		"aria-atomic": "true"
 	};
-	var _hoisted_3$6 = { key: 0 };
-	var _hoisted_4$6 = {
+	var _hoisted_3$7 = { key: 0 };
+	var _hoisted_4$7 = {
 		key: 1,
 		class: "sr-only"
 	};
-	var _hoisted_5$6 = { key: 0 };
-	var _hoisted_6$6 = [
+	var _hoisted_5$7 = { key: 0 };
+	var _hoisted_6$7 = [
 		"aria-label",
 		"aria-description",
 		"data-active",
 		"onFocus",
 		"onClick"
 	];
-	var _hoisted_7$6 = { class: "hint" };
+	var _hoisted_7$7 = { class: "hint" };
 	// src/Finder.vue
 	var Finder_default = /* @__PURE__ */ (0, vue.defineComponent)({
 		__name: "Finder",
@@ -21378,6 +21439,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					name: "Checkpoints",
 					icon: Folder,
 					keywords: "backup save restore draft sicherung sicherungspunkt wiederherstellen entwurf sichern"
+				},
+				{
+					name: "Setups",
+					icon: Folder,
+					keywords: "templates vorlagen designs emoji symbole stilauswahl"
 				},
 				{
 					name: "Edit JSON",
@@ -21463,7 +21529,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					"aria-label": "Find a task",
 					onCancel: _cache[5] || (_cache[5] = (0, vue.withModifiers)(($event) => close("dismiss"), ["prevent"])),
 					onClick: _cache[6] || (_cache[6] = (0, vue.withModifiers)(($event) => close("dismiss"), ["self"]))
-				}, [(0, vue.createElementVNode)("div", null, [(0, vue.createElementVNode)("div", _hoisted_1$6, [
+				}, [(0, vue.createElementVNode)("div", null, [(0, vue.createElementVNode)("div", _hoisted_1$7, [
 					(0, vue.createVNode)((0, vue.unref)(Search)),
 					(0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 						autofocus: "",
@@ -21485,13 +21551,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					class: "scroll find-list",
 					ref_key: "list",
 					ref: list
-				}, [(0, vue.createElementVNode)("div", _hoisted_2$6, [!matches.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_3$6, "No matches. Try a channel name or “welcome”.")) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("span", _hoisted_4$6, (0, vue.toDisplayString)([
+				}, [(0, vue.createElementVNode)("div", _hoisted_2$7, [!matches.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_3$7, "No matches. Try a channel name or “welcome”.")) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("span", _hoisted_4$7, (0, vue.toDisplayString)([
 					matches.value[position.value]?.name,
 					matches.value[position.value]?.group,
 					matches.value[position.value]?.hint,
 					position.value + 1 + " of " + matches.value.length
 				].filter(Boolean).join(" · ")), 1))]), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(matches.value, (item, i) => {
-					return (0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: i }, [item.group !== matches.value[i - 1]?.group ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_5$6, (0, vue.toDisplayString)(item.group), 1)) : (0, vue.createCommentVNode)("", true), (0, vue.createElementVNode)("button", {
+					return (0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: i }, [item.group !== matches.value[i - 1]?.group ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", _hoisted_5$7, (0, vue.toDisplayString)(item.group), 1)) : (0, vue.createCommentVNode)("", true), (0, vue.createElementVNode)("button", {
 						"aria-label": item.name,
 						"aria-description": [item.group, item.hint].filter(Boolean).join(" · "),
 						"data-active": i === position.value,
@@ -21501,9 +21567,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(item.icon))),
 						(0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(item.name), 1),
 						_cache[7] || (_cache[7] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
-						(0, vue.createElementVNode)("span", _hoisted_7$6, (0, vue.toDisplayString)(item.hint), 1),
+						(0, vue.createElementVNode)("span", _hoisted_7$7, (0, vue.toDisplayString)(item.hint), 1),
 						(0, vue.createVNode)((0, vue.unref)(ChevronRight))
-					], 40, _hoisted_6$6)], 64);
+					], 40, _hoisted_6$7)], 64);
 				}), 128))], 512)])], 544);
 			};
 		}
@@ -21655,20 +21721,20 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 	}
 	// src/WorkspacePanel.vue?vue&type=script&setup=true&lang.ts
-	var _hoisted_1$5 = ["title", "aria-label"];
-	var _hoisted_2$5 = {
+	var _hoisted_1$6 = ["title", "aria-label"];
+	var _hoisted_2$6 = {
 		key: 0,
 		class: "workspace-body"
 	};
-	var _hoisted_3$5 = { class: "line" };
-	var _hoisted_4$5 = ["disabled"];
-	var _hoisted_5$5 = { class: "workspace-path" };
-	var _hoisted_6$5 = { class: "workspace-list scroll" };
-	var _hoisted_7$5 = ["disabled"];
-	var _hoisted_8$5 = ["disabled", "onClick"];
-	var _hoisted_9$5 = { key: 1 };
-	var _hoisted_10$5 = ["disabled"];
-	var _hoisted_11$4 = ["value"];
+	var _hoisted_3$6 = { class: "line" };
+	var _hoisted_4$6 = ["disabled"];
+	var _hoisted_5$6 = { class: "workspace-path" };
+	var _hoisted_6$6 = { class: "workspace-list scroll" };
+	var _hoisted_7$6 = ["disabled"];
+	var _hoisted_8$6 = ["disabled", "onClick"];
+	var _hoisted_9$6 = { key: 1 };
+	var _hoisted_10$6 = ["disabled"];
+	var _hoisted_11$5 = ["value"];
 	var _hoisted_12$4 = ["disabled"];
 	var _hoisted_13$4 = { key: 3 };
 	var _hoisted_14$4 = ["value"];
@@ -21963,15 +22029,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					title: link.value ? label.value + " · " + link.value.path : "Link a workspace file",
 					"aria-label": label.value,
 					onClick: show
-				}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(link.value && (error.value || state.value === "conflict") ? (0, vue.unref)(TriangleExclamationPoint) : (0, vue.unref)(LinkHorizontal)))), (0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(label.value), 1)], 10, _hoisted_1$5), (0, vue.createElementVNode)("dialog", {
+				}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(link.value && (error.value || state.value === "conflict") ? (0, vue.unref)(TriangleExclamationPoint) : (0, vue.unref)(LinkHorizontal)))), (0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(label.value), 1)], 10, _hoisted_1$6), (0, vue.createElementVNode)("dialog", {
 					ref_key: "dialog",
 					ref: dialog,
 					class: (0, vue.normalizeClass)(["workspace-dialog", { wide: !!review.value && state.value !== "synced" }]),
 					"aria-label": "Workspace file",
 					onKeydown: _cache[4] || (_cache[4] = (0, vue.withModifiers)(() => {}, ["stop"])),
 					onCancel: (0, vue.withModifiers)(close, ["prevent"])
-				}, [screen.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_2$5, [
-					(0, vue.createElementVNode)("div", _hoisted_3$5, [
+				}, [screen.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_2$6, [
+					(0, vue.createElementVNode)("div", _hoisted_3$6, [
 						(0, vue.createVNode)((0, vue.unref)(LinkHorizontal)),
 						_cache[5] || (_cache[5] = (0, vue.createElementVNode)("h2", null, "Workspace file", -1)),
 						_cache[6] || (_cache[6] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
@@ -21979,26 +22045,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							title: "Close workspace",
 							disabled: busy.value,
 							onClick: close
-						}, [(0, vue.createVNode)((0, vue.unref)(X))], 8, _hoisted_4$5)
+						}, [(0, vue.createVNode)((0, vue.unref)(X))], 8, _hoisted_4$6)
 					]),
-					(0, vue.createElementVNode)("p", _hoisted_5$5, (0, vue.toDisplayString)(screen.value === "pick" ? __props.workspace.root : link.value?.root ?? __props.workspace.root) + (0, vue.toDisplayString)(link.value && screen.value !== "pick" ? " / " + link.value.path : folder.value ? " / " + folder.value : ""), 1),
+					(0, vue.createElementVNode)("p", _hoisted_5$6, (0, vue.toDisplayString)(screen.value === "pick" ? __props.workspace.root : link.value?.root ?? __props.workspace.root) + (0, vue.toDisplayString)(link.value && screen.value !== "pick" ? " / " + link.value.path : folder.value ? " / " + folder.value : ""), 1),
 					!link.value || screen.value === "pick" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [screen.value === "pick" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [
 						_cache[11] || (_cache[11] = (0, vue.createElementVNode)("h3", null, "Open a linked project", -1)),
 						_cache[12] || (_cache[12] = (0, vue.createElementVNode)("p", null, " Choose version 1 or legacy JSON. Each file opens in its own project. File updates are read automatically. Writing requires review. ", -1)),
-						(0, vue.createElementVNode)("div", _hoisted_6$5, [
+						(0, vue.createElementVNode)("div", _hoisted_6$6, [
 							folder.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 								key: 0,
 								disabled: busy.value,
 								onClick: _cache[0] || (_cache[0] = ($event) => browse(folder.value.split("/").slice(0, -1).join("/")))
-							}, [(0, vue.createVNode)((0, vue.unref)(ArrowUp)), _cache[7] || (_cache[7] = (0, vue.createTextVNode)("Parent folder ", -1))], 8, _hoisted_7$5)) : (0, vue.createCommentVNode)("", true),
+							}, [(0, vue.createVNode)((0, vue.unref)(ArrowUp)), _cache[7] || (_cache[7] = (0, vue.createTextVNode)("Parent folder ", -1))], 8, _hoisted_7$6)) : (0, vue.createCommentVNode)("", true),
 							((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(files.value, (entry) => {
 								return (0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: entry.name,
 									disabled: busy.value,
 									onClick: ($event) => pick(entry.name, entry.isDir)
-								}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(entry.isDir ? (0, vue.unref)(Folder) : (0, vue.unref)(FileBraces)))), (0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(entry.name), 1)], 8, _hoisted_8$5);
+								}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(entry.isDir ? (0, vue.unref)(Folder) : (0, vue.unref)(FileBraces)))), (0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(entry.name), 1)], 8, _hoisted_8$6);
 							}), 128)),
-							!files.value.length && !busy.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_9$5, "No JSON files or folders here.")) : (0, vue.createCommentVNode)("", true)
+							!files.value.length && !busy.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_9$6, "No JSON files or folders here.")) : (0, vue.createCommentVNode)("", true)
 						]),
 						!link.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [
 							_cache[9] || (_cache[9] = (0, vue.createElementVNode)("div", { class: "divider" }, null, -1)),
@@ -22008,7 +22074,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								class: "primary",
 								disabled: busy.value || !__props.saved,
 								onClick: prepare
-							}, [(0, vue.createVNode)((0, vue.unref)(FilePlusCorner)), _cache[8] || (_cache[8] = (0, vue.createTextVNode)("Create linked file", -1))], 8, _hoisted_10$5)
+							}, [(0, vue.createVNode)((0, vue.unref)(FilePlusCorner)), _cache[8] || (_cache[8] = (0, vue.createTextVNode)("Create linked file", -1))], 8, _hoisted_10$6)
 						], 64)) : (0, vue.createCommentVNode)("", true)
 					], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [
 						(0, vue.createElementVNode)("p", null, "Create " + (0, vue.toDisplayString)(candidate.value) + " at the project root? The file will contain this configuration.", 1),
@@ -22018,7 +22084,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							rows: "10",
 							"aria-label": "New file preview",
 							value: (0, vue.unref)(format)(__props.current.config)
-						}, null, 8, _hoisted_11$4),
+						}, null, 8, _hoisted_11$5),
 						(0, vue.createElementVNode)("button", {
 							class: "primary",
 							disabled: busy.value || !__props.saved,
@@ -22102,6 +22168,212 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					message.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_38$1, (0, vue.toDisplayString)(message.value), 1)) : (0, vue.createCommentVNode)("", true),
 					error.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_39$1, (0, vue.toDisplayString)(error.value), 1)) : (0, vue.createCommentVNode)("", true)
 				])) : (0, vue.createCommentVNode)("", true)], 34)], 64);
+			};
+		}
+	});
+	// src/setups.ts
+	var templates = [
+		"Empty",
+		"Minimal",
+		"Community",
+		"Gaming",
+		"Creator",
+		"Study"
+	];
+	var styles = [
+		"Plain",
+		"Symbols",
+		"Emoji",
+		"Framed"
+	];
+	var icons = {
+		text: "💬",
+		announcement: "📢",
+		voice: "🔊",
+		forum: "📚",
+		stage: "🎙️"
+	};
+	var special = new Map(Object.entries({
+		welcome: "👋",
+		rules: "📜",
+		announcements: "📢",
+		"looking-for-group": "🎮",
+		clips: "🎬",
+		"staff-chat": "🔒",
+		resources: "📚",
+		schedule: "📅",
+		"fan-art": "🎨",
+		"live-alerts": "🔴",
+		introductions: "✨",
+		media: "📷",
+		homework: "📝",
+		feedback: "💡"
+	}));
+	function channelName(name, type, style) {
+		const icon = special.get(name.toLowerCase()) ?? icons[type];
+		switch (style) {
+			case "Symbols": return "✦・" + name;
+			case "Emoji": return icon + "┃" + name;
+			case "Framed": return "【" + icon + "】" + name;
+			case "Plain": return name;
+		}
+	}
+	var layouts = {
+		Gaming: {
+			group: "Squad Hub",
+			role: "Player",
+			text: [
+				"general",
+				"looking-for-group",
+				"clips"
+			],
+			rooms: [
+				"Lobby",
+				"Squad 01",
+				"Squad 02"
+			]
+		},
+		Creator: {
+			group: "Studio",
+			role: "Subscriber",
+			text: [
+				"general",
+				"live-alerts",
+				"fan-art",
+				"feedback"
+			],
+			rooms: ["Hangout", "Live Room"]
+		},
+		Study: {
+			group: "Study Hall",
+			role: "Student",
+			text: [
+				"general",
+				"schedule",
+				"resources",
+				"homework"
+			],
+			rooms: ["Library", "Group Study"]
+		}
+	};
+	function setup(name, template, style) {
+		const layout = template === "Gaming" || template === "Creator" || template === "Study" ? layouts[template] : null;
+		const config = layout ? legacy({
+			roles: ["Moderator", layout.role],
+			categories: [
+				{
+					name: "Start Here",
+					access: "announcements",
+					roles: ["Moderator"],
+					text: [
+						"welcome",
+						"rules",
+						"announcements"
+					]
+				},
+				{
+					name: layout.group,
+					access: "standard",
+					text: layout.text
+				},
+				{
+					name: "Voice",
+					access: "standard",
+					voice: layout.rooms
+				},
+				{
+					name: "Staff",
+					access: "private",
+					roles: ["Moderator"],
+					text: ["staff-chat"]
+				}
+			]
+		}, name) : starter(name, template);
+		for (const category of config.categories) {
+			if (style === "Framed") category.name = "━━ " + category.name.toUpperCase() + " ━━";
+			if (style === "Symbols") category.name = "◇ " + category.name;
+			for (const channel of category.channels) channel.name = channelName(channel.name, channel.type, style);
+		}
+		return validate$3(config);
+	}
+	// src/SetupPicker.vue?vue&type=script&setup=true&lang.ts
+	var _hoisted_1$5 = { class: "setup-picker" };
+	var _hoisted_2$5 = { class: "setup-options" };
+	var _hoisted_3$5 = ["autofocus"];
+	var _hoisted_4$5 = ["disabled"];
+	var _hoisted_5$5 = ["aria-pressed", "onClick"];
+	var _hoisted_6$5 = { key: 1 };
+	var _hoisted_7$5 = {
+		class: "setup-preview scroll",
+		tabindex: "0",
+		"aria-label": "Setup preview"
+	};
+	var _hoisted_8$5 = {
+		key: 0,
+		class: "blank-setup"
+	};
+	var _hoisted_9$5 = { "aria-live": "polite" };
+	var _hoisted_10$5 = { class: "line" };
+	var _hoisted_11$4 = {
+		key: 0,
+		class: "line"
+	};
+	// src/SetupPicker.vue
+	var SetupPicker_default = /* @__PURE__ */ (0, vue.defineComponent)({
+		__name: "SetupPicker",
+		props: {
+			apply: { type: Boolean },
+			template: {},
+			naming: {}
+		},
+		emits: ["update:template", "update:naming"],
+		setup(__props, { emit: __emit }) {
+			const props = __props;
+			const emit = __emit;
+			const selected = (0, vue.computed)({
+				get: () => props.template,
+				set: (value) => emit("update:template", value)
+			});
+			const preview = (0, vue.computed)(() => setup("Preview", props.template, props.naming));
+			const count = (0, vue.computed)(() => preview.value.categories.reduce((n, c) => n + c.channels.length, 0));
+			return (_ctx, _cache) => {
+				return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_1$5, [(0, vue.createElementVNode)("div", _hoisted_2$5, [(0, vue.createElementVNode)("label", null, [_cache[1] || (_cache[1] = (0, vue.createTextVNode)("Starter template ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
+					"onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => selected.value = $event),
+					autofocus: __props.apply
+				}, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(templates), (item) => {
+					return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
+						key: item,
+						disabled: __props.apply && item === "Empty"
+					}, (0, vue.toDisplayString)(item), 9, _hoisted_4$5);
+				}), 128))], 8, _hoisted_3$5), [[vue.vModelSelect, selected.value]])]), __props.template !== "Empty" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [_cache[4] || (_cache[4] = (0, vue.createElementVNode)("h3", null, "Channel style", -1)), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(styles), (item) => {
+					return (0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+						key: item,
+						type: "button",
+						"aria-pressed": __props.naming === item,
+						onClick: ($event) => emit("update:naming", item)
+					}, [
+						(0, vue.createTextVNode)((0, vue.toDisplayString)(item), 1),
+						_cache[2] || (_cache[2] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+						_cache[3] || (_cache[3] = (0, vue.createTextVNode)(" ", -1)),
+						(0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)((0, vue.unref)(channelName)("general", "text", item)), 1)
+					], 8, _hoisted_5$5);
+				}), 128))], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_6$5, "Start without roles or channels. You can apply a setup later."))]), (0, vue.createElementVNode)("div", _hoisted_7$5, [__props.template === "Empty" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_8$5, [(0, vue.createVNode)((0, vue.unref)(Layers)), _cache[5] || (_cache[5] = (0, vue.createTextVNode)("Empty server", -1))])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [
+					(0, vue.createElementVNode)("p", _hoisted_9$5, (0, vue.toDisplayString)(preview.value.categories.length) + " categories · " + (0, vue.toDisplayString)(count.value) + " channels", 1),
+					((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(preview.value.categories, (category) => {
+						return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", { key: category.id }, [(0, vue.createElementVNode)("div", _hoisted_10$5, [
+							(0, vue.createVNode)((0, vue.unref)(ChevronDown)),
+							(0, vue.createElementVNode)("b", null, (0, vue.toDisplayString)(category.name), 1),
+							_cache[6] || (_cache[6] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+							(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)((0, vue.unref)(accessNames)[category.access]), 1)
+						]), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(category.channels, (channel) => {
+							return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
+								class: "line preview-channel",
+								key: channel.id
+							}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)((0, vue.unref)(kinds)[channel.type]))), (0, vue.createTextVNode)((0, vue.toDisplayString)(channel.name), 1)]);
+						}), 128))]);
+					}), 128)),
+					preview.value.roles.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_11$4, [(0, vue.createVNode)((0, vue.unref)(Shield)), (0, vue.createTextVNode)((0, vue.toDisplayString)(preview.value.roles.map((r) => r.name).join(" · ")), 1)])) : (0, vue.createCommentVNode)("", true)
+				], 64))])]);
 			};
 		}
 	});
@@ -23239,88 +23511,104 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		role: "navigation",
 		"aria-label": "Designer navigation"
 	};
-	var _hoisted_21 = [
+	var _hoisted_21 = { class: "server-card" };
+	var _hoisted_22 = { class: "line" };
+	var _hoisted_23 = [
 		"aria-label",
 		"aria-description",
 		"aria-current",
 		"onClick"
 	];
-	var _hoisted_22 = {
+	var _hoisted_24 = {
 		key: 0,
 		title: "Unsaved draft",
 		"aria-hidden": "true"
 	};
-	var _hoisted_23 = { class: "design-view" };
-	var _hoisted_24 = {
+	var _hoisted_25 = { class: "design-view" };
+	var _hoisted_26 = {
 		key: 0,
 		class: "reveal"
 	};
-	var _hoisted_25 = { class: "cover" };
-	var _hoisted_26 = { class: "filter" };
-	var _hoisted_27 = { class: "scroll tree" };
-	var _hoisted_28 = { class: "line" };
-	var _hoisted_29 = [
+	var _hoisted_27 = { class: "cover" };
+	var _hoisted_28 = { class: "filter" };
+	var _hoisted_29 = { class: "scroll tree" };
+	var _hoisted_30 = { class: "line" };
+	var _hoisted_31 = [
 		"title",
 		"aria-expanded",
 		"onClick"
 	];
-	var _hoisted_30 = ["onClick", "onContextmenu"];
-	var _hoisted_31 = ["title", "onClick"];
 	var _hoisted_32 = ["onClick", "onContextmenu"];
-	var _hoisted_33 = { key: 0 };
-	var _hoisted_34 = ["inert"];
-	var _hoisted_35 = { class: "line tabs" };
-	var _hoisted_36 = { class: "line heading" };
-	var _hoisted_37 = {
+	var _hoisted_33 = ["title", "onClick"];
+	var _hoisted_34 = ["onClick", "onContextmenu"];
+	var _hoisted_35 = { key: 0 };
+	var _hoisted_36 = ["inert"];
+	var _hoisted_37 = { class: "line tabs" };
+	var _hoisted_38 = { class: "line heading" };
+	var _hoisted_39 = { class: "overview" };
+	var _hoisted_40 = {
 		key: 0,
 		class: "line stats"
 	};
-	var _hoisted_38 = ["onContextmenu"];
-	var _hoisted_39 = ["onClick"];
-	var _hoisted_40 = ["title", "onClick"];
-	var _hoisted_41 = ["title", "onClick"];
+	var _hoisted_41 = { class: "line tools" };
 	var _hoisted_42 = ["onContextmenu"];
 	var _hoisted_43 = ["onClick"];
 	var _hoisted_44 = ["onClick"];
 	var _hoisted_45 = ["title", "onClick"];
-	var _hoisted_46 = { key: 0 };
-	var _hoisted_47 = { class: "group" };
-	var _hoisted_48 = ["onContextmenu"];
-	var _hoisted_49 = ["onClick"];
-	var _hoisted_50 = ["onClick"];
-	var _hoisted_51 = { class: "line row" };
-	var _hoisted_52 = {
+	var _hoisted_46 = ["title", "onClick"];
+	var _hoisted_47 = ["onContextmenu"];
+	var _hoisted_48 = ["onClick"];
+	var _hoisted_49 = ["title", "onClick"];
+	var _hoisted_50 = {
+		key: 0,
+		class: "blank-setup"
+	};
+	var _hoisted_51 = { key: 0 };
+	var _hoisted_52 = { class: "group" };
+	var _hoisted_53 = ["onContextmenu"];
+	var _hoisted_54 = ["onClick"];
+	var _hoisted_55 = ["onClick"];
+	var _hoisted_56 = { class: "line row" };
+	var _hoisted_57 = {
 		key: 0,
 		class: "line"
 	};
-	var _hoisted_53 = { role: "status" };
-	var _hoisted_54 = { key: 1 };
-	var _hoisted_55 = ["aria-label"];
-	var _hoisted_56 = { class: "line" };
-	var _hoisted_57 = ["onClick"];
-	var _hoisted_58 = ["placeholder"];
-	var _hoisted_59 = ["disabled"];
-	var _hoisted_60 = ["rows"];
-	var _hoisted_61 = ["disabled"];
-	var _hoisted_62 = { key: 0 };
-	var _hoisted_63 = {
+	var _hoisted_58 = { role: "status" };
+	var _hoisted_59 = { key: 1 };
+	var _hoisted_60 = ["aria-label"];
+	var _hoisted_61 = { class: "line" };
+	var _hoisted_62 = ["onClick"];
+	var _hoisted_63 = { key: 0 };
+	var _hoisted_64 = { key: 1 };
+	var _hoisted_65 = {
+		key: 2,
+		class: "setup-names"
+	};
+	var _hoisted_66 = ["placeholder"];
+	var _hoisted_67 = ["disabled"];
+	var _hoisted_68 = ["rows"];
+	var _hoisted_69 = ["disabled"];
+	var _hoisted_70 = { key: 0 };
+	var _hoisted_71 = {
 		key: 1,
 		class: "alert"
 	};
-	var _hoisted_64 = ["value"];
-	var _hoisted_65 = { class: "line" };
-	var _hoisted_66 = ["disabled"];
-	var _hoisted_67 = {
+	var _hoisted_72 = ["value"];
+	var _hoisted_73 = { class: "line" };
+	var _hoisted_74 = ["disabled"];
+	var _hoisted_75 = {
 		key: 1,
 		role: "status"
 	};
-	var _hoisted_68 = { class: "line valid" };
-	var _hoisted_69 = { key: 0 };
-	var _hoisted_70 = ["value"];
-	var _hoisted_71 = { key: 1 };
-	var _hoisted_72 = ["value"];
-	var _hoisted_73 = ["disabled"];
-	var _hoisted_74 = {
+	var _hoisted_76 = { class: "line valid" };
+	var _hoisted_77 = { key: 0 };
+	var _hoisted_78 = ["value"];
+	var _hoisted_79 = { key: 1 };
+	var _hoisted_80 = ["value"];
+	var _hoisted_81 = { key: 2 };
+	var _hoisted_82 = ["value"];
+	var _hoisted_83 = ["disabled"];
+	var _hoisted_84 = {
 		key: 13,
 		role: "alert",
 		class: "alert"
@@ -23485,7 +23773,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const title = (0, vue.ref)("");
 			const name = (0, vue.ref)("");
 			const serverName = (0, vue.ref)("");
-			const template = (0, vue.ref)("Minimal");
+			const template = (0, vue.ref)("Empty");
+			const naming = (0, vue.ref)("Plain");
+			const blank = (0, vue.computed)(() => !config.value.categories.length && !config.value.roles.length);
+			const applying = (0, vue.computed)(() => modal.value === "Setups" && blank.value);
 			const json = (0, vue.ref)("");
 			const channelType = (0, vue.ref)("text");
 			const parent = (0, vue.ref)("");
@@ -23546,7 +23837,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 			(0, vue.watch)(() => current.value?.id, reset);
 			(0, vue.watch)(() => current.value?.config, () => {
-				if (modal.value === "Checkpoints" || modal.value === "Edit channels" || modal.value === "Access matrix") close();
+				if ([
+					"Setups",
+					"Checkpoints",
+					"Edit channels",
+					"Access matrix"
+				].includes(modal.value)) close();
 				if (id.value && !selection.value.item) id.value = "";
 			});
 			function choose(key, reveal = false) {
@@ -23567,7 +23863,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				serverName.value = "";
 				channelType.value = "text";
 				json.value = "";
-				template.value = "Minimal";
+				template.value = mode === "Setups" ? "Gaming" : "Empty";
+				naming.value = mode === "Setups" ? "Emoji" : "Plain";
 				legacy.value = false;
 				filename.value = "server-" + crypto.randomUUID() + ".json";
 				dialog.value?.showModal();
@@ -23628,8 +23925,18 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				try {
 					const value = name.value.trim();
 					const mode = modal.value;
-					if (mode === "New project") add(create(value, starter(serverName.value.trim() || value, template.value)));
-					else if (mode === "Import configuration") {
+					if (applying.value) {
+						const layout = setup(config.value.server.name, template.value, naming.value);
+						if (!update((draft) => {
+							draft.categories = layout.categories;
+							draft.roles = layout.roles;
+						})) return;
+						reset();
+						focusView(".heading h1");
+					} else if (mode === "New project" || mode === "Setups") {
+						add(create(value, setup(serverName.value.trim() || value, template.value, naming.value)));
+						navigate("Server design");
+					} else if (mode === "Import configuration") {
 						const parsed = parse$1(json.value, serverName.value.trim() || "Imported server");
 						add(create(value || parsed.server.name, parsed));
 					} else if (mode === "Configuration") {
@@ -23645,7 +23952,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"role",
 						"category"
 					].includes(mode)) {
-						const item = resource$1(value);
+						const item = resource$1(mode === "channel" ? channelName(value, channelType.value, naming.value) : value);
 						if (!update((d) => {
 							if (mode === "channel") d.categories.find((c) => c.id === parent.value).channels.push({
 								...item,
@@ -23790,8 +24097,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			return (_ctx, _cache) => {
 				return __props.workspace?.active === false ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_1, [(0, vue.createElementVNode)("div", _hoisted_2, [
 					(0, vue.createVNode)((0, vue.unref)(FolderOpen)),
-					_cache[46] || (_cache[46] = (0, vue.createElementVNode)("h2", null, "This project is inactive", -1)),
-					_cache[47] || (_cache[47] = (0, vue.createElementVNode)("p", null, "Return to this tab’s project or open Discord Server Designer in the active project.", -1))
+					_cache[50] || (_cache[50] = (0, vue.createElementVNode)("h2", null, "This project is inactive", -1)),
+					_cache[51] || (_cache[51] = (0, vue.createElementVNode)("p", null, "Return to this tab’s project or open Discord Server Designer in the active project.", -1))
 				])])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", {
 					key: 1,
 					ref_key: "root",
@@ -23805,9 +24112,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							class: "open-menu",
 							"aria-label": "Menu",
 							onClick: _cache[0] || (_cache[0] = ($event) => finder.value = true)
-						}, [(0, vue.createVNode)((0, vue.unref)(Menu)), _cache[48] || (_cache[48] = (0, vue.createTextVNode)("Menu", -1))]),
-						(0, vue.createElementVNode)("div", _hoisted_4, [(0, vue.createElementVNode)("span", _hoisted_5, [(0, vue.createVNode)((0, vue.unref)(Layers))]), _cache[49] || (_cache[49] = (0, vue.createElementVNode)("b", null, "Discord Server Designer", -1))]),
-						_cache[56] || (_cache[56] = (0, vue.createElementVNode)("span", { class: "vline" }, null, -1)),
+						}, [(0, vue.createVNode)((0, vue.unref)(Menu)), _cache[52] || (_cache[52] = (0, vue.createTextVNode)("Menu", -1))]),
+						(0, vue.createElementVNode)("div", _hoisted_4, [(0, vue.createElementVNode)("span", _hoisted_5, [(0, vue.createVNode)((0, vue.unref)(Layers))]), _cache[53] || (_cache[53] = (0, vue.createElementVNode)("b", null, "Discord Server Designer", -1))]),
+						_cache[60] || (_cache[60] = (0, vue.createElementVNode)("span", { class: "vline" }, null, -1)),
 						(0, vue.createElementVNode)("button", {
 							class: "project",
 							title: "Switch project",
@@ -23821,18 +24128,18 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							title: "New project",
 							onClick: _cache[2] || (_cache[2] = ($event) => show("New project"))
 						}, [(0, vue.createVNode)((0, vue.unref)(Plus))]),
-						_cache[57] || (_cache[57] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+						_cache[61] || (_cache[61] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
 						(0, vue.createElementVNode)("button", {
 							class: "open-finder",
 							"aria-label": "Find a task",
 							onClick: _cache[3] || (_cache[3] = ($event) => finder.value = true)
 						}, [
 							(0, vue.createVNode)((0, vue.unref)(Search)),
-							_cache[50] || (_cache[50] = (0, vue.createTextVNode)("Find a task", -1)),
-							_cache[51] || (_cache[51] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
-							_cache[52] || (_cache[52] = (0, vue.createElementVNode)("kbd", null, "/", -1))
+							_cache[54] || (_cache[54] = (0, vue.createTextVNode)("Find a task", -1)),
+							_cache[55] || (_cache[55] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+							_cache[56] || (_cache[56] = (0, vue.createElementVNode)("kbd", null, "/", -1))
 						]),
-						_cache[58] || (_cache[58] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+						_cache[62] || (_cache[62] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
 						!admin.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [
 							(0, vue.createElementVNode)("button", {
 								title: "Undo (Ctrl/⌘ Z)",
@@ -23844,7 +24151,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								disabled: !(0, vue.unref)(active)?.canRedo,
 								onClick: _cache[5] || (_cache[5] = ($event) => (0, vue.unref)(history)("redo"))
 							}, [(0, vue.createVNode)((0, vue.unref)(Redo2))], 8, _hoisted_7),
-							_cache[53] || (_cache[53] = (0, vue.createElementVNode)("span", { class: "vline" }, null, -1))
+							_cache[57] || (_cache[57] = (0, vue.createElementVNode)("span", { class: "vline" }, null, -1))
 						], 64)) : (0, vue.createCommentVNode)("", true),
 						__props.workspace ? ((0, vue.openBlock)(), (0, vue.createBlock)(WorkspacePanel_default, {
 							ref_key: "workspacePanel",
@@ -23873,11 +24180,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							class: "outline",
 							title: "Import configuration",
 							onClick: _cache[7] || (_cache[7] = ($event) => show("Import configuration"))
-						}, [(0, vue.createVNode)((0, vue.unref)(Upload)), _cache[54] || (_cache[54] = (0, vue.createElementVNode)("span", null, "Import", -1))]), (0, vue.createElementVNode)("button", {
+						}, [(0, vue.createVNode)((0, vue.unref)(Upload)), _cache[58] || (_cache[58] = (0, vue.createElementVNode)("span", null, "Import", -1))]), (0, vue.createElementVNode)("button", {
 							class: "primary",
 							title: "Export configuration",
 							onClick: _cache[8] || (_cache[8] = ($event) => show("Export configuration"))
-						}, [(0, vue.createVNode)((0, vue.unref)(Download)), _cache[55] || (_cache[55] = (0, vue.createElementVNode)("span", null, "Export", -1))])], 64)) : (0, vue.createCommentVNode)("", true)
+						}, [(0, vue.createVNode)((0, vue.unref)(Download)), _cache[59] || (_cache[59] = (0, vue.createElementVNode)("span", null, "Export", -1))])], 64)) : (0, vue.createCommentVNode)("", true)
 					]),
 					finder.value ? ((0, vue.openBlock)(), (0, vue.createBlock)(Finder_default, {
 						key: 0,
@@ -23922,9 +24229,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						"aria-label": "Dismiss error",
 						onClick: _cache[12] || (_cache[12] = ($event) => error.value = "")
 					}, [(0, vue.createVNode)((0, vue.unref)(X))])])) : (0, vue.createCommentVNode)("", true),
-					(0, vue.unref)(saving) === "Not saved" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_18, [_cache[59] || (_cache[59] = (0, vue.createTextVNode)(" Save failed. Another window may have changed this project. Export a copy before reloading.", -1)), (0, vue.createElementVNode)("button", { onClick: _cache[13] || (_cache[13] = (...args) => (0, vue.unref)(persist) && (0, vue.unref)(persist)(...args)) }, " Retry ")])) : (0, vue.createCommentVNode)("", true),
+					(0, vue.unref)(saving) === "Not saved" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_18, [_cache[63] || (_cache[63] = (0, vue.createTextVNode)(" Save failed. Another window may have changed this project. Export a copy before reloading.", -1)), (0, vue.createElementVNode)("button", { onClick: _cache[13] || (_cache[13] = (...args) => (0, vue.unref)(persist) && (0, vue.unref)(persist)(...args)) }, " Retry ")])) : (0, vue.createCommentVNode)("", true),
 					(0, vue.createElementVNode)("div", _hoisted_19, [
-						(0, vue.createElementVNode)("div", _hoisted_20, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(sections)((0, vue.unref)(botVisible)), (group) => {
+						(0, vue.createElementVNode)("div", _hoisted_20, [(0, vue.createElementVNode)("div", _hoisted_21, [(0, vue.createVNode)(Banner_default), (0, vue.createElementVNode)("div", _hoisted_22, [(0, vue.createVNode)((0, vue.unref)(Orbit)), (0, vue.createElementVNode)("b", null, (0, vue.toDisplayString)((0, vue.unref)(config).server.name), 1)])]), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(sections)((0, vue.unref)(botVisible)), (group) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: group.label }, [(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(group.label), 1), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(group.items, (item) => {
 								return (0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: item.name,
@@ -23935,8 +24242,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								}, [
 									((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(item.icon))),
 									(0, vue.createTextVNode)((0, vue.toDisplayString)(item.name), 1),
-									pending(item.name) ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("i", _hoisted_22)) : (0, vue.createCommentVNode)("", true)
-								], 8, _hoisted_21);
+									pending(item.name) ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("i", _hoisted_24)) : (0, vue.createCommentVNode)("", true)
+								], 8, _hoisted_23);
 							}), 128))], 64);
 						}), 128))]),
 						((0, vue.openBlock)(), (0, vue.createBlock)(vue.KeepAlive, { key: "comparison-" + adminKey.value }, [admin.value && comparing.value ? ((0, vue.openBlock)(), (0, vue.createBlock)(ServerComparison_default, {
@@ -24007,9 +24314,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							"progress-store",
 							"page"
 						])), [[vue.vShow, admin.value && !comparing.value && !managing.value]]) : (0, vue.createCommentVNode)("", true),
-						(0, vue.withDirectives)((0, vue.createElementVNode)("div", _hoisted_23, [(0, vue.createElementVNode)("main", null, [
-							sidebar.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("nav", _hoisted_24, [
-								(0, vue.createElementVNode)("div", _hoisted_25, [(0, vue.createVNode)(Banner_default), (0, vue.createElementVNode)("button", {
+						(0, vue.withDirectives)((0, vue.createElementVNode)("div", _hoisted_25, [(0, vue.createElementVNode)("main", null, [
+							sidebar.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("nav", _hoisted_26, [
+								(0, vue.createElementVNode)("div", _hoisted_27, [(0, vue.createVNode)(Banner_default), (0, vue.createElementVNode)("button", {
 									title: "Server settings",
 									onClick: _cache[17] || (_cache[17] = ($event) => choose(""))
 								}, [
@@ -24017,28 +24324,28 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 									(0, vue.createElementVNode)("b", null, (0, vue.toDisplayString)((0, vue.unref)(config).server.name), 1),
 									(0, vue.createVNode)((0, vue.unref)(Settings))
 								])]),
-								(0, vue.createElementVNode)("div", _hoisted_26, [(0, vue.createVNode)((0, vue.unref)(Search)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+								(0, vue.createElementVNode)("div", _hoisted_28, [(0, vue.createVNode)((0, vue.unref)(Search)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 									"onUpdate:modelValue": _cache[18] || (_cache[18] = ($event) => search.value = $event),
 									"aria-label": "Search channels",
 									placeholder: "Search channels",
 									type: "search"
 								}, null, 512), [[vue.vModelText, search.value]])]),
-								(0, vue.createElementVNode)("div", _hoisted_27, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(filtered.value, (c) => {
-									return (0, vue.openBlock)(), (0, vue.createElementBlock)("section", { key: c.id }, [(0, vue.createElementVNode)("div", _hoisted_28, [
+								(0, vue.createElementVNode)("div", _hoisted_29, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(filtered.value, (c) => {
+									return (0, vue.openBlock)(), (0, vue.createElementBlock)("section", { key: c.id }, [(0, vue.createElementVNode)("div", _hoisted_30, [
 										(0, vue.createElementVNode)("button", {
 											title: (folded.value.has(c.id) ? "Expand " : "Collapse ") + c.name,
 											"aria-expanded": !folded.value.has(c.id),
 											onClick: ($event) => folded.value.has(c.id) ? folded.value.delete(c.id) : folded.value.add(c.id)
-										}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(folded.value.has(c.id) ? (0, vue.unref)(ChevronRight) : (0, vue.unref)(ChevronDown))))], 8, _hoisted_29),
+										}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(folded.value.has(c.id) ? (0, vue.unref)(ChevronRight) : (0, vue.unref)(ChevronDown))))], 8, _hoisted_31),
 										(0, vue.createElementVNode)("button", (0, vue.mergeProps)({ ref_for: true }, drag(c.id), {
 											class: "tree-title",
 											onClick: ($event) => choose(c.id, true),
 											onContextmenu: (0, vue.withModifiers)(($event) => actions(c.id), ["prevent"])
-										}), [(0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(c.name), 1), c.access === "private" ? ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(LockKeyhole), { key: 0 })) : (0, vue.createCommentVNode)("", true)], 16, _hoisted_30),
+										}), [(0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(c.name), 1), c.access === "private" ? ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(LockKeyhole), { key: 0 })) : (0, vue.createCommentVNode)("", true)], 16, _hoisted_32),
 										(0, vue.createElementVNode)("button", {
 											title: "Add channel to " + c.name,
 											onClick: ($event) => newChannel(c)
-										}, [(0, vue.createVNode)((0, vue.unref)(Plus))], 8, _hoisted_31)
+										}, [(0, vue.createVNode)((0, vue.unref)(Plus))], 8, _hoisted_33)
 									]), !folded.value.has(c.id) || search.value ? ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, (0, vue.renderList)(c.channels, (ch) => {
 										return (0, vue.openBlock)(), (0, vue.createElementBlock)("button", (0, vue.mergeProps)({ key: ch.id }, { ref_for: true }, drag(ch.id), {
 											class: ["leaf", { selected: id.value === ch.id }],
@@ -24047,40 +24354,46 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 										}), [
 											((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)((0, vue.unref)(kinds)[ch.type]))),
 											(0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(ch.name), 1),
-											_cache[60] || (_cache[60] = (0, vue.createTextVNode)(" ", -1)),
-											_cache[61] || (_cache[61] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+											_cache[64] || (_cache[64] = (0, vue.createTextVNode)(" ", -1)),
+											_cache[65] || (_cache[65] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
 											c.access === "private" ? ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(LockKeyhole), { key: 0 })) : id.value === ch.id ? ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(Settings), { key: 1 })) : (0, vue.createCommentVNode)("", true)
-										], 16, _hoisted_32);
+										], 16, _hoisted_34);
 									}), 128)) : (0, vue.createCommentVNode)("", true)]);
-								}), 128)), !filtered.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_33, (0, vue.toDisplayString)(search.value ? "No matching channels." : "Add a category to start."), 1)) : (0, vue.createCommentVNode)("", true)]),
+								}), 128)), !filtered.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_35, (0, vue.toDisplayString)(search.value ? "No matching channels." : "Add a category to start."), 1)) : (0, vue.createCommentVNode)("", true)]),
 								(0, vue.createElementVNode)("button", {
 									class: "bottom",
 									onClick: _cache[19] || (_cache[19] = ($event) => choose(""))
-								}, [(0, vue.createVNode)((0, vue.unref)(Settings)), _cache[62] || (_cache[62] = (0, vue.createTextVNode)("Server settings", -1))])
+								}, [(0, vue.createVNode)((0, vue.unref)(Settings)), _cache[66] || (_cache[66] = (0, vue.createTextVNode)("Server settings", -1))])
 							])) : (0, vue.createCommentVNode)("", true),
 							(0, vue.createElementVNode)("div", {
 								class: "board",
 								inert: mobile.value && (sidebar.value || inspecting.value)
-							}, [(0, vue.createElementVNode)("div", _hoisted_35, [
+							}, [(0, vue.createElementVNode)("div", _hoisted_37, [
+								(0, vue.createElementVNode)("button", {
+									class: "setup-trigger",
+									"aria-label": "Setups",
+									title: "Setups",
+									onClick: _cache[20] || (_cache[20] = ($event) => show("Setups"))
+								}, [(0, vue.createVNode)((0, vue.unref)(PanelsTopLeft)), _cache[67] || (_cache[67] = (0, vue.createElementVNode)("span", null, "Setups", -1))]),
 								(0, vue.createElementVNode)("button", {
 									class: "left-toggle",
 									title: "Show server preview",
 									onClick: openPreview
-								}, [(0, vue.createVNode)((0, vue.unref)(PanelLeft)), _cache[63] || (_cache[63] = (0, vue.createTextVNode)("Preview", -1))]),
+								}, [(0, vue.createVNode)((0, vue.unref)(PanelLeft)), _cache[68] || (_cache[68] = (0, vue.createTextVNode)("Preview", -1))]),
 								(0, vue.createElementVNode)("button", {
 									title: "Edit configuration JSON",
 									onClick: openJSON
-								}, [(0, vue.createVNode)((0, vue.unref)(Braces)), _cache[64] || (_cache[64] = (0, vue.createElementVNode)("span", null, "JSON", -1))]),
-								_cache[65] || (_cache[65] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+								}, [(0, vue.createVNode)((0, vue.unref)(Braces)), _cache[69] || (_cache[69] = (0, vue.createElementVNode)("span", null, "JSON", -1))]),
+								_cache[70] || (_cache[70] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
 								(0, vue.createElementVNode)("button", {
 									class: (0, vue.normalizeClass)(["valid", { warn: issues.value.length }]),
 									title: "Validate configuration",
-									onClick: _cache[20] || (_cache[20] = ($event) => show("Validation results"))
+									onClick: _cache[21] || (_cache[21] = ($event) => show("Validation results"))
 								}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)(issues.value.length ? (0, vue.unref)(TriangleExclamationPoint) : (0, vue.unref)(CircleCheck)))), (0, vue.createTextVNode)((0, vue.toDisplayString)(issues.value.length ? quantity(issues.value.length, "warning") : "Valid"), 1)], 2),
 								!inspecting.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 									key: 0,
 									title: "Show inspector",
-									onClick: _cache[21] || (_cache[21] = ($event) => {
+									onClick: _cache[22] || (_cache[22] = ($event) => {
 										inspecting.value = true;
 										focusView(".inspector input");
 									})
@@ -24089,40 +24402,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								ref_key: "center",
 								ref: center,
 								class: "scroll canvas"
-							}, [
-								(0, vue.createElementVNode)("div", _hoisted_36, [
-									(0, vue.createElementVNode)("h1", null, (0, vue.toDisplayString)(tab.value === "Structure" ? "Server structure" : "Server roles"), 1),
-									_cache[70] || (_cache[70] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
-									(0, vue.createElementVNode)("button", {
-										class: "outline",
-										onClick: _cache[22] || (_cache[22] = ($event) => show("Checkpoints"))
-									}, "Checkpoints"),
-									(0, vue.createElementVNode)("button", {
-										class: "outline",
-										onClick: _cache[23] || (_cache[23] = ($event) => show("Access matrix"))
-									}, [(0, vue.createVNode)((0, vue.unref)(Shield)), _cache[66] || (_cache[66] = (0, vue.createTextVNode)("Access matrix", -1))]),
-									tab.value === "Structure" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [
-										count.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
-											key: 0,
-											class: "outline",
-											onClick: _cache[24] || (_cache[24] = ($event) => show("Edit channels"))
-										}, "Edit channels")) : (0, vue.createCommentVNode)("", true),
-										(0, vue.createElementVNode)("button", {
-											class: "outline",
-											onClick: _cache[25] || (_cache[25] = ($event) => show("category", "Add category"))
-										}, [(0, vue.createVNode)((0, vue.unref)(Plus)), _cache[67] || (_cache[67] = (0, vue.createTextVNode)("Add category", -1))]),
-										categories.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
-											key: 1,
-											class: "primary",
-											onClick: _cache[26] || (_cache[26] = ($event) => newChannel(selection.value.category ?? categories.value[0]))
-										}, [(0, vue.createVNode)((0, vue.unref)(Plus)), _cache[68] || (_cache[68] = (0, vue.createTextVNode)("Add channel", -1))])) : (0, vue.createCommentVNode)("", true)
-									], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
-										key: 1,
-										class: "primary",
-										onClick: _cache[27] || (_cache[27] = ($event) => show("role", "Add role"))
-									}, [(0, vue.createVNode)((0, vue.unref)(Plus)), _cache[69] || (_cache[69] = (0, vue.createTextVNode)("Add role", -1))]))
-								]),
-								tab.value === "Structure" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_37, [
+							}, [(0, vue.createElementVNode)("div", _hoisted_38, [
+								(0, vue.createElementVNode)("div", _hoisted_39, [(0, vue.createElementVNode)("h1", null, (0, vue.toDisplayString)(tab.value === "Structure" ? "Server structure" : "Server roles"), 1), tab.value === "Structure" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_40, [
 									(0, vue.createVNode)((0, vue.unref)(Folder)),
 									(0, vue.createTextVNode)((0, vue.toDisplayString)(quantity(categories.value.length, "category", "categories")) + " ", 1),
 									_cache[71] || (_cache[71] = (0, vue.createElementVNode)("i", null, null, -1)),
@@ -24133,89 +24414,122 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 									_cache[74] || (_cache[74] = (0, vue.createTextVNode)(" ", -1)),
 									(0, vue.createVNode)((0, vue.unref)(Shield)),
 									(0, vue.createTextVNode)((0, vue.toDisplayString)(quantity((0, vue.unref)(config).roles.length, "role")), 1)
-								])) : (0, vue.createCommentVNode)("", true),
-								tab.value === "Structure" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(categories.value, (c, i) => {
-									return (0, vue.openBlock)(), (0, vue.createElementBlock)("section", {
-										key: c.id,
-										class: "group",
-										style: (0, vue.normalizeStyle)({ "--folder": [
-											"#ad96ff",
-											"#6fafff",
-											"#54d7bb",
-											"#efa572"
-										][i % 4] })
-									}, [(0, vue.createElementVNode)("div", (0, vue.mergeProps)({ class: "line group-title" }, { ref_for: true }, drag(c.id), {
-										class: { selected: id.value === c.id },
-										onContextmenu: (0, vue.withModifiers)(($event) => actions(c.id), ["prevent"])
-									}), [
-										(0, vue.createVNode)((0, vue.unref)(GripVertical), { class: "grip" }),
-										(0, vue.createElementVNode)("button", {
-											class: "rowname",
-											onClick: ($event) => choose(c.id)
-										}, [
-											(0, vue.createVNode)((0, vue.unref)(Folder)),
-											(0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(c.name), 1),
-											(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(c.channels.length), 1)
-										], 8, _hoisted_39),
-										(0, vue.createElementVNode)("button", {
-											title: "Create channel in " + c.name,
-											onClick: ($event) => newChannel(c)
-										}, [(0, vue.createVNode)((0, vue.unref)(Plus))], 8, _hoisted_40),
-										(0, vue.createElementVNode)("button", {
-											title: "Category actions for " + c.name,
-											onClick: ($event) => actions(c.id)
-										}, [(0, vue.createVNode)((0, vue.unref)(Ellipsis))], 8, _hoisted_41)
-									], 16, _hoisted_38), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(c.channels, (ch) => {
-										return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", (0, vue.mergeProps)({
-											class: ["line row", { selected: id.value === ch.id }],
-											key: ch.id
-										}, { ref_for: true }, drag(ch.id), { onContextmenu: (0, vue.withModifiers)(($event) => actions(ch.id), ["prevent"]) }), [
-											(0, vue.createVNode)((0, vue.unref)(GripVertical), { class: "grip" }),
-											(0, vue.createElementVNode)("button", {
-												class: "rowname",
-												onClick: ($event) => choose(ch.id)
-											}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)((0, vue.unref)(kinds)[ch.type]))), (0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(ch.name), 1)], 8, _hoisted_43),
-											(0, vue.createElementVNode)("button", {
-												class: (0, vue.normalizeClass)(["access", c.access]),
-												title: "Edit category access",
-												onClick: ($event) => choose(c.id)
-											}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)((0, vue.unref)(scopes)[c.access]))), (0, vue.createTextVNode)((0, vue.toDisplayString)((0, vue.unref)(accessNames)[c.access]), 1)], 10, _hoisted_44),
-											(0, vue.createElementVNode)("button", {
-												title: "Channel actions for " + ch.name,
-												onClick: ($event) => actions(ch.id)
-											}, [(0, vue.createVNode)((0, vue.unref)(Ellipsis))], 8, _hoisted_45)
-										], 16, _hoisted_42);
-									}), 128))], 4);
-								}), 128)), !categories.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_46, "Create your first category to organize text and voice channels.")) : (0, vue.createCommentVNode)("", true)], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 2 }, [_cache[78] || (_cache[78] = (0, vue.createElementVNode)("p", null, "Drag to reorder custom roles. Select a role to rename it. Edit access presets in category settings.", -1)), (0, vue.createElementVNode)("section", _hoisted_47, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(config).roles, (r) => {
+								])) : (0, vue.createCommentVNode)("", true)]),
+								(0, vue.createElementVNode)("div", _hoisted_41, [
+									(0, vue.createElementVNode)("button", { onClick: _cache[23] || (_cache[23] = ($event) => show("Checkpoints")) }, [(0, vue.createVNode)((0, vue.unref)(RotateCcwClock)), _cache[75] || (_cache[75] = (0, vue.createTextVNode)("Checkpoints", -1))]),
+									(0, vue.createElementVNode)("button", { onClick: _cache[24] || (_cache[24] = ($event) => show("Access matrix")) }, [(0, vue.createVNode)((0, vue.unref)(Shield)), _cache[76] || (_cache[76] = (0, vue.createTextVNode)("Access matrix", -1))]),
+									tab.value === "Structure" && count.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+										key: 0,
+										onClick: _cache[25] || (_cache[25] = ($event) => show("Edit channels"))
+									}, [(0, vue.createVNode)((0, vue.unref)(ListChecks)), _cache[77] || (_cache[77] = (0, vue.createTextVNode)("Edit channels", -1))])) : (0, vue.createCommentVNode)("", true)
+								]),
+								_cache[81] || (_cache[81] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+								tab.value === "Structure" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [(0, vue.createElementVNode)("button", {
+									class: "outline",
+									onClick: _cache[26] || (_cache[26] = ($event) => show("category", "Add category"))
+								}, [(0, vue.createVNode)((0, vue.unref)(Plus)), _cache[78] || (_cache[78] = (0, vue.createTextVNode)("Add category", -1))]), categories.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+									key: 0,
+									class: "primary",
+									onClick: _cache[27] || (_cache[27] = ($event) => newChannel(selection.value.category ?? categories.value[0]))
+								}, [(0, vue.createVNode)((0, vue.unref)(Plus)), _cache[79] || (_cache[79] = (0, vue.createTextVNode)("Add channel", -1))])) : (0, vue.createCommentVNode)("", true)], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+									key: 1,
+									class: "primary",
+									onClick: _cache[28] || (_cache[28] = ($event) => show("role", "Add role"))
+								}, [(0, vue.createVNode)((0, vue.unref)(Plus)), _cache[80] || (_cache[80] = (0, vue.createTextVNode)("Add role", -1))]))
+							]), tab.value === "Structure" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(categories.value, (c, i) => {
+								return (0, vue.openBlock)(), (0, vue.createElementBlock)("section", {
+									key: c.id,
+									class: "group",
+									style: (0, vue.normalizeStyle)({ "--folder": [
+										"#ad96ff",
+										"#6fafff",
+										"#54d7bb",
+										"#efa572"
+									][i % 4] })
+								}, [(0, vue.createElementVNode)("div", (0, vue.mergeProps)({ class: "line group-title" }, { ref_for: true }, drag(c.id), {
+									class: { selected: id.value === c.id },
+									onContextmenu: (0, vue.withModifiers)(($event) => actions(c.id), ["prevent"])
+								}), [
+									(0, vue.createVNode)((0, vue.unref)(GripVertical), { class: "grip" }),
+									(0, vue.createElementVNode)("button", {
+										class: "rowname",
+										onClick: ($event) => choose(c.id)
+									}, [
+										(0, vue.createVNode)((0, vue.unref)(Folder)),
+										(0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(c.name), 1),
+										(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(c.channels.length), 1)
+									], 8, _hoisted_43),
+									(0, vue.createElementVNode)("button", {
+										class: (0, vue.normalizeClass)(["access", c.access]),
+										title: "Edit category access",
+										onClick: ($event) => choose(c.id)
+									}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)((0, vue.unref)(scopes)[c.access]))), (0, vue.createTextVNode)((0, vue.toDisplayString)((0, vue.unref)(accessNames)[c.access]), 1)], 10, _hoisted_44),
+									(0, vue.createElementVNode)("button", {
+										title: "Create channel in " + c.name,
+										onClick: ($event) => newChannel(c)
+									}, [(0, vue.createVNode)((0, vue.unref)(Plus))], 8, _hoisted_45),
+									(0, vue.createElementVNode)("button", {
+										title: "Category actions for " + c.name,
+										onClick: ($event) => actions(c.id)
+									}, [(0, vue.createVNode)((0, vue.unref)(Ellipsis))], 8, _hoisted_46)
+								], 16, _hoisted_42), ((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(c.channels, (ch) => {
 									return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", (0, vue.mergeProps)({
-										class: "line row",
-										key: r.id
-									}, { ref_for: true }, drag(r.id), {
-										class: { selected: r.id === id.value },
-										onContextmenu: (0, vue.withModifiers)(($event) => actions(r.id), ["prevent"])
-									}), [
+										class: ["line row", { selected: id.value === ch.id }],
+										key: ch.id
+									}, { ref_for: true }, drag(ch.id), { onContextmenu: (0, vue.withModifiers)(($event) => actions(ch.id), ["prevent"]) }), [
 										(0, vue.createVNode)((0, vue.unref)(GripVertical), { class: "grip" }),
 										(0, vue.createElementVNode)("button", {
 											class: "rowname",
-											onClick: ($event) => choose(r.id)
-										}, [(0, vue.createVNode)((0, vue.unref)(Shield)), (0, vue.createTextVNode)((0, vue.toDisplayString)(r.name), 1)], 8, _hoisted_49),
+											onClick: ($event) => choose(ch.id)
+										}, [((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.resolveDynamicComponent)((0, vue.unref)(kinds)[ch.type]))), (0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(ch.name), 1)], 8, _hoisted_48),
+										id.value === ch.id ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("small", {
+											key: 0,
+											class: (0, vue.normalizeClass)(["selected-access", c.access])
+										}, (0, vue.toDisplayString)((0, vue.unref)(accessNames)[c.access]), 3)) : (0, vue.createCommentVNode)("", true),
 										(0, vue.createElementVNode)("button", {
-											title: "Role actions",
-											onClick: ($event) => actions(r.id)
-										}, [(0, vue.createVNode)((0, vue.unref)(Ellipsis))], 8, _hoisted_50)
-									], 16, _hoisted_48);
-								}), 128)), (0, vue.createElementVNode)("div", _hoisted_51, [
-									(0, vue.createVNode)((0, vue.unref)(Shield)),
-									_cache[75] || (_cache[75] = (0, vue.createTextVNode)("@everyone", -1)),
-									_cache[76] || (_cache[76] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
-									_cache[77] || (_cache[77] = (0, vue.createTextVNode)("Built-in role", -1))
-								])])], 64))
-							], 512)], 8, _hoisted_34),
+											title: "Channel actions for " + ch.name,
+											onClick: ($event) => actions(ch.id)
+										}, [(0, vue.createVNode)((0, vue.unref)(Ellipsis))], 8, _hoisted_49)
+									], 16, _hoisted_47);
+								}), 128))], 4);
+							}), 128)), !categories.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_50, [
+								(0, vue.createVNode)((0, vue.unref)(Layers)),
+								_cache[82] || (_cache[82] = (0, vue.createElementVNode)("h3", null, "Your server has no categories yet", -1)),
+								blank.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_51, "Choose a ready-made layout or add a category above.")) : (0, vue.createCommentVNode)("", true),
+								blank.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
+									key: 1,
+									class: "primary",
+									onClick: _cache[29] || (_cache[29] = ($event) => show("Setups"))
+								}, "Browse setups")) : (0, vue.createCommentVNode)("", true)
+							])) : (0, vue.createCommentVNode)("", true)], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 1 }, [_cache[86] || (_cache[86] = (0, vue.createElementVNode)("p", null, "Drag to reorder custom roles. Select a role to rename it. Edit access presets in category settings.", -1)), (0, vue.createElementVNode)("section", _hoisted_52, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(config).roles, (r) => {
+								return (0, vue.openBlock)(), (0, vue.createElementBlock)("div", (0, vue.mergeProps)({
+									class: "line row",
+									key: r.id
+								}, { ref_for: true }, drag(r.id), {
+									class: { selected: r.id === id.value },
+									onContextmenu: (0, vue.withModifiers)(($event) => actions(r.id), ["prevent"])
+								}), [
+									(0, vue.createVNode)((0, vue.unref)(GripVertical), { class: "grip" }),
+									(0, vue.createElementVNode)("button", {
+										class: "rowname",
+										onClick: ($event) => choose(r.id)
+									}, [(0, vue.createVNode)((0, vue.unref)(Shield)), (0, vue.createTextVNode)((0, vue.toDisplayString)(r.name), 1)], 8, _hoisted_54),
+									(0, vue.createElementVNode)("button", {
+										title: "Role actions",
+										onClick: ($event) => actions(r.id)
+									}, [(0, vue.createVNode)((0, vue.unref)(Ellipsis))], 8, _hoisted_55)
+								], 16, _hoisted_53);
+							}), 128)), (0, vue.createElementVNode)("div", _hoisted_56, [
+								(0, vue.createVNode)((0, vue.unref)(Shield)),
+								_cache[83] || (_cache[83] = (0, vue.createTextVNode)("@everyone", -1)),
+								_cache[84] || (_cache[84] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+								_cache[85] || (_cache[85] = (0, vue.createTextVNode)("Built-in role", -1))
+							])])], 64))], 512)], 8, _hoisted_36),
 							sidebar.value || mobile.value && inspecting.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("button", {
 								key: 1,
 								class: "scrim",
 								title: "Dismiss panel",
-								onClick: _cache[28] || (_cache[28] = ($event) => {
+								onClick: _cache[30] || (_cache[30] = ($event) => {
 									dismissPanels();
 									focusView(".heading h1");
 								})
@@ -24227,12 +24541,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								project: (0, vue.unref)(current).name,
 								update: (0, vue.unref)(update),
 								onSelect: choose,
-								onClose: _cache[29] || (_cache[29] = ($event) => {
+								onClose: _cache[31] || (_cache[31] = ($event) => {
 									inspecting.value = false;
 									focusView(".heading h1");
 								}),
 								onDuplicate: clone,
-								onDelete: _cache[30] || (_cache[30] = ($event) => show("delete", "Delete resource?")),
+								onDelete: _cache[32] || (_cache[32] = ($event) => show("delete", "Delete resource?")),
 								onType: changeType
 							}, null, 8, [
 								"id",
@@ -24240,30 +24554,33 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								"project",
 								"update"
 							])) : (0, vue.createCommentVNode)("", true)
-						]), !admin.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("footer", _hoisted_52, [
+						]), !admin.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("footer", _hoisted_57, [
 							(0, vue.createVNode)((0, vue.unref)(WifiOff)),
-							_cache[79] || (_cache[79] = (0, vue.createTextVNode)("Offline mode", -1)),
-							_cache[80] || (_cache[80] = (0, vue.createElementVNode)("span", { class: "vline" }, null, -1)),
+							_cache[87] || (_cache[87] = (0, vue.createTextVNode)("Offline mode", -1)),
+							_cache[88] || (_cache[88] = (0, vue.createElementVNode)("span", { class: "vline" }, null, -1)),
 							(0, vue.createVNode)((0, vue.unref)(HardDrive)),
-							(0, vue.createElementVNode)("span", _hoisted_53, (0, vue.toDisplayString)(accessNotice.value && (0, vue.unref)(saving) === "Saved locally" ? "Layout saved locally" : (0, vue.unref)(saving)), 1),
-							_cache[81] || (_cache[81] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+							(0, vue.createElementVNode)("span", _hoisted_58, (0, vue.toDisplayString)(accessNotice.value && (0, vue.unref)(saving) === "Saved locally" ? "Layout saved locally" : (0, vue.unref)(saving)), 1),
+							_cache[89] || (_cache[89] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
 							(0, vue.createVNode)((0, vue.unref)(FileBraces)),
-							_cache[82] || (_cache[82] = (0, vue.createTextVNode)("Schema v1 ", -1))
+							_cache[90] || (_cache[90] = (0, vue.createTextVNode)("Schema v1 ", -1))
 						])) : (0, vue.createCommentVNode)("", true)], 512), [[vue.vShow, !admin.value]])
 					])
-				], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_54, (0, vue.toDisplayString)((0, vue.unref)(error) || "Opening local projects…"), 1)), (0, vue.createElementVNode)("dialog", {
+				], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_59, (0, vue.toDisplayString)((0, vue.unref)(error) || "Opening local projects…"), 1)), (0, vue.createElementVNode)("dialog", {
 					ref_key: "dialog",
 					ref: dialog,
-					class: (0, vue.normalizeClass)({ "bulk-dialog": modal.value === "Edit channels" || modal.value === "Access matrix" }),
+					class: (0, vue.normalizeClass)({
+						"setup-dialog": modal.value === "Setups" || modal.value === "New project",
+						"bulk-dialog": modal.value === "Edit channels" || modal.value === "Access matrix"
+					}),
 					onCancel: (0, vue.withModifiers)(close, ["prevent"]),
 					"aria-label": title.value
 				}, [modal.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("form", {
 					key: 0,
 					onSubmit: (0, vue.withModifiers)(submit, ["prevent"])
 				}, [
-					(0, vue.createElementVNode)("div", _hoisted_56, [
+					(0, vue.createElementVNode)("div", _hoisted_61, [
 						(0, vue.createElementVNode)("h2", null, (0, vue.toDisplayString)(title.value), 1),
-						_cache[83] || (_cache[83] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+						_cache[91] || (_cache[91] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
 						(0, vue.createElementVNode)("button", {
 							type: "button",
 							title: "Close",
@@ -24293,45 +24610,51 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							}, [
 								(0, vue.createVNode)((0, vue.unref)(FolderOpen)),
 								(0, vue.createElementVNode)("span", null, (0, vue.toDisplayString)(p.name), 1),
-								_cache[84] || (_cache[84] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
+								_cache[92] || (_cache[92] = (0, vue.createElementVNode)("span", { class: "space" }, null, -1)),
 								(0, vue.createElementVNode)("small", null, (0, vue.toDisplayString)(p.id.slice(0, 8)), 1),
 								(0, vue.unref)(current)?.id === p.id ? ((0, vue.openBlock)(), (0, vue.createBlock)((0, vue.unref)(Check), { key: 0 })) : (0, vue.createCommentVNode)("", true)
-							], 8, _hoisted_57);
+							], 8, _hoisted_62);
 						}), 128)),
 						(0, vue.createElementVNode)("button", {
 							type: "button",
 							onClick: duplicateProject
-						}, [(0, vue.createVNode)((0, vue.unref)(Copy)), _cache[85] || (_cache[85] = (0, vue.createTextVNode)("Duplicate current project ", -1))]),
+						}, [(0, vue.createVNode)((0, vue.unref)(Copy)), _cache[93] || (_cache[93] = (0, vue.createTextVNode)("Duplicate current project ", -1))]),
 						(0, vue.createElementVNode)("button", {
 							type: "button",
 							class: "primary",
-							onClick: _cache[31] || (_cache[31] = ($event) => show("New project"))
-						}, [(0, vue.createVNode)((0, vue.unref)(Plus)), _cache[86] || (_cache[86] = (0, vue.createTextVNode)("New project", -1))])
-					], 64)) : modal.value === "New project" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 4 }, [
-						(0, vue.createElementVNode)("label", null, [_cache[87] || (_cache[87] = (0, vue.createTextVNode)("Project name", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+							onClick: _cache[33] || (_cache[33] = ($event) => show("New project"))
+						}, [(0, vue.createVNode)((0, vue.unref)(Plus)), _cache[94] || (_cache[94] = (0, vue.createTextVNode)("New project", -1))])
+					], 64)) : modal.value === "New project" || modal.value === "Setups" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 4 }, [
+						applying.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_63, "Apply a layout to " + (0, vue.toDisplayString)((0, vue.unref)(config).server.name) + ". You can undo this in one step.", 1)) : modal.value === "Setups" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_64, "This setup creates a separate project. Your current layout stays unchanged.")) : (0, vue.createCommentVNode)("", true),
+						!applying.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_65, [(0, vue.createElementVNode)("label", null, [_cache[95] || (_cache[95] = (0, vue.createTextVNode)("Project name", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 							autofocus: "",
 							required: "",
-							"onUpdate:modelValue": _cache[32] || (_cache[32] = ($event) => name.value = $event),
+							"onUpdate:modelValue": _cache[34] || (_cache[34] = ($event) => name.value = $event),
 							maxlength: "100",
 							placeholder: "My community"
-						}, null, 512), [[vue.vModelText, name.value]])]),
-						(0, vue.createElementVNode)("label", null, [_cache[88] || (_cache[88] = (0, vue.createTextVNode)("Server name", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
-							"onUpdate:modelValue": _cache[33] || (_cache[33] = ($event) => serverName.value = $event),
+						}, null, 512), [[vue.vModelText, name.value]])]), (0, vue.createElementVNode)("label", null, [_cache[96] || (_cache[96] = (0, vue.createTextVNode)("Server name", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+							"onUpdate:modelValue": _cache[35] || (_cache[35] = ($event) => serverName.value = $event),
 							maxlength: "100",
 							placeholder: name.value || "Defaults to project name"
-						}, null, 8, _hoisted_58), [[vue.vModelText, serverName.value]])]),
-						(0, vue.createElementVNode)("label", null, [_cache[90] || (_cache[90] = (0, vue.createTextVNode)("Starter template", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[34] || (_cache[34] = ($event) => template.value = $event) }, [..._cache[89] || (_cache[89] = [
-							(0, vue.createElementVNode)("option", null, "Minimal", -1),
-							(0, vue.createElementVNode)("option", null, "Community", -1),
-							(0, vue.createElementVNode)("option", null, "Empty", -1)
-						])], 512), [[vue.vModelSelect, template.value]])]),
+						}, null, 8, _hoisted_66), [[vue.vModelText, serverName.value]])])])) : (0, vue.createCommentVNode)("", true),
+						(0, vue.createVNode)(SetupPicker_default, {
+							apply: applying.value,
+							template: template.value,
+							"onUpdate:template": _cache[36] || (_cache[36] = ($event) => template.value = $event),
+							naming: naming.value,
+							"onUpdate:naming": _cache[37] || (_cache[37] = ($event) => naming.value = $event)
+						}, null, 8, [
+							"apply",
+							"template",
+							"naming"
+						]),
 						(0, vue.createElementVNode)("button", {
 							class: "primary",
-							disabled: !name.value.trim()
-						}, "Create project", 8, _hoisted_59)
+							disabled: !applying.value && !name.value.trim()
+						}, (0, vue.toDisplayString)(applying.value ? "Apply setup" : "Create project"), 9, _hoisted_67)
 					], 64)) : modal.value === "Import configuration" || modal.value === "Configuration" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 5 }, [
 						modal.value === "Import configuration" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [
-							_cache[93] || (_cache[93] = (0, vue.createElementVNode)("p", null, "Import version 1 or legacy JSON as a separate project. Legacy imports receive new IDs.", -1)),
+							_cache[99] || (_cache[99] = (0, vue.createElementVNode)("p", null, "Import version 1 or legacy JSON as a separate project. Legacy imports receive new IDs.", -1)),
 							(0, vue.createElementVNode)("input", {
 								ref_key: "file",
 								ref: file,
@@ -24340,36 +24663,36 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								accept: ".json,application/json",
 								onChange: readFile
 							}, null, 544),
-							(0, vue.createElementVNode)("label", null, [_cache[91] || (_cache[91] = (0, vue.createTextVNode)("Project name (optional)", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
-								"onUpdate:modelValue": _cache[35] || (_cache[35] = ($event) => name.value = $event),
+							(0, vue.createElementVNode)("label", null, [_cache[97] || (_cache[97] = (0, vue.createTextVNode)("Project name (optional)", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+								"onUpdate:modelValue": _cache[38] || (_cache[38] = ($event) => name.value = $event),
 								maxlength: "100",
 								placeholder: "Use server name"
 							}, null, 512), [[vue.vModelText, name.value]])]),
-							(0, vue.createElementVNode)("label", null, [_cache[92] || (_cache[92] = (0, vue.createTextVNode)("Server name for legacy JSON", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
-								"onUpdate:modelValue": _cache[36] || (_cache[36] = ($event) => serverName.value = $event),
+							(0, vue.createElementVNode)("label", null, [_cache[98] || (_cache[98] = (0, vue.createTextVNode)("Server name for legacy JSON", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+								"onUpdate:modelValue": _cache[39] || (_cache[39] = ($event) => serverName.value = $event),
 								maxlength: "100",
 								placeholder: "Imported server"
 							}, null, 512), [[vue.vModelText, serverName.value]])])
 						], 64)) : (0, vue.createCommentVNode)("", true),
-						(0, vue.createElementVNode)("label", null, [_cache[94] || (_cache[94] = (0, vue.createTextVNode)("Configuration JSON", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("textarea", {
+						(0, vue.createElementVNode)("label", null, [_cache[100] || (_cache[100] = (0, vue.createTextVNode)("Configuration JSON", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("textarea", {
 							class: "code",
 							spellcheck: "false",
 							rows: modal.value === "Configuration" ? 20 : 7,
-							"onUpdate:modelValue": _cache[37] || (_cache[37] = ($event) => json.value = $event),
-							onInput: _cache[38] || (_cache[38] = ($event) => (0, vue.isRef)(fileRequest) ? fileRequest.value++ : fileRequest++),
+							"onUpdate:modelValue": _cache[40] || (_cache[40] = ($event) => json.value = $event),
+							onInput: _cache[41] || (_cache[41] = ($event) => (0, vue.isRef)(fileRequest) ? fileRequest.value++ : fileRequest++),
 							placeholder: "Paste JSON here"
-						}, null, 40, _hoisted_60), [[vue.vModelText, json.value]])]),
+						}, null, 40, _hoisted_68), [[vue.vModelText, json.value]])]),
 						(0, vue.createElementVNode)("button", {
 							class: "primary",
 							disabled: !json.value.trim()
-						}, (0, vue.toDisplayString)(modal.value === "Configuration" ? "Validate and apply" : "Import project"), 9, _hoisted_61)
+						}, (0, vue.toDisplayString)(modal.value === "Configuration" ? "Validate and apply" : "Import project"), 9, _hoisted_69)
 					], 64)) : modal.value === "Export configuration" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 6 }, [
-						(0, vue.createElementVNode)("label", null, [_cache[96] || (_cache[96] = (0, vue.createTextVNode)("Format", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
-							"onUpdate:modelValue": _cache[39] || (_cache[39] = ($event) => legacy.value = $event),
-							onChange: _cache[40] || (_cache[40] = ($event) => notice.value = "")
-						}, [..._cache[95] || (_cache[95] = [(0, vue.createElementVNode)("option", { value: false }, "Version 1 JSON (complete)", -1), (0, vue.createElementVNode)("option", { value: true }, "Legacy JSON", -1)])], 544), [[vue.vModelSelect, legacy.value]])]),
-						legacy.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_62, " Legacy JSON omits the server name and internal IDs. Reimport generates new IDs. Empty lists and default settings are implicit. ")) : (0, vue.createCommentVNode)("", true),
-						legacy.value && blockers.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_63, [_cache[97] || (_cache[97] = (0, vue.createTextVNode)(" Legacy export blocked. Use version 1 to keep these features. ", -1)), (0, vue.createElementVNode)("ul", null, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(blockers.value, (item) => {
+						(0, vue.createElementVNode)("label", null, [_cache[102] || (_cache[102] = (0, vue.createTextVNode)("Format", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
+							"onUpdate:modelValue": _cache[42] || (_cache[42] = ($event) => legacy.value = $event),
+							onChange: _cache[43] || (_cache[43] = ($event) => notice.value = "")
+						}, [..._cache[101] || (_cache[101] = [(0, vue.createElementVNode)("option", { value: false }, "Version 1 JSON (complete)", -1), (0, vue.createElementVNode)("option", { value: true }, "Legacy JSON", -1)])], 544), [[vue.vModelSelect, legacy.value]])]),
+						legacy.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_70, " Legacy JSON omits the server name and internal IDs. Reimport generates new IDs. Empty lists and default settings are implicit. ")) : (0, vue.createCommentVNode)("", true),
+						legacy.value && blockers.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_71, [_cache[103] || (_cache[103] = (0, vue.createTextVNode)(" Legacy export blocked. Use version 1 to keep these features. ", -1)), (0, vue.createElementVNode)("ul", null, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(blockers.value, (item) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("li", { key: item }, (0, vue.toDisplayString)(item), 1);
 						}), 128))])])) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 2 }, [
 							(0, vue.createElementVNode)("textarea", {
@@ -24378,78 +24701,84 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								readonly: "",
 								rows: "9",
 								value: output.value
-							}, null, 8, _hoisted_64),
-							(0, vue.createElementVNode)("div", _hoisted_65, [(0, vue.createElementVNode)("button", {
+							}, null, 8, _hoisted_72),
+							(0, vue.createElementVNode)("div", _hoisted_73, [(0, vue.createElementVNode)("button", {
 								type: "button",
 								class: "outline",
 								onClick: copy
-							}, [(0, vue.createVNode)((0, vue.unref)(Copy)), _cache[98] || (_cache[98] = (0, vue.createTextVNode)("Copy JSON", -1))]), (0, vue.createElementVNode)("button", {
+							}, [(0, vue.createVNode)((0, vue.unref)(Copy)), _cache[104] || (_cache[104] = (0, vue.createTextVNode)("Copy JSON", -1))]), (0, vue.createElementVNode)("button", {
 								type: "button",
 								class: "primary",
 								onClick: download
-							}, [(0, vue.createVNode)((0, vue.unref)(Download)), _cache[99] || (_cache[99] = (0, vue.createTextVNode)("Download JSON", -1))])]),
+							}, [(0, vue.createVNode)((0, vue.unref)(Download)), _cache[105] || (_cache[105] = (0, vue.createTextVNode)("Download JSON", -1))])]),
 							__props.workspace && filename.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 0 }, [(0, vue.createElementVNode)("p", null, "Create " + (0, vue.toDisplayString)(filename.value) + " in " + (0, vue.toDisplayString)(__props.workspace.root), 1), (0, vue.createElementVNode)("button", {
 								type: "button",
 								class: "outline",
 								disabled: writing.value,
 								onClick: saveWorkspace
-							}, [(0, vue.createVNode)((0, vue.unref)(Files)), _cache[100] || (_cache[100] = (0, vue.createTextVNode)("Save to workspace ", -1))], 8, _hoisted_66)], 64)) : (0, vue.createCommentVNode)("", true),
-							notice.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_67, (0, vue.toDisplayString)(notice.value), 1)) : (0, vue.createCommentVNode)("", true)
+							}, [(0, vue.createVNode)((0, vue.unref)(Files)), _cache[106] || (_cache[106] = (0, vue.createTextVNode)("Save to workspace ", -1))], 8, _hoisted_74)], 64)) : (0, vue.createCommentVNode)("", true),
+							notice.value ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("p", _hoisted_75, (0, vue.toDisplayString)(notice.value), 1)) : (0, vue.createCommentVNode)("", true)
 						], 64))
 					], 64)) : modal.value === "Validation results" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 7 }, [
-						(0, vue.createElementVNode)("div", _hoisted_68, [(0, vue.createVNode)((0, vue.unref)(CircleCheck)), _cache[101] || (_cache[101] = (0, vue.createTextVNode)("Version 1 structure and references are valid.", -1))]),
+						(0, vue.createElementVNode)("div", _hoisted_76, [(0, vue.createVNode)((0, vue.unref)(CircleCheck)), _cache[107] || (_cache[107] = (0, vue.createTextVNode)("Version 1 structure and references are valid.", -1))]),
 						(0, vue.createElementVNode)("p", null, (0, vue.toDisplayString)(issues.value.length ? "Review these warnings before exporting." : "No structural warnings."), 1),
 						((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(issues.value, (warning) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("p", { key: warning }, (0, vue.toDisplayString)(warning), 1);
 						}), 128)),
-						_cache[102] || (_cache[102] = (0, vue.createElementVNode)("p", null, " Access presets describe intent. Effective permissions and live Discord requirements are outside this check. ", -1))
+						_cache[108] || (_cache[108] = (0, vue.createElementVNode)("p", null, " Access presets describe intent. Effective permissions and live Discord requirements are outside this check. ", -1))
 					], 64)) : modal.value === "actions" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 8 }, [
 						(0, vue.createElementVNode)("button", {
 							type: "button",
 							onClick: close
-						}, [(0, vue.createVNode)((0, vue.unref)(Pencil)), _cache[103] || (_cache[103] = (0, vue.createTextVNode)("Edit settings", -1))]),
+						}, [(0, vue.createVNode)((0, vue.unref)(Pencil)), _cache[109] || (_cache[109] = (0, vue.createTextVNode)("Edit settings", -1))]),
 						(0, vue.createElementVNode)("button", {
 							type: "button",
 							onClick: clone
-						}, [(0, vue.createVNode)((0, vue.unref)(Copy)), _cache[104] || (_cache[104] = (0, vue.createTextVNode)("Duplicate", -1))]),
+						}, [(0, vue.createVNode)((0, vue.unref)(Copy)), _cache[110] || (_cache[110] = (0, vue.createTextVNode)("Duplicate", -1))]),
 						(0, vue.createElementVNode)("button", {
 							type: "button",
 							class: "danger",
-							onClick: _cache[41] || (_cache[41] = ($event) => show("delete", "Delete resource?"))
-						}, [(0, vue.createVNode)((0, vue.unref)(Trash)), _cache[105] || (_cache[105] = (0, vue.createTextVNode)("Delete", -1))])
-					], 64)) : modal.value === "delete" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 9 }, [(0, vue.createElementVNode)("p", null, " Remove " + (0, vue.toDisplayString)(selection.value.item?.name) + (0, vue.toDisplayString)(selection.value.role ? " and its category references" : selection.value.channel ? "" : " and all its channels") + " from this local project? ", 1), _cache[106] || (_cache[106] = (0, vue.createElementVNode)("button", { class: "danger outline" }, "Delete from project", -1))], 64)) : modal.value === "type" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 10 }, [(0, vue.createElementVNode)("p", null, " Changing to " + (0, vue.toDisplayString)((0, vue.unref)(labels)[channelType.value]) + " will remove the " + (0, vue.toDisplayString)((0, vue.unref)(audio)(channelType.value) ? "topic" : "user limit") + ". ", 1), _cache[107] || (_cache[107] = (0, vue.createElementVNode)("button", { class: "primary" }, "Change type", -1))], 64)) : modal.value === "channel" && !categories.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 11 }, [_cache[108] || (_cache[108] = (0, vue.createElementVNode)("p", null, "Channels belong to a category. Create your first category to get started.", -1)), (0, vue.createElementVNode)("button", {
+							onClick: _cache[44] || (_cache[44] = ($event) => show("delete", "Delete resource?"))
+						}, [(0, vue.createVNode)((0, vue.unref)(Trash)), _cache[111] || (_cache[111] = (0, vue.createTextVNode)("Delete", -1))])
+					], 64)) : modal.value === "delete" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 9 }, [(0, vue.createElementVNode)("p", null, " Remove " + (0, vue.toDisplayString)(selection.value.item?.name) + (0, vue.toDisplayString)(selection.value.role ? " and its category references" : selection.value.channel ? "" : " and all its channels") + " from this local project? ", 1), _cache[112] || (_cache[112] = (0, vue.createElementVNode)("button", { class: "danger outline" }, "Delete from project", -1))], 64)) : modal.value === "type" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 10 }, [(0, vue.createElementVNode)("p", null, " Changing to " + (0, vue.toDisplayString)((0, vue.unref)(labels)[channelType.value]) + " will remove the " + (0, vue.toDisplayString)((0, vue.unref)(audio)(channelType.value) ? "topic" : "user limit") + ". ", 1), _cache[113] || (_cache[113] = (0, vue.createElementVNode)("button", { class: "primary" }, "Change type", -1))], 64)) : modal.value === "channel" && !categories.value.length ? ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 11 }, [_cache[114] || (_cache[114] = (0, vue.createElementVNode)("p", null, "Channels belong to a category. Create your first category to get started.", -1)), (0, vue.createElementVNode)("button", {
 						type: "button",
 						class: "primary",
-						onClick: _cache[42] || (_cache[42] = ($event) => show("category", "Add category"))
+						onClick: _cache[45] || (_cache[45] = ($event) => show("category", "Add category"))
 					}, "Add category")], 64)) : ((0, vue.openBlock)(), (0, vue.createElementBlock)(vue.Fragment, { key: 12 }, [
-						(0, vue.createElementVNode)("label", null, [_cache[109] || (_cache[109] = (0, vue.createTextVNode)("Name", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
+						(0, vue.createElementVNode)("label", null, [_cache[115] || (_cache[115] = (0, vue.createTextVNode)("Name", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("input", {
 							autofocus: "",
 							required: "",
-							"onUpdate:modelValue": _cache[43] || (_cache[43] = ($event) => name.value = $event),
+							"onUpdate:modelValue": _cache[46] || (_cache[46] = ($event) => name.value = $event),
 							maxlength: "100"
 						}, null, 512), [[vue.vModelText, name.value]])]),
-						modal.value === "channel" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("label", _hoisted_69, [_cache[110] || (_cache[110] = (0, vue.createTextVNode)("Category", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
-							"onUpdate:modelValue": _cache[44] || (_cache[44] = ($event) => parent.value = $event),
+						modal.value === "channel" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("label", _hoisted_77, [_cache[116] || (_cache[116] = (0, vue.createTextVNode)("Category", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", {
+							"onUpdate:modelValue": _cache[47] || (_cache[47] = ($event) => parent.value = $event),
 							required: ""
 						}, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)(categoryOptions.value, (c) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
 								key: c.id,
 								value: c.id
-							}, (0, vue.toDisplayString)(c.label), 9, _hoisted_70);
+							}, (0, vue.toDisplayString)(c.label), 9, _hoisted_78);
 						}), 128))], 512), [[vue.vModelSelect, parent.value]])])) : (0, vue.createCommentVNode)("", true),
-						modal.value === "channel" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("label", _hoisted_71, [_cache[111] || (_cache[111] = (0, vue.createTextVNode)("Channel type", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[45] || (_cache[45] = ($event) => channelType.value = $event) }, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(types$1), (t) => {
+						modal.value === "channel" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("label", _hoisted_79, [_cache[117] || (_cache[117] = (0, vue.createTextVNode)("Channel type", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[48] || (_cache[48] = ($event) => channelType.value = $event) }, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(types$1), (t) => {
 							return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
 								key: t,
 								value: t
-							}, (0, vue.toDisplayString)((0, vue.unref)(labels)[t]), 9, _hoisted_72);
+							}, (0, vue.toDisplayString)((0, vue.unref)(labels)[t]), 9, _hoisted_80);
 						}), 128))], 512), [[vue.vModelSelect, channelType.value]])])) : (0, vue.createCommentVNode)("", true),
+						modal.value === "channel" ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("label", _hoisted_81, [_cache[118] || (_cache[118] = (0, vue.createTextVNode)("Channel style ", -1)), (0, vue.withDirectives)((0, vue.createElementVNode)("select", { "onUpdate:modelValue": _cache[49] || (_cache[49] = ($event) => naming.value = $event) }, [((0, vue.openBlock)(true), (0, vue.createElementBlock)(vue.Fragment, null, (0, vue.renderList)((0, vue.unref)(styles), (item) => {
+							return (0, vue.openBlock)(), (0, vue.createElementBlock)("option", {
+								key: item,
+								value: item
+							}, (0, vue.toDisplayString)(item) + " · " + (0, vue.toDisplayString)((0, vue.unref)(channelName)(name.value.trim() || "general", channelType.value, item)), 9, _hoisted_82);
+						}), 128))], 512), [[vue.vModelSelect, naming.value]])])) : (0, vue.createCommentVNode)("", true),
 						(0, vue.createElementVNode)("button", {
 							class: "primary",
 							disabled: !name.value.trim()
-						}, "Create " + (0, vue.toDisplayString)(modal.value), 9, _hoisted_73)
+						}, "Create " + (0, vue.toDisplayString)(modal.value), 9, _hoisted_83)
 					], 64)),
-					(0, vue.unref)(error) ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_74, (0, vue.toDisplayString)((0, vue.unref)(error)), 1)) : (0, vue.createCommentVNode)("", true)
-				], 32)) : (0, vue.createCommentVNode)("", true)], 42, _hoisted_55)], 544));
+					(0, vue.unref)(error) ? ((0, vue.openBlock)(), (0, vue.createElementBlock)("div", _hoisted_84, (0, vue.toDisplayString)((0, vue.unref)(error)), 1)) : (0, vue.createCommentVNode)("", true)
+				], 32)) : (0, vue.createCommentVNode)("", true)], 42, _hoisted_60)], 544));
 			};
 		}
 	});

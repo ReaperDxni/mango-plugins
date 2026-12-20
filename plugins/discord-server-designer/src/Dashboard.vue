@@ -3,7 +3,10 @@ import { labels as resourceLabels } from './resourceLabels'
 import { downloadJson } from './download'
 import { computed, nextTick, ref, watch } from 'vue'
 import {
+  PanelsTopLeft,
   Layers,
+  History,
+  ListChecks,
   Menu,
   ChevronDown,
   Plus,
@@ -45,7 +48,9 @@ import Finder from './Finder.vue'
 import { sections, type Module, type Page } from './navigation'
 import WorkspacePanel from './WorkspacePanel.vue'
 import type { Workspace } from './workspace'
-import { create, starter, type Storage } from './projects'
+import SetupPicker from './SetupPicker.vue'
+import { setup, styles, channelName, type Template, type NameStyle } from './setups'
+import { create, type Storage } from './projects'
 import {
   audio,
   format,
@@ -219,7 +224,10 @@ watch(() => props.workspace?.active, active => {
 const title = ref('')
 const name = ref('')
 const serverName = ref('')
-const template = ref('Minimal')
+const template = ref<Template>('Empty')
+const naming = ref<NameStyle>('Plain')
+const blank = computed(() => !config.value.categories.length && !config.value.roles.length)
+const applying = computed(() => modal.value === 'Setups' && blank.value)
 const json = ref('')
 const channelType = ref<Kind>('text')
 const parent = ref('')
@@ -291,7 +299,7 @@ watch(() => current.value?.id, reset)
 watch(
   () => current.value?.config,
   () => {
-    if (modal.value === 'Checkpoints' || modal.value === 'Edit channels' || modal.value === 'Access matrix') close()
+    if (['Setups', 'Checkpoints', 'Edit channels', 'Access matrix'].includes(modal.value)) close()
     if (id.value && !selection.value.item) id.value = ''
   },
 )
@@ -313,7 +321,8 @@ function show(mode: string, heading = mode) {
   serverName.value = ''
   channelType.value = 'text'
   json.value = ''
-  template.value = 'Minimal'
+  template.value = mode === 'Setups' ? 'Gaming' : 'Empty'
+  naming.value = mode === 'Setups' ? 'Emoji' : 'Plain'
   legacy.value = false
   filename.value = 'server-' + crypto.randomUUID() + '.json'
   dialog.value?.showModal()
@@ -375,8 +384,17 @@ function submit() {
   try {
     const value = name.value.trim()
     const mode = modal.value
-    if (mode === 'New project') {
-      add(create(value, starter(serverName.value.trim() || value, template.value)))
+    if (applying.value) {
+      const layout = setup(config.value.server.name, template.value, naming.value)
+      if (!update(draft => {
+        draft.categories = layout.categories
+        draft.roles = layout.roles
+      })) return
+      reset()
+      focusView('.heading h1')
+    } else if (mode === 'New project' || mode === 'Setups') {
+      add(create(value, setup(serverName.value.trim() || value, template.value, naming.value)))
+      navigate('Server design')
     } else if (mode === 'Import configuration') {
       const parsed = parse(json.value, serverName.value.trim() || 'Imported server')
       add(create(value || parsed.server.name, parsed))
@@ -389,7 +407,7 @@ function submit() {
     } else if (mode === 'type') {
       if (!applyType(channelType.value)) return
     } else if (['channel', 'role', 'category'].includes(mode)) {
-      const item = resource(value)
+      const item = resource(mode === 'channel' ? channelName(value, channelType.value, naming.value) : value)
       if (
         !update((d) => {
           if (mode === 'channel')
@@ -607,6 +625,10 @@ watch(root, (el, _, onCleanup) => {
       </div>
       <div class="work-area">
         <div class="admin-menu scroll" role="navigation" aria-label="Designer navigation">
+          <div class="server-card">
+            <Banner />
+            <div class="line"><Orbit /><b>{{ config.server.name }}</b></div>
+          </div>
           <template v-for="group in sections(botVisible)" :key="group.label">
             <small>{{ group.label }}</small>
             <button v-for="item in group.items" :key="item.name" :aria-label="item.name"
@@ -688,6 +710,7 @@ watch(root, (el, _, onCleanup) => {
         </nav>
         <div class="board" :inert="mobile && (sidebar || inspecting)">
           <div class="line tabs">
+            <button class="setup-trigger" aria-label="Setups" title="Setups" @click="show('Setups')"><PanelsTopLeft /><span>Setups</span></button>
             <button class="left-toggle" title="Show server preview" @click="openPreview"><PanelLeft />Preview</button>
             <button
               title="Edit configuration JSON"
@@ -710,22 +733,26 @@ watch(root, (el, _, onCleanup) => {
           </div>
           <div ref="center" class="scroll canvas">
             <div class="line heading">
-              <h1>{{ tab === 'Structure' ? 'Server structure' : 'Server roles' }}</h1>
+              <div class="overview">
+                <h1>{{ tab === 'Structure' ? 'Server structure' : 'Server roles' }}</h1>
+                <div v-if="tab === 'Structure'" class="line stats">
+                  <Folder />{{ quantity(categories.length, 'category', 'categories') }} <i /> <Hash />{{
+                    quantity(count, 'channel')
+                  }}
+                  <i /> <Shield />{{ quantity(config.roles.length, 'role') }}
+                </div>
+              </div>
+              <div class="line tools">
+                <button @click="show('Checkpoints')"><History />Checkpoints</button>
+                <button @click="show('Access matrix')"><Shield />Access matrix</button>
+                <button v-if="tab==='Structure' && count" @click="show('Edit channels')"><ListChecks />Edit channels</button>
+              </div>
               <span class="space" />
-              <button class="outline" @click="show('Checkpoints')">Checkpoints</button>
-              <button class="outline" @click="show('Access matrix')"><Shield />Access matrix</button>
               <template v-if="tab==='Structure'">
-                <button v-if="count" class="outline" @click="show('Edit channels')">Edit channels</button>
                 <button class="outline" @click="show('category', 'Add category')"><Plus />Add category</button>
                 <button class="primary" v-if="categories.length" @click="newChannel(selection.category ?? categories[0])"><Plus />Add channel</button>
               </template>
               <button v-else class="primary" @click="show('role', 'Add role')"><Plus />Add role</button>
-            </div>
-            <div v-if="tab === 'Structure'" class="line stats">
-              <Folder />{{ quantity(categories.length, 'category', 'categories') }} <i /> <Hash />{{
-                quantity(count, 'channel')
-              }}
-              <i /> <Shield />{{ quantity(config.roles.length, 'role') }}
             </div>
             <template v-if="tab === 'Structure'">
               <section
@@ -745,6 +772,9 @@ watch(root, (el, _, onCleanup) => {
                     <Folder /><span>{{ c.name }}</span
                     ><small>{{ c.channels.length }}</small>
                   </button>
+                  <button class="access" :class="c.access" title="Edit category access" @click="choose(c.id)">
+                    <component :is="scopes[c.access]" />{{ accessNames[c.access] }}
+                  </button>
                   <button :title="'Create channel in ' + c.name" @click="newChannel(c)"><Plus /></button>
                   <button :title="'Category actions for ' + c.name" @click="actions(c.id)"><Ellipsis /></button>
                 </div>
@@ -760,13 +790,15 @@ watch(root, (el, _, onCleanup) => {
                   <button class="rowname" @click="choose(ch.id)">
                     <component :is="kinds[ch.type]" /><span>{{ ch.name }}</span>
                   </button>
-                  <button class="access" :class="c.access" title="Edit category access" @click="choose(c.id)">
-                    <component :is="scopes[c.access]" />{{ accessNames[c.access] }}
-                  </button>
+                  <small v-if="id === ch.id" class="selected-access" :class="c.access">{{ accessNames[c.access] }}</small>
                   <button :title="'Channel actions for ' + ch.name" @click="actions(ch.id)"><Ellipsis /></button>
                 </div>
               </section>
-              <p v-if="!categories.length">Create your first category to organize text and voice channels.</p>
+              <div v-if="!categories.length" class="blank-setup">
+                <Layers /><h3>Your server has no categories yet</h3>
+                <p v-if="blank">Choose a ready-made layout or add a category above.</p>
+                <button v-if="blank" class="primary" @click="show('Setups')">Browse setups</button>
+              </div>
             </template>
             <template v-else>
               <p>Drag to reorder custom roles. Select a role to rename it. Edit access presets in category settings.</p>
@@ -816,7 +848,7 @@ watch(root, (el, _, onCleanup) => {
       </div>
     </template>
     <p v-else>{{ error || 'Opening local projects…' }}</p>
-    <dialog ref="dialog" :class="{ 'bulk-dialog': modal === 'Edit channels' || modal === 'Access matrix' }" @cancel.prevent="close" :aria-label="title">
+    <dialog ref="dialog" :class="{ 'setup-dialog': modal === 'Setups' || modal === 'New project', 'bulk-dialog': modal === 'Edit channels' || modal === 'Access matrix' }" @cancel.prevent="close" :aria-label="title">
       <form v-if="modal" @submit.prevent="submit">
         <div class="line">
           <h2>{{ title }}</h2>
@@ -840,21 +872,15 @@ watch(root, (el, _, onCleanup) => {
           </button>
           <button type="button" class="primary" @click="show('New project')"><Plus />New project</button>
         </template>
-        <template v-else-if="modal === 'New project'">
-          <label
-            >Project name<input autofocus required v-model="name" maxlength="100" placeholder="My community"
-          /></label>
-          <label
-            >Server name<input v-model="serverName" maxlength="100" :placeholder="name || 'Defaults to project name'"
-          /></label>
-          <label
-            >Starter template<select v-model="template">
-              <option>Minimal</option>
-              <option>Community</option>
-              <option>Empty</option>
-            </select></label
-          >
-          <button class="primary" :disabled="!name.trim()">Create project</button>
+        <template v-else-if="modal === 'New project' || modal === 'Setups'">
+          <p v-if="applying">Apply a layout to {{ config.server.name }}. You can undo this in one step.</p>
+          <p v-else-if="modal === 'Setups'">This setup creates a separate project. Your current layout stays unchanged.</p>
+          <div v-if="!applying" class="setup-names">
+            <label>Project name<input autofocus required v-model="name" maxlength="100" placeholder="My community" /></label>
+            <label>Server name<input v-model="serverName" maxlength="100" :placeholder="name || 'Defaults to project name'" /></label>
+          </div>
+          <SetupPicker :apply="applying" v-model:template="template" v-model:naming="naming" />
+          <button class="primary" :disabled="!applying && !name.trim()">{{ applying ? 'Apply setup' : 'Create project' }}</button>
         </template>
         <template v-else-if="modal === 'Import configuration' || modal === 'Configuration'">
           <template v-if="modal === 'Import configuration'">
@@ -954,6 +980,11 @@ watch(root, (el, _, onCleanup) => {
               <option v-for="t in types" :key="t" :value="t">{{ labels[t] }}</option>
             </select></label
           >
+          <label v-if="modal === 'channel'">Channel style
+            <select v-model="naming">
+              <option v-for="item in styles" :key="item" :value="item">{{ item }} · {{ channelName(name.trim() || 'general', channelType, item) }}</option>
+            </select>
+          </label>
           <button class="primary" :disabled="!name.trim()">Create {{ modal }}</button>
         </template>
         <div role="alert" v-if="error" class="alert">{{ error }}</div>

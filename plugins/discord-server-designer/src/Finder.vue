@@ -28,6 +28,7 @@ const actions = [
   { name:'Import configuration', icon:Upload, keywords:'importieren' },
   { name:'Export configuration', icon:Download, keywords:'exportieren' },
   { name:'Checkpoints', icon:Folder, keywords:'backup save restore draft sicherung sicherungspunkt wiederherstellen entwurf sichern' },
+  { name:'Setups', icon:Folder, keywords:'templates vorlagen designs emoji symbole stilauswahl' },
   { name:'Edit JSON', icon:Braces, keywords:'configuration' },
 ]
 const categories = computed(() => resourceLabels(props.config.categories))
