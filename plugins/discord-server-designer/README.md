@@ -6,9 +6,19 @@ Plan a Discord server in an offline Mango tab. Create projects, arrange channels
 
 1. In Mango 0.4.2 or newer, open **Settings → Plugins → Browse**. If needed, use **Add repository** with `https://github.com/ReaperDxni/mango-plugins`. Refresh the list and choose **Install** on **Discord Server Designer**. For local development, use **Add local folder** and select the folder containing this README and `mango-plugin.json`.
 2. Open a Mango project. Use the layers icon in the tool strip, run **Open Discord Server Designer** from the command palette or type `/discord-designer` in a chat. The command only opens the tab.
-3. By default, on first launch the designer creates an editable **Orbit Community** example. Use **+** beside the project selector for a separate project. Choose Minimal, Community or Empty. The selector also lets you duplicate a project.
+3. By default, on first launch the designer creates an editable **Orbit Community** example. Use **+** beside the project selector for a separate project. New projects start empty unless you choose a starter template. The selector also lets you duplicate a project.
 
 The checked-in module and stylesheet are ready to use. No package installation or server is needed in Mango.
+
+## Setups and channel styles
+
+Open **Setups** beside Preview, or search for “Vorlagen”. Choose Minimal, Community, Gaming, Creator or Study. Preview the categories, access presets, roles and channels. Switch between Plain, Symbols, Emoji and Framed to see how the names change.
+
+- Use **+ → Empty → Create project** for a blank server. **Browse setups → Apply setup** fills it in one undoable edit and keeps the server name and description.
+- With existing roles or categories, **Setups** creates a separate project. Linked files stay untouched.
+- **Add channel → Channel style** also works for individual channels. The symbols become part of the editable names in exported JSON. The preview shows the local layout. Discord may normalize names.
+
+The browser preview uses Midnight colors. In Mango the designer follows the active appearance.
 
 ## Find your way around (0.5.0)
 
