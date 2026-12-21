@@ -3340,9 +3340,21 @@ export function activate(mango) {
         ])
       }
       const visibleCards = col => {
+        // Only individually displayed chats belong in the selection and command palette.
+        if (col.team?.kind === 'mango' && !view.value.privacy) return []
         if (!col.team || view.value.privacy || focus.value !== 'all' || view.value.query ||
           tagFilter.value || priorityFilter.value || windowFilter.value) return col.cards
         return col.cards.filter(c => ['waiting','finished','error'].includes(c.status))
+      }
+      const runCounts = cards => {
+        const counts = { waiting:0, error:0, finished:0 }
+        for (const { status } of cards) if (Object.hasOwn(counts,status)) counts[status]++
+        const labels = [
+          counts.waiting && counts.waiting + ' waiting',
+          counts.error && counts.error + (counts.error === 1 ? ' error' : ' errors'),
+          counts.finished && counts.finished + ' finished',
+        ].filter(Boolean)
+        return labels.length ? h('span', { class:'mc-run-counts' }, '(' + labels.join(' · ') + ')') : null
       }
       const runCard = col => {
         const { entry, name, state, project } = runLabels.value.get(col.team.id)
@@ -3368,7 +3380,7 @@ export function activate(mango) {
         }
         return h('div', { class:'mc-run-card', key:col.key, 'data-state':entry.run?.archived ? 'archived' : entry.status, onContextmenu:menu }, [
           h('button', { type:'button', class:'mc-team-launch', title, onClick:() => openDashboard(entry) }, [
-            h('span', { class:'mc-run-label' }, [h('span', { class:'mc-pip' }), state]),
+            h('span', { class:'mc-run-label' }, [h('span', { class:'mc-pip' }), state, runCounts(col.cards)]),
             h('strong', { class:'mc-heading' }, name),
             h('span', { class:'mc-run-detail' }, [
               h(Icon,{ icon:'users-round' }), members,
@@ -3401,12 +3413,6 @@ export function activate(mango) {
       }
       const runGroup = teams => {
         const { collapsed, toggle } = foldState('status:orchestrators')
-        // Keep actionable chats reachable independently of the launcher grid.
-        const chats = teams.flatMap(col => {
-          const visible = visibleCards(col)
-          const ids = visible.map(c => c.thread.id)
-          return visible.map(c => card(c,col,ids))
-        })
         return h('section', { class:'mc-group mc-runs', key:'status:orchestrators' }, [
           h('header', { class:'mc-group-head' }, [
             h('button', {
@@ -3416,10 +3422,10 @@ export function activate(mango) {
               h(Icon,{ icon:collapsed || !teams.length ? 'chevron-right' : 'chevron-down' }), h(Icon,{ icon:'network' }),
               'Orchestrators', h('span',{ class:'mc-count' }, String(teams.length)),
             ]),
+            collapsed && runCounts(teams.flatMap(col => col.cards)),
             findRuns(true), findRuns(),
           ]),
           !collapsed && teams.length ? h('div', { class:'mc-cards mc-run-grid' }, teams.map(runCard)) : null,
-          chats.length ? h('div', { class:'mc-cards' }, chats) : null,
         ])
       }
       const boardGroups = shown => {
@@ -5583,7 +5589,7 @@ const MISSION_CSS = `
 .mc-runs .mc-settled-runs::before { content:''; width:1px; height:17px; margin-inline:5px 8px; background:var(--line); }
 .mc .mc-find-runs { justify-content:center; width:28px; }
 .mc :is(.mc-find-runs,.mc-runs-fold,.mc-settled-runs):is(:hover,[aria-haspopup][aria-expanded=true]) { color:var(--accent-ink); }
-.mc-run-grid + .mc-cards { margin-top:var(--mc-spacing); }
+.mc-run-counts { color:var(--fg-muted); font-size:var(--text-xs); font-variant-numeric:tabular-nums; white-space:normal; }
 .mc-run-card { position:relative; min-width:0; border:1px solid var(--line-soft); border-radius:var(--mc-radius); background:var(--bg-panel); }
 .mc-run-card:is(:hover,:focus-within) { border-color:var(--accent-line); background:var(--bg-hover); }
 .mc .mc-team-launch {
@@ -5594,7 +5600,7 @@ const MISSION_CSS = `
 .mc .mc-run-more:hover { background:var(--bg-active); }
 .mc-team-launch strong { font-size:var(--text-lg); font-weight:620; letter-spacing:-.02em; }
 .mc-run-label, .mc-run-detail { display:flex; align-items:center; gap:6px; font-size:var(--text-xs); line-height:1.4; color:var(--fg-subtle); }
-.mc-run-label { color:var(--label,var(--fg-muted)); font-weight:550; padding-right:34px; }
+.mc-run-label { flex-wrap:wrap; color:var(--label,var(--fg-muted)); font-weight:550; padding-right:34px; }
 .mc-run-label .mc-pip { background:var(--dot,var(--ripe-idle)); }
 .mc-run-detail span { margin-left:auto; font-variant-numeric:tabular-nums; }
 .mc-run-card[data-state="running"] { --dot:var(--ripe-running); --label:var(--ripe-running-fg); }

@@ -1163,7 +1163,8 @@ test('Status shows one launcher per synced running team even without loaded work
   }
   assert.match(rows[2].props.title,/Read-only/)
   assert.equal(b.find(n => n.props?.class === 'mc-meter' && n.props.key === 'all').children[1].children,'2')
-  assert.ok(b.find(n => n.props?.role === 'button' && n.props.key === 'a'))
+  assert.equal(b.find(hasClass('mc-run-counts'),rows[0]).children,'(1 error)')
+  assert.ok(!b.find(n => n.props?.role === 'button' && n.props.key === 'a'))
   b.query().onInput({target:{value:'Design'}})
   assert.equal(launchers(b).length,1)
   launchers(b)[0].props.onClick()
@@ -1326,7 +1327,23 @@ test('settling from a team tab preserves the tab and favorites but hides the tea
   assert.deepEqual(b.calls,[])
 })
 
-test('one collapsible grid disambiguates teams and keeps actionable chats visible when folded', t => {
+test('orchestrator tiles count unread results per run and keep full chats inside the team', async t => {
+  const runs = [mangoRun('one','Build',{lead:'a',worker:'b',review:'c'}), mangoRun('two','Ship',{lead:'d'})]
+  const finished = id => ({ id, status:'done', seen:false, messages:[{role:'agent',outcome:'done'}] })
+  const b = await runBoards(t,runs,[finished('a'),finished('b'),{id:'c',status:'waiting'},finished('d'),finished('personal')])
+  const counts = () => b.all(hasClass('mc-run-counts')).map(n => n.children)
+  assert.deepEqual(counts(),['(1 waiting · 2 finished)','(1 finished)'])
+  assert.ok(b.card('personal'))
+  assert.ok(!b.card('a') && !b.card('b') && !b.card('c') && !b.card('d'))
+  b.query().onInput({target:{value:'a'}})
+  assert.ok(!b.card('a'))
+  b.query().onInput({target:{value:''}})
+  b.find(hasClass('mc-team-launch')).props.onClick()
+  assert.ok(b.card('a') && b.card('b') && b.card('c'))
+  assert.ok(!b.card('d'))
+})
+
+test('one collapsible grid disambiguates teams and summarizes team chats even when folded', t => {
   const runs = [mangoRun('one','Build',{lead:'a'},'/alpha'),mangoRun('two','Build',{},'/beta')]
   const state = {
     threads:[{id:'a',title:'Lead',projectPath:'/alpha',status:'error',agent:'codex',messages:[]}],
@@ -1341,7 +1358,8 @@ test('one collapsible grid disambiguates teams and keeps actionable chats visibl
   const toggle = () => b.find(hasClass('mc-runs-fold')).props.onClick()
   toggle()
   assert.equal(b.all(hasClass('mc-team-launch')).length,0)
-  assert.ok(b.find(n=>n.props?.key==='a' && n.props.role==='button'))
+  assert.ok(!b.find(n=>n.props?.key==='a' && n.props.role==='button'))
+  assert.equal(b.find(hasClass('mc-run-counts')).children,'(1 error)')
   assert.equal(board(state,['/alpha','/beta']).find(hasClass('mc-runs-fold')).props['aria-expanded'],'false')
   b.query().onInput({target:{value:'Build'}})
   assert.equal(b.all(hasClass('mc-team-launch')).length,2)
