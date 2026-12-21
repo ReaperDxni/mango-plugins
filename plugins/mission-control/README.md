@@ -13,7 +13,7 @@ A board of every agent chat in every open project. Each card is one chat and sho
 
 ## Orchestrator cards in 1.7.1
 
-Under **All chats → Status**, each Mango orchestrator has one card with its status, member count and phase progress. Select a card to open its own Mission Control. Collapse **Orchestrators** to make room for chats. Requests, errors and unread results remain visible below the group.
+Under **All chats → Status**, each Mango orchestrator has one card with its status, member count and phase progress. Select a card to open its own Mission Control. Collapse **Orchestrators** to make room for chats. Each card counts pending requests, errors and unread results beside the run status. The collapsed group shows their combined counts.
 
 Use the magnifying glass in the group heading to search all runs, including archived ones. On a team board it sits next to **← All chats**. In Project or Agent view, open **Board options** to find it.
 
@@ -64,7 +64,7 @@ The board includes available idle persona chats for that run. Other closed-proje
 
 ## Team boards
 
-In **Status**, select an orchestrator card to open its own Mission Control tab. Mango groups persona chats such as Lead, Backend and Frontend by run ID. Mission Control also recognizes its own missions. The main board keeps requests, errors and unread results visible under the team cards.
+In **Status**, select an orchestrator card to open its own Mission Control tab. Mango groups persona chats such as Lead, Backend and Frontend by run ID. Mission Control also recognizes its own missions. Open the orchestrator card to read results or respond to requests in individual chats.
 
 - Select **Provider-managed team** on a chat to open its board. **← All chats** returns to the main board.
 - Each team board shows only that team's chats, including sub-agents and earlier mission attempts. Search, status counts, usage, groupings and bulk actions work within that team. Clearing filters stays on the team. Each board remembers its filters and grouping during the session.
