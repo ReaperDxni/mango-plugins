@@ -3997,19 +3997,20 @@ export function activate(mango) {
   })
   mango.ui.statusItems.register({
     id: 'summary',
-    location: 'titlebar',
+    location: 'project',
     icon: 'layout-dashboard',
     text: () => {
       const t = tally(threads())
-      if (t.waiting) return `${t.waiting} need you`
-      return t.running ? `${t.running} running` : t.queued ? `${t.queued} queued` : ''
+      if (t.waiting) return `Mission Control · ${t.waiting} need you`
+      if (t.running) return `Mission Control · ${t.running} running`
+      if (t.queued) return `Mission Control · ${t.queued} queued`
+      return 'Mission Control'
     },
     tooltip: () => {
       const t = tally(threads())
       return `${t.running} running, ${t.queued} queued, ${t.waiting} need you, ${t.error} failed. Open Mission Control.`
     },
     onClick: openBoard,
-    when: () => tally(threads()).total > 0,
   })
   mango.chat.slashCommands.register({
     name: 'mission',

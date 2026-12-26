@@ -11,6 +11,8 @@ A board of every agent chat in every open project. Each card is one chat and sho
 
 *Sample run in a browser preview with simulated Mango data.*
 
+Click **Mission Control** beside the worktree controls to open the board, even with no chats. On narrow windows, look for the dashboard icon.
+
 ## Orchestrator cards in 1.7.1
 
 Under **All chats → Status**, each Mango orchestrator has one card with its status, member count and phase progress. Select a card to open its own Mission Control. Collapse **Orchestrators** to make room for chats. Each card counts pending requests, errors and unread results beside the run status. The collapsed group shows their combined counts.

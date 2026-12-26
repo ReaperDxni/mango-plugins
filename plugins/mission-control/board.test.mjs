@@ -7,7 +7,7 @@ function board(state, projects = ['/a', '/b']) {
   const noop = () => {}
   const registry = { register: noop }
   const views = new Map(), opened = [], tabs = new Map()
-  let menu, agentEvent, statusEvent, endEvent
+  let summary, menu, agentEvent, statusEvent, endEvent
   const warnings = []
   activate({
     vue: {
@@ -31,7 +31,7 @@ function board(state, projects = ['/a', '/b']) {
           render = tabs.get(options.key)
         },
       },
-      navItems: registry, statusItems: registry, contextMenu: (_, items) => { menu = items },
+      navItems: registry, statusItems: { register: item => { summary = item } }, contextMenu: (_, items) => { menu = items },
       prompt: async () => state.name, confirm: async () => state.confirm, toast: note => warnings.push(note),
     },
   })
@@ -63,8 +63,20 @@ function board(state, projects = ['/a', '/b']) {
     assert.ok(stopped, label + ' must not bubble to the chat')
     return menu
   }
-  return { select, options, click, query, cardAction, warnings, opened, views, tabs, all, menu: () => menu, find, agentEvent, statusEvent, endEvent }
+  return { summary, select, options, click, query, cardAction, warnings, opened, views, tabs, all, menu: () => menu, find, agentEvent, statusEvent, endEvent }
 }
+
+test('Mission Control opens from the project bar even without chats', () => {
+  const state = { threads: [] }
+  const { summary, opened } = board(state)
+  assert.equal(summary.location, 'project')
+  assert.ok(summary.when?.() ?? true)
+  assert.equal(summary.text(), 'Mission Control')
+  summary.onClick()
+  assert.equal(opened[0].id, 'board')
+  state.threads.push({ id: 'one', status: 'running', projectPath: '/a', messages: [] })
+  assert.equal(summary.text(), 'Mission Control · 1 running')
+})
 
 test('a folded project links to its running missions and keeps the original chat count', async t => {
   const missions = ['North', 'South'].map(id => ({
