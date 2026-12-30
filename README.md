@@ -2,41 +2,33 @@
 
 <div align="center">
 
-**Three plugins for [Mango](https://github.com/ReaperMaga/mango) 0.4.2+** · No build required
+**[Mango](https://github.com/ReaperMaga/mango) 0.4.2+** · No build required
 
-[Install](#installation) &nbsp; · &nbsp; [Develop](#development) &nbsp; · &nbsp; [Mango docs](https://reapermaga.github.io/mango/)
+[Install](#installation) · [Develop](#development) · [Mango docs](https://reapermaga.github.io/mango/)
 
 </div>
 
-<table>
-  <tr>
-    <td width="32%">
-      <a href="plugins/mission-control/screenshot.png"><img src="plugins/mission-control/screenshot.png" alt="Mission Control board with three teams and their progress"></a>
-    </td>
-    <td>
-      <h3><a href="plugins/mission-control/">Mission Control</a></h3>
-      <p>Track agents across projects on one board. Approve commands and answer questions without switching chats.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="32%">
-      <a href="plugins/flight-recorder/screenshot.png"><img src="plugins/flight-recorder/screenshot.png" alt="Flight Recorder showing a prompt, the agent’s reply and the files changed"></a>
-    </td>
-    <td>
-      <h3><a href="plugins/flight-recorder/">Flight Recorder</a></h3>
-      <p>Replay prompts, review file changes and compare screenshots. Copy selected turns as a Markdown handoff.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="32%">
-      <a href="assets/discord-server-designer.png"><img src="assets/discord-server-designer.png" alt="Discord Server Designer with the Orbit Community channel list and settings"></a>
-    </td>
-    <td>
-      <h3><a href="plugins/discord-server-designer/">Discord Server Designer</a></h3>
-      <p>Design a Discord server offline. Arrange channels, check role permissions and export your layout as JSON.</p>
-    </td>
-  </tr>
-</table>
+- **[Mission Control](#mission-control)** for live agent status
+- **[Flight Recorder](#flight-recorder)** for chat history
+- **[Discord Server Designer](#discord-server-designer)** for server layouts
+
+## [Mission Control](plugins/mission-control/)
+
+Track agents across projects. Approve commands and answer questions from one board.
+
+[![Mission Control board with three teams and their progress](plugins/mission-control/screenshot.png)](plugins/mission-control/screenshot.png)
+
+## [Flight Recorder](plugins/flight-recorder/)
+
+Replay prompts, review file changes and compare screenshots. Copy selected turns as a Markdown handoff.
+
+[![Flight Recorder showing a prompt, the agent’s reply and the files changed](plugins/flight-recorder/screenshot.png)](plugins/flight-recorder/screenshot.png)
+
+## [Discord Server Designer](plugins/discord-server-designer/)
+
+Arrange channels and check role permissions offline. Export your server layout as JSON.
+
+[![Discord Server Designer with the Orbit Community channel list and settings](assets/discord-server-designer.png)](assets/discord-server-designer.png)
 
 ## Installation
 
