@@ -1,3 +1,4 @@
+import {validateStudio} from './studio.ts'
 import { autoLinkTarget, baseline, loadFile, type Link, type Workspace } from './workspace'
 import { computed, onMounted, onUnmounted, ref, shallowRef, triggerRef } from 'vue'
 import { create, session, starter, type Project, type Storage } from './projects'
@@ -16,12 +17,14 @@ export function useEditor(store: Storage, workspace?: Workspace) {
   const current = computed(() => active.value?.value)
   const config = computed(() => current.value!.config)
   const projects = computed(() => {
-    if (!current.value) return []
+    if (!active.value) return []
     return [...sessions.values()].map((s) => s.value)
   })
   const saving = computed(() => status.value.get(current.value?.id ?? '') ?? 'Saved locally')
   function persist() {
-    const s = active.value!
+    persistSession(active.value!)
+  }
+  function persistSession(s: Session) {
     const snapshot = s.value
     status.value.set(snapshot.id, 'Saving…')
     s.save()
@@ -30,6 +33,7 @@ export function useEditor(store: Storage, workspace?: Workspace) {
       })
       .catch(() => {
         if (s.value === snapshot) status.value.set(snapshot.id, 'Not saved')
+        if (s !== active.value && snapshot.template) error.value = 'Template save failed. Open the template project to retry.'
       })
     triggerRef(active)
   }
@@ -41,10 +45,11 @@ export function useEditor(store: Storage, workspace?: Workspace) {
       error.value = 'Could not remember the last project.'
     }
   }
-  function add(project: Project) {
-    sessions.set(project.id, session(store, { project, revision: 0 }))
-    select(project.id)
-    persist()
+  function add(project: Project, open = true) {
+    const created = session(store, { project, revision: 0 })
+    sessions.set(project.id, created)
+    if (open) select(project.id)
+    persistSession(created)
   }
   function update(mutator: (draft: Config) => void, name?: string) {
     error.value = ''
@@ -99,6 +104,7 @@ export function useEditor(store: Storage, workspace?: Workspace) {
       const entries = await store.load()
       for (const entry of entries) {
         entry.project.config = validate(entry.project.config)
+        if(entry.project.studio) entry.project.studio=validateStudio(entry.project.studio)
         sessions.set(entry.project.id, session(store, entry))
       }
       if (closed) return

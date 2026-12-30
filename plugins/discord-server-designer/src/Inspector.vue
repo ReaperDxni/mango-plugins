@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLocale } from './locale'
 import { labels as resourceLabels } from './resourceLabels'
 import { computed } from 'vue'
 import {
@@ -17,13 +18,14 @@ import {
 import { audio, types, access, type Channel, type Config, type Kind } from './model.ts'
 import { labels, kinds, scopes, accessNames } from './icons'
 import { find, move } from './structure.ts'
+const tr = useLocale()
 const props = defineProps<{
   config: Config
   id: string
   project: string
   update: (edit: (draft: Config) => void, name?: string) => boolean
 }>()
-const emit = defineEmits(['close', 'duplicate', 'delete', 'select', 'type'])
+const emit = defineEmits(['category-style','design','studio','close', 'duplicate', 'delete', 'select', 'type'])
 const selected = computed(() => find(props.config, props.id))
 const cat = computed(() => selected.value.category)
 const categoryOptions = computed(() => resourceLabels(props.config.categories))
@@ -59,17 +61,17 @@ function changeType(e: Event) {
 <template>
   <aside class="inspector">
     <div class="line panel-title">
-      <SlidersHorizontal /> Inspector <span class="space" />
-      <button title="Close inspector" @click="emit('close')"><X /></button>
+      <SlidersHorizontal /> {{ tr('Inspector') }} <span class="space" />
+      <button :title="tr('Close inspector')" @click="emit('close')"><X /></button>
     </div>
     <div class="fields scroll">
       <template v-if="selected.item">
         <h3>
           <component :is="ch ? kinds[ch.type] : cat ? Folder : Shield" />
-          {{ ch ? 'Channel settings' : cat ? 'Category settings' : 'Role settings' }}
+          {{ tr(ch ? 'Channel settings' : cat ? 'Category settings' : 'Role settings') }}
         </h3>
         <label
-          >{{ ch ? 'Channel' : cat ? 'Category' : 'Role' }} name
+          >{{ tr(ch ? 'Channel name' : cat ? 'Category name' : 'Role name') }}
           <input
             :value="selected.item.name"
             maxlength="100"
@@ -78,17 +80,18 @@ function changeType(e: Event) {
           />
         </label>
         <template v-if="ch && cat">
+          <button class="outline design-trigger" @click="emit('design')">{{ tr('✦ Format channel name') }}</button>
           <label
-            >Channel type
+            >{{ tr('Channel type') }}
             <span class="select"
               ><component :is="kinds[ch.type]" />
               <select :value="ch.type" @change="changeType">
-                <option v-for="kind in types" :key="kind" :value="kind">{{ labels[kind] }}</option></select
+                <option v-for="kind in types" :key="kind" :value="kind">{{ tr(labels[kind]) }}</option></select
               ><ChevronDown />
             </span>
           </label>
           <label
-            >Category
+            >{{ tr('Category') }}
             <span class="select"
               ><Folder />
               <select :value="cat.id" @change="relocate(500, value($event))">
@@ -98,20 +101,20 @@ function changeType(e: Event) {
           </label>
           <label v-if="!audio(ch.type)">
             <span class="line"
-              >Topic<span class="space" /><small
+              >{{ tr('Topic') }}<span class="space" /><small
                 >{{ ch.topic?.length ?? 0 }}/{{ ch.type === 'forum' ? 4096 : 1024 }}</small
               ></span
             >
             <textarea
               rows="3"
-              placeholder="Add a channel topic"
+              :placeholder="tr('Add a channel topic')"
               :maxlength="ch.type === 'forum' ? 4096 : 1024"
               :value="ch.topic"
               @change="setting('topic', value($event))"
             />
           </label>
           <label v-else
-            >User limit (0 for unlimited)
+            >{{ tr('User limit (0 for unlimited)') }}
             <input
               type="number"
               min="0"
@@ -121,32 +124,33 @@ function changeType(e: Event) {
             />
           </label>
           <label
-            >Slowmode
+            >{{ tr('Slowmode') }}
             <span class="select"
               ><Clock3 />
               <select :value="ch.slowmode ?? 0" @change="setting('slowmode', Number(value($event)))">
                 <option v-for="n in seconds" :key="n" :value="n">
-                  {{ !n ? 'Off' : n % 3600 === 0 ? n / 3600 + ' h' : n % 60 === 0 ? n / 60 + ' min' : n + ' s' }}
+                  {{ !n ? tr('Off') : n % 3600 === 0 ? n / 3600 + ' h' : n % 60 === 0 ? n / 60 + ' min' : n + ' s' }}
                 </option></select
               ><ChevronDown />
             </span>
           </label>
           <label class="line"
-            >Age-restricted channel<span class="space" /><input
+            >{{ tr('Age-restricted channel') }}<span class="space" /><input
               type="checkbox"
               class="switch"
               :checked="ch.nsfw"
               @change="setting('nsfw', !ch.nsfw)"
           /></label>
           <div class="divider" />
-          <h3><Shield />Permissions</h3>
-          <button class="inherit" title="Edit category access" @click="emit('select', cat.id)">
-            <Link2 />Synced with category<span class="space" /><component :is="scopes[cat.access]" />
+          <h3><Shield />{{ tr('Permissions') }}</h3>
+          <button class="inherit" :title="tr('Edit category access')" @click="emit('select', cat.id)">
+            <Link2 />{{ tr('Synced with category') }}<span class="space" /><component :is="scopes[cat.access]" />
           </button>
         </template>
         <template v-else-if="cat">
+          <button class="outline design-trigger" @click="emit('category-style')">{{ tr('✦ Format category name') }}</button>
           <label
-            >Access preset
+            >{{ tr('Access preset') }}
             <span class="select"
               ><component :is="scopes[cat.access]" />
               <select
@@ -154,22 +158,22 @@ function changeType(e: Event) {
                 @change="(e) => edit((s) => (s.category!.access = value(e) as typeof cat.access))"
               >
                 <option v-for="preset in access" :key="preset" :value="preset">
-                  {{ accessNames[preset] }}
+                  {{ tr(accessNames[preset]) }}
                 </option></select
               ><ChevronDown />
             </span>
           </label>
           <p>
             {{
-              cat.access === 'private'
+              tr(cat.access === 'private'
                 ? 'Only selected roles should see these channels.'
                 : cat.access === 'announcements'
                   ? 'Everyone can read. Selected roles can post.'
-                  : 'Open to everyone. Role selections are inactive.'
+                  : 'Open to everyone. Role selections are inactive.')
             }}
           </p>
-          <h3><Shield />Assigned roles</h3>
-          <p v-if="!config.roles.length">Create roles in the Roles tab.</p>
+          <h3><Shield />{{ tr('Assigned roles') }}</h3>
+          <p v-if="!config.roles.length">{{ tr('Create roles in the Roles tab.') }}</p>
           <label v-for="r in config.roles" :key="r.id" class="line">
             <input
               type="checkbox"
@@ -183,24 +187,26 @@ function changeType(e: Event) {
             />{{ r.name }}
           </label>
         </template>
-        <p v-else>Referenced by {{ config.categories.filter((c) => c.roles.includes(id)).length }} category presets.</p>
+        <button v-else class="outline" @click="emit('studio')">{{ tr('Role color & display') }}</button>
+        <p v-if="selected.role">{{ tr('Referenced by') }} {{ config.categories.filter((c) => c.roles.includes(id)).length }} {{ tr('category presets.') }}</p>
         <div class="divider" />
         <div class="line">
-          Position {{ position + 1 }} of {{ list.length }}<span class="space" />
-          <button title="Move up" :disabled="position < 1" @click="relocate(position - 1)"><ArrowUp /></button>
-          <button title="Move down" :disabled="position === list.length - 1" @click="relocate(position + 1)">
+          Position {{ position + 1 }} {{ tr('of') }} {{ list.length }}<span class="space" />
+          <button :title="tr('Move up')" :disabled="position < 1" @click="relocate(position - 1)"><ArrowUp /></button>
+          <button :title="tr('Move down')" :disabled="position === list.length - 1" @click="relocate(position + 1)">
             <ArrowDown />
           </button>
         </div>
         <div class="line">
-          <button class="outline" @click="emit('duplicate')"><Copy />Duplicate</button>
-          <button class="danger" @click="emit('delete')"><Trash2 />Delete</button>
+          <button class="outline" @click="emit('duplicate')"><Copy />{{ tr('Duplicate') }}</button>
+          <button class="danger" @click="emit('delete')"><Trash2 />{{ tr('Delete') }}</button>
         </div>
       </template>
       <template v-else>
-        <h3>Server settings</h3>
+        <h3>{{ tr('Server settings') }}</h3>
+        <button class="outline" @click="emit('studio')">{{ tr('Icon, banner & messages') }}</button>
         <label
-          >Project name<input
+          >{{ tr('Project name') }}<input
             :value="project"
             maxlength="100"
             @change="
@@ -209,20 +215,20 @@ function changeType(e: Event) {
             "
         /></label>
         <label
-          >Server name<input
+          >{{ tr('Server name') }}<input
             :value="config.server.name"
             maxlength="100"
             @change="(e) => update((d) => (d.server.name = value(e).trim()))"
         /></label>
         <label
-          >Description<textarea
+          >{{ tr('Description') }}<textarea
             :value="config.server.description"
             rows="5"
             maxlength="1000"
             @change="(e) => update((d) => (d.server.description = value(e)))"
           />
         </label>
-        <p>Project names stay on this device. Server details are included in version 1 JSON.</p>
+        <p>{{ tr('Project names stay on this device. Server details are included in version 1 JSON.') }}</p>
       </template>
     </div>
   </aside>

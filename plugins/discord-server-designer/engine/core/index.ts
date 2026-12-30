@@ -1,3 +1,6 @@
 export { readJson, v1Schema, type Config } from './schema.ts'
 export { SetupError } from './errors.ts'
 export type { BotConfig, BotModuleId } from './bot.ts'
+export type {Channel, Category} from './schema.ts'
+export {parseExtensions, requireExtensionWrite, ModuleDisabled, type Extensions} from './bot.ts'
+export * from './self-roles.ts'

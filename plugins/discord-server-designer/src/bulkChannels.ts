@@ -1,6 +1,7 @@
+import {baseName, formatName, type Format} from './channelDesign.ts'
 import { InputError, validate, type Channel, type Config } from './model.ts'
 
-export type BulkChannelChanges = { categoryId?: string; slowmode?: number; nsfw?: boolean }
+export type BulkChannelChanges = { categoryId?: string; slowmode?: number; nsfw?: boolean; naming?: Format & {strip:boolean} }
 
 export function previewChannelChanges(config: Config, ids: readonly string[], changes: BulkChannelChanges) {
   if (!Array.isArray(ids) || !ids.length) throw new InputError('Select at least one channel.')
@@ -17,6 +18,7 @@ export function previewChannelChanges(config: Config, ids: readonly string[], ch
   if (categoryId !== undefined && !target) throw new InputError('Choose an existing destination category.')
 
   const changedIds: string[] = []
+  let index = 0
   const moved: Channel[] = []
   for (const category of draft.categories) {
     const kept: Channel[] = []
@@ -25,12 +27,15 @@ export function previewChannelChanges(config: Config, ids: readonly string[], ch
         kept.push(channel)
         continue
       }
+      const before = channel.name
+      if (changes.naming) channel.name = formatName(changes.naming.strip ? baseName(before, changes.naming) : before,
+        channel.type, changes.naming, ++index)
       const moving = target !== undefined && category !== target
       const changeSlowmode = slowmode !== undefined && slowmode !== (channel.slowmode ?? 0)
       const changeAge = nsfw !== undefined && nsfw !== (channel.nsfw ?? false)
       if (changeSlowmode) channel.slowmode = slowmode
       if (changeAge) channel.nsfw = nsfw
-      if (moving || changeSlowmode || changeAge) changedIds.push(channel.id)
+      if (channel.name !== before || moving || changeSlowmode || changeAge) changedIds.push(channel.id)
       if (moving) moved.push(channel)
       else kept.push(channel)
     }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLocale } from './locale'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import {
   Link2,
@@ -18,6 +19,7 @@ import { baseline, compare, loadFile, summary, type Link, type Workspace } from 
 import { format, InputError, type Config } from './model'
 import { create, type Project } from './projects'
 
+const tr = useLocale()
 const props = defineProps<{
   workspace: Workspace
   current: Project
@@ -272,25 +274,25 @@ defineExpose({ show })
   <button
     class="outline workspace-trigger"
     :class="{ warn: link && (error || state === 'conflict' || state === 'incoming'), linked: state === 'synced' }"
-    :title="link ? label + ' · ' + link.path : 'Link a workspace file'"
-    :aria-label="label"
+    :title="link ? tr(label) + ' · ' + link.path : tr('Link a workspace file')"
+    :aria-label="tr(label)"
     @click="show"
   >
-    <component :is="link && (error || state === 'conflict') ? TriangleAlert : Link2" /><span>{{ label }}</span>
+    <component :is="link && (error || state === 'conflict') ? TriangleAlert : Link2" /><span>{{ tr(label) }}</span>
   </button>
   <dialog
     ref="dialog"
     class="workspace-dialog"
     :class="{ wide: !!review && state !== 'synced' }"
-    aria-label="Workspace file"
+    :aria-label="tr('Workspace file')"
     @keydown.stop
     @cancel.prevent="close"
   >
     <div v-if="screen" class="workspace-body">
       <div class="line">
         <Link2 />
-        <h2>Workspace file</h2>
-        <span class="space" /><button title="Close workspace" :disabled="busy" @click="close"><X /></button>
+        <h2>{{ tr('Workspace file') }}</h2>
+        <span class="space" /><button :title="tr('Close workspace')" :disabled="busy" @click="close"><X /></button>
       </div>
       <p class="workspace-path">
         {{ screen === 'pick' ? workspace.root : (link?.root ?? workspace.root)
@@ -298,73 +300,71 @@ defineExpose({ show })
       </p>
       <template v-if="!link || screen === 'pick'">
         <template v-if="screen === 'pick'">
-          <h3>Open a linked project</h3>
+          <h3>{{ tr('Open a linked project') }}</h3>
           <p>
-            Choose version 1 or legacy JSON. Each file opens in its own project. File updates are read automatically.
-            Writing requires review.
+            {{ tr('Choose version 1 or legacy JSON. Each file opens in its own project. File updates are read automatically. Writing requires review.') }}
           </p>
           <div class="workspace-list scroll">
             <button v-if="folder" :disabled="busy" @click="browse(folder.split('/').slice(0, -1).join('/'))">
-              <ArrowUp />Parent folder
+              <ArrowUp />{{ tr('Parent folder') }}
             </button>
             <button v-for="entry in files" :key="entry.name" :disabled="busy" @click="pick(entry.name, entry.isDir)">
               <component :is="entry.isDir ? Folder : FileJson" /><span>{{ entry.name }}</span>
             </button>
-            <p v-if="!files.length && !busy">No JSON files or folders here.</p>
+            <p v-if="!files.length && !busy">{{ tr('No JSON files or folders here.') }}</p>
           </div>
           <template v-if="!link">
             <div class="divider" />
-            <h3>Link this draft</h3>
-            <p>Create a new version 1 file for {{ current.name }} in the project root.</p>
-            <button class="primary" :disabled="busy || !saved" @click="prepare"><FilePlus2 />Create linked file</button>
+            <h3>{{ tr('Link this draft') }}</h3>
+            <p>{{ tr('Create a new version 1 file for') }} {{ current.name }} {{ tr('in the project root.') }}</p>
+            <button class="primary" :disabled="busy || !saved" @click="prepare"><FilePlus2 />{{ tr('Create linked file') }}</button>
           </template>
         </template>
         <template v-else>
-          <p>Create {{ candidate }} at the project root? The file will contain this configuration.</p>
-          <textarea class="code" readonly rows="10" aria-label="New file preview" :value="format(current.config)" />
-          <button class="primary" :disabled="busy || !saved" @click="createFile">Create and link</button>
+          <p>{{ tr('Create') }} {{ candidate }} {{ tr('at the project root? The file will contain this configuration.') }}</p>
+          <textarea class="code" readonly rows="10" :aria-label="tr('New file preview')" :value="format(current.config)" />
+          <button class="primary" :disabled="busy || !saved" @click="createFile">{{ tr('Create and link') }}</button>
         </template>
       </template>
       <template v-else-if="screen === 'unlink'">
-        <p>Stop syncing this project? Your local draft and the workspace file will both be kept.</p>
-        <button class="outline" @click="unlink">Unlink and keep draft</button>
+        <p>{{ tr('Stop syncing this project? Your local draft and the workspace file will both be kept.') }}</p>
+        <button class="outline" @click="unlink">{{ tr('Unlink and keep draft') }}</button>
       </template>
       <template v-else-if="screen === 'discard'">
-        <p>Replace your draft with the reviewed file version? You can undo this during the current session.</p>
-        <button class="outline" @click="useDisk">Replace local draft</button>
+        <p>{{ tr('Replace your draft with the reviewed file version? You can undo this during the current session.') }}</p>
+        <button class="outline" @click="useDisk">{{ tr('Replace local draft') }}</button>
       </template>
       <template v-else-if="screen === 'prompt'">
-        <label>Copy this request into a Mango chat<textarea class="code" readonly :value="prompt" rows="9" /></label>
+        <label>{{ tr('Copy this request into a Mango chat') }}<textarea class="code" readonly :value="prompt" rows="9" /></label>
       </template>
       <template v-else>
-        <p v-if="foreign">Open this file's Mango project to resume syncing. Your draft is still available.</p>
+        <p v-if="foreign">{{ tr('Open this file\'s Mango project to resume syncing. Your draft is still available.') }}</p>
         <template v-else>
           <div class="line">
             <b>{{ link.legacy ? 'Legacy JSON' : 'Version 1 JSON' }}</b>
             <span class="space" />
-            <button class="outline" :disabled="checking || busy" @click="refresh()"><RefreshCw />Refresh</button>
+            <button class="outline" :disabled="checking || busy" @click="refresh()"><RefreshCw />{{ tr('Refresh') }}</button>
           </div>
           <p v-if="link.legacy">
-            Legacy files omit server names and IDs. Unsupported settings block saving. Export version 1 to keep them.
+            {{ tr('Legacy files omit server names and IDs. Unsupported settings block saving. Export version 1 to keep them.') }}
           </p>
-          <div v-if="state === 'synced'" class="line valid"><CircleCheck />Draft matches the file.</div>
+          <div v-if="state === 'synced'" class="line valid"><CircleCheck />{{ tr('Draft matches the file.') }}</div>
           <template v-else-if="review">
             <p v-if="state === 'conflict'" class="alert" role="alert">
-              Both the file and your draft changed. Saving is blocked. Export or unlink to keep the draft, or use the
-              file version.
+              {{ tr('Both the file and your draft changed. Saving is blocked. Export or unlink to keep the draft, or use the file version.') }}
             </p>
-            <p v-else-if="state === 'incoming'">The file has changes. Review them before replacing your draft.</p>
-            <p v-else>Saving replaces the linked file with the proposed JSON.</p>
+            <p v-else-if="state === 'incoming'">{{ tr('The file has changes. Review them before replacing your draft.') }}</p>
+            <p v-else>{{ tr('Saving replaces the linked file with the proposed JSON.') }}</p>
             <details v-if="changes.length" open class="workspace-summary">
-              <summary>File → local draft ({{ changes.length }})</summary>
+              <summary>{{ tr('File → local draft (') }}{{ changes.length }})</summary>
               <ul class="scroll">
                 <li v-for="(change, index) in changes" :key="index">{{ change }}</li>
               </ul>
             </details>
             <div class="workspace-compare">
-              <label>Current file<textarea readonly class="code" rows="13" :value="review.text" /></label>
+              <label>{{ tr('Current file') }}<textarea readonly class="code" rows="13" :value="review.text" /></label>
               <label
-                >Local draft<textarea
+                >{{ tr('Local draft') }}<textarea
                   readonly
                   class="code"
                   rows="13"
@@ -375,7 +375,7 @@ defineExpose({ show })
             <p v-if="review.reason" class="alert" role="alert">{{ review.reason }}</p>
             <div class="line workspace-tools">
               <button class="outline" :disabled="busy || checking || !saved" @click="screen = 'discard'">
-                Use file version
+                {{ tr('Use file version') }}
               </button>
               <span class="space" />
               <button
@@ -384,20 +384,20 @@ defineExpose({ show })
                 :disabled="busy || checking || !saved"
                 @click="save"
               >
-                Save reviewed changes
+                {{ tr('Save reviewed changes') }}
               </button>
             </div>
           </template>
           <div class="divider" />
           <div v-if="review" class="line workspace-tools">
-            <button :disabled="busy" @click="openFile"><FilePenLine />Open in Mango</button>
-            <button v-if="state === 'synced'" :disabled="busy" @click="copyPrompt"><Copy />Copy agent prompt</button>
+            <button :disabled="busy" @click="openFile"><FilePenLine />{{ tr('Open in Mango') }}</button>
+            <button v-if="state === 'synced'" :disabled="busy" @click="copyPrompt"><Copy />{{ tr('Copy agent prompt') }}</button>
           </div>
         </template>
-        <button :disabled="busy" @click="anotherFile"><Folder />Open another file</button>
-        <button :disabled="busy" @click="screen = 'unlink'"><Unlink />Unlink file</button>
+        <button :disabled="busy" @click="anotherFile"><Folder />{{ tr('Open another file') }}</button>
+        <button :disabled="busy" @click="screen = 'unlink'"><Unlink />{{ tr('Unlink file') }}</button>
       </template>
-      <p v-if="busy || checking" role="status">Working…</p>
+      <p v-if="busy || checking" role="status">{{ tr('Working…') }}</p>
       <p v-if="message" role="status">{{ message }}</p>
       <div v-if="error" class="alert" role="alert">{{ error }}</div>
     </div>

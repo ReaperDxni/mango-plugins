@@ -1230,3 +1230,40 @@ test('an interrupted write keeps the file inspection warning across access check
   assert.equal(view.uncertain.value, false)
   assert.deepEqual(view.switches.value, edited.modules)
 })
+
+test('CC extensions load only in opted-in projects and protect the retired switch',async()=>{
+  const {workspace,files,link,load}=fixture()
+  files.set('config/extensions.json',JSON.stringify({version:1,modules:{suggestions:true}}))
+  files.set('config/self-roles.json',JSON.stringify({version:1,panels:[]}))
+  let latest
+  const ready=await readBotManagement(workspace,link,data=>{latest=data})
+  assert.equal(ready.state,'ready')
+  assert.equal(latest.cc.extensions.suggestions,true)
+  assert.equal(latest.cc.extensions.updates,false)
+  assert.equal(latest.cc.verificationRoleId,'member')
+  const change=structuredClone(ready.config)
+  change.modules.playtesting=false
+  assert.equal(validateBotDraft(ready,change).state,'invalid-dependency')
+  files.set('config/extensions.json','{"version":1,"modules":{"unknown":true}}')
+  assert.equal((await load()).state,'invalid-dependency')
+})
+
+test('a removed tester role in the CC marker does not block current modules or hide a missing staff role', async () => {
+  const { workspace, files, link, load } = fixture()
+  function setRoles(staffRoleIds) {
+    files.set(marker, JSON.stringify({
+      autoLink: true, botManagement: true, administration: { staffRoleIds, testerRoleId: 'old-tester' },
+    }))
+  }
+  setRoles(['guide'])
+  assert.equal((await load()).state, 'invalid-dependency')
+  files.set('config/extensions.json', '{"version":1,"modules":{}}')
+  let roster
+  const result = await readBotManagement(workspace, link, data => { roster = data })
+  assert.equal(result.state, 'ready')
+  assert.equal(roster.options.testerRoleId, undefined)
+  assert.equal(simulation(layout, roster).retired, true)
+  assert.equal((await load()).state, 'ready')
+  setRoles(['former-guide'])
+  assert.equal((await load()).state, 'invalid-dependency')
+})

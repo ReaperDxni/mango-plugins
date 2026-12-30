@@ -3,7 +3,7 @@ import { SetupError, type BotConfig, type Config } from '../core/index.ts'
 import {
   auditPermissions, compareRoleAccess, type PermissionFixture, type PermissionReport, type ThreadScenario,
 } from '../core/permissions.ts'
-import { planVerification, previewWelcomeTemplate, type Community } from './index.ts'
+import { planVerification, previewWelcomeTemplate, type Community } from './onboarding.ts'
 import { validateCatalog, type Catalog, type Message, type Template } from './message-catalog.ts'
 
 export { parseMessages, type Catalog } from './message-catalog.ts'
@@ -15,26 +15,34 @@ export type MessageInputs = {
 const token = /\{(member|server|welcome|(?:channel|value):[A-Za-z0-9_-]{1,64})\}/g
 const styles = { primary: 1, secondary: 2, success: 3 }
 
-function safe(value: string) {
+export function safe(value: string) {
   if (/[\p{Cs}\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value.replaceAll('\n', ''))) {
     throw new SetupError('Invalid characters in rendered message.')
   }
   return value.replaceAll('@', '＠').replaceAll('<', '＜').replaceAll('>', '＞')
 }
 
-function render(layout: Config, community: Community, item: Message, template: Template, displayName: string,
-  modules?: BotConfig['modules']) {
+function render(layout: Config, community: Community | undefined, item: Message, template: Template, displayName: string,
+  modules?: BotConfig['modules'], blockedByWelcome?: Set<string>) {
   const used = new Set<string>()
   const values = item.values ?? {}
   const review: { welcomeDisabled?: true } = {}
   function format(source: string, limit: number, label: string) {
     if (/[{}]/.test(source.replace(token, ''))) throw new SetupError('Unknown placeholder in ' + item.id + '.')
     const result = safe(source.replace(token, (_, key: string) => {
-      if (key === 'member') return displayName
+      if (key === 'member') {
+        if (!community) throw new SetupError('Broadcasts cannot use member placeholders.')
+        return displayName
+      }
       if (key === 'server') return layout.server.name
       if (key === 'welcome') {
-        if (item.threadId || item.channelId !== community.welcome.channelId) {
+        if (!community || item.threadId || item.channelId !== community.welcome.channelId) {
           throw new SetupError('Welcome placeholder requires the configured welcome channel.')
+        }
+        // Check the remaining fields with the minimum possible substitution length.
+        if (blockedByWelcome) {
+          blockedByWelcome.add(item.id)
+          return '…'
         }
         if (modules?.welcome === false) review.welcomeDisabled = true
         return previewWelcomeTemplate(layout, community, displayName).content
@@ -77,9 +85,9 @@ function render(layout: Config, community: Community, item: Message, template: T
     })),
     footer: e.footer ? { text: part(e.footer, 2048, 'Footer') } : undefined,
   }))
-  const buttons = (template.buttons ?? []).filter(button => button.action !== 'verify' || community.verification)
+  const buttons = (template.buttons ?? []).filter(button => button.action !== 'verify' || community?.verification)
   const actions = buttons.map(control => {
-    if (control.action === 'verify' && (item.threadId || community.verification?.rulesChannelId !== item.channelId)) {
+    if (control.action === 'verify' && (item.threadId || community?.verification?.rulesChannelId !== item.channelId)) {
       throw new SetupError('Verification buttons require the configured rules channel.')
     }
     const label = format(control.label, 80, 'Button label')
@@ -104,6 +112,23 @@ function render(layout: Config, community: Community, item: Message, template: T
   return { payload, characters, actions, ...review }
 }
 
+// Validate each parsed draft independently. Discard rendered content and untrusted errors.
+export function invalidMessagePreviews(layout: Config, community: Community, fixture: PermissionFixture, catalog: Catalog,
+  blockedByWelcome?: Set<string>) {
+  const profiles = fixture.members.length ? fixture.members.map(member => member.id) : ['guest']
+  const templates = new Map(catalog.templates.map(template => [template.id, template]))
+  const invalid = new Set<string>()
+  for (const draft of catalog.messages) {
+    const template = templates.get(draft.templateId)!
+    try {
+      for (const profile of profiles) render(layout, community, draft, template, safe(profile), undefined, blockedByWelcome)
+    } catch {
+      invalid.add(draft.id)
+    }
+  }
+  return invalid
+}
+
 type Profile = PermissionReport['members'][number]
 
 function delivery(bot: Profile, item: Message, template: Template) {
@@ -116,6 +141,12 @@ function delivery(bot: Profile, item: Message, template: Template) {
   if (threadId && !thread) {
     return { id, channelId, threadId, error: 'Unknown thread or incorrect parent.' } as const
   }
+  let channelName
+  try {
+    channelName = safe(channel.name)
+  } catch {
+    return { id, channelId, threadId, error: 'Invalid characters in destination channel name.' } as const
+  }
   const checks = [
     thread
       ? { name: 'Reply in thread', permission: 'SendMessagesInThreads', ...thread.permissions.SendMessagesInThreads }
@@ -125,7 +156,7 @@ function delivery(bot: Profile, item: Message, template: Template) {
     checks.push({ name: 'Embed links', permission: 'EmbedLinks', ...channel.permissions.EmbedLinks! })
   }
   const canPost = checks.every(check => check.allowed)
-  return { id, channelId, threadId, channelName: channel.name, checks, canPost, wouldUnarchive: !!thread?.wouldUnarchive && canPost }
+  return { id, channelId, threadId, channelName, checks, canPost, wouldUnarchive: !!thread?.wouldUnarchive && canPost }
 }
 
 // Check destinations independently of member-specific rendering. A stale target
@@ -134,6 +165,21 @@ export function inspectMessageDelivery(input: Catalog, bot: Profile) {
   const catalog = validateCatalog(input)
   const templates = new Map(catalog.templates.map(t => [t.id, t]))
   return catalog.messages.map(item => delivery(bot, item, templates.get(item.templateId)!))
+}
+
+// A broadcast has one rendering for every reader and no onboarding interactions.
+// Keep validation, embed limits, mention escaping and bot checks identical to the standalone preview.
+export function previewBroadcast(layout: Config, bot: Profile, message: Message, template: Template) {
+  const catalog = validateCatalog({ version: 1, templates: [template], messages: [message] })
+  const item = catalog.messages[0]!
+  const card = catalog.templates[0]!
+  if (item.threadId || card.buttons?.length) {
+    throw new SetupError('Use a direct broadcast without buttons.')
+  }
+  const plan = delivery(bot, item, card)
+  if (plan.error !== undefined) throw new SetupError(plan.error)
+  const { payload, characters } = render(layout, undefined, item, card, '')
+  return { plan, payload, characters }
 }
 
 // All profile changes live inside this session. The delivery check is independent
@@ -153,7 +199,7 @@ export function createMessageSession(input: MessageInputs) {
   const messages = catalog.messages.map(item => {
     const plan = delivery(bot, item, templates.get(item.templateId)!)
     if (plan.error !== undefined) throw new SetupError(item.id + ' · ' + plan.error)
-    return { ...item, plan: { ...plan, channelName: safe(plan.channelName) } }
+    return { ...item, plan }
   })
 
   function preview(messageId: string, memberId: string, displayName = memberId) {

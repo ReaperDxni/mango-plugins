@@ -1,0 +1,17 @@
+{
+  "name": "mango-discord-operator",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test *.test.mjs",
+    "operator": "node cli.mjs"
+  },
+  "dependencies": {
+    "discord-api-types": "0.38.64",
+    "discord.js": "14.29.0",
+    "zod": "4.6.7"
+  }
+}

@@ -1,3 +1,6 @@
+import {parseSelfRoles,type SelfRolesConfig} from '../engine/core/self-roles.ts'
+import {parseExtensions, type Extensions} from '../engine/core/bot.ts'
+import {triageCriteria, type TriageCriteria} from '../engine/community/bug-triage.ts'
 import { z } from 'zod'
 import { readJson, SetupError } from '../engine/core/index.ts'
 import { parseBotConfig, parseBotMarker, type BotConfig } from '../engine/core/bot.ts'
@@ -15,6 +18,13 @@ export interface Samples {
   threads: ThreadScenario[]
   options: Options
   demo?: boolean
+  cc?: {extensions:Extensions; panels:SelfRolesConfig; verificationRoleId?:string; criteria?:TriageCriteria}
+}
+export function ccSettings(source:string,panels?:string,criteria?:string,community?:string):Samples['cc'] {
+  let verificationRoleId
+  if (community) verificationRoleId=parseCommunity(community).verification?.roleId
+  return {extensions:parseExtensions(source),panels:parseSelfRoles(panels),verificationRoleId,
+    criteria:criteria===undefined?undefined:triageCriteria.parse(readJson(criteria,8192,'Triage settings exceed 8 KB.'))}
 }
 export function problem(error: unknown) {
   return error instanceof SetupError ? error.message : 'Check the project files and try again.'
@@ -138,7 +148,7 @@ export function simulation(config: Config, data: Samples, source?: string, modul
     (options.testerRoleId && !report.hierarchy.includes(options.testerRoleId)))
     throw new SetupError('Check staff and tester role IDs in discord-designer.json.')
   const profiles = fixture.members.map(member => ({
-    id: member.id,
+    id: member.id, roleIds:member.roleIds,
     enrolled: !!options.testerRoleId && member.roleIds.includes(options.testerRoleId),
     rank: data.demo && member.id === 'staff' ? -1 :
       Math.min(report.hierarchy.length, ...member.roleIds.map(id => report.hierarchy.indexOf(id))),
@@ -146,10 +156,34 @@ export function simulation(config: Config, data: Samples, source?: string, modul
     staff: data.demo ? member.id === 'staff' : member.roleIds.some(id => options.staffRoleIds.includes(id)),
     timedOut: !!member.timedOut,
   }))
-  const session = practiceSession(config.server.name, profiles, source, modules)
+  const extensions={...(data.cc?.extensions ?? parseExtensions())}
+  if(data.demo) for (const id of Object.keys(extensions) as (keyof Extensions)[]) extensions[id]=true
+  const roles=config.roles.map(r=>r.id)
+  const publicRoles=roles.filter(id=>!config.categories.some(c=>c.access!=='standard' && c.roles.includes(id)))
+  // The unlinked updates exercise needs a staff role in its sample file.
+  // Never add a grant to shared permission profiles or to a linked project.
+  const permissions=data.demo ? structuredClone(fixture) : fixture
+  const demoStaff = roles[1] ?? roles[0]
+  if(data.demo){
+    permissions.everyone.push('EmbedLinks')
+    const staff=permissions.members.find(m=>m.id==='staff')
+    if(staff && demoStaff) staff.roleIds=[demoStaff]
+  }
+  const context={layout:config,permissions,threads,administration:data.demo && demoStaff?{staffRoleIds:[demoStaff]}:options}
+  const demoRoles=data.demo && roles.length>=3 ? {
+    verificationRoleId:roles[0]!,
+    config:parseSelfRoles(JSON.stringify({version:1,panels:publicRoles.filter(id=>!roles.slice(0,2).includes(id)).map(id=>({
+      id,title:'Notifications',maxSelections:1,roles:[{roleId:id,description:'Opt into notifications'}],
+    }))})),...context,
+  } : undefined
+  const roleContext=data.cc?.verificationRoleId ? {...context,config:data.cc.panels,
+    verificationRoleId:data.cc.verificationRoleId}:demoRoles
+  if(!context.administration.staffRoleIds.length) extensions.updates=false
+  const session = practiceSession(config.server.name, profiles, source, modules, extensions, data.cc?.criteria,
+    new Set(roles),roleContext,context.administration.staffRoleIds.length ? roleContext??context : undefined,!!data.cc)
   function current() {
     return { ...fixture, members: fixture.members.map(m => ({ ...m, timedOut: session.cases.muted(m.id) })) }
   }
-  return { profiles, ...session, current, threads, testerRoleId: options.testerRoleId }
+  return { profiles, ...session, retired:!!data.cc, extensions, current, threads, testerRoleId: options.testerRoleId }
 }
 export type Session = ReturnType<typeof simulation>

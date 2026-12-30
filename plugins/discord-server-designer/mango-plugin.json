@@ -1,8 +1,8 @@
 {
   "id": "discord-server-designer",
   "name": "Discord Server Designer",
-  "version": "0.11.0",
-  "description": "Design servers, configure onboarding and simulate community management offline.",
+  "version": "0.20.0",
+  "description": "Design Discord layouts and artwork with Mango chat, link a server and compare saved captures.",
   "icon": "layers",
   "tags": ["discord", "design", "offline"],
   "main": "main.js",

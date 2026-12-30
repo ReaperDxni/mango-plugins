@@ -111,7 +111,10 @@ function collect(current: Snapshot, expected: Snapshot): OfflinePlan {
       const collisions = extras.filter(item => scope(item) === scope(target)
         && item.name.trim().toLowerCase() === target.name.trim().toLowerCase())
       if (collisions.length) {
-        add('conflict', 'blocked', 'Unmanaged name collision. Review identity before proceeding.',
+        const managed = collisions.some(item => 'managed' in item && item.managed)
+        add('conflict', 'blocked', managed
+          ? 'An integration manages a role with this name. It cannot be linked. Choose a distinct draft role name.'
+          : 'Unmanaged name collision. Review identity before proceeding.',
           collisions.map(item => item.id), target.name)
         continue
       }

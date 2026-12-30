@@ -1,14 +1,22 @@
 <script setup lang="ts">
+import { useLocale } from './locale'
 import { computed, ref } from 'vue'
 import { labels } from './resourceLabels'
 import { previewChannelChanges } from './bulkChannels'
 import { accessNames, kinds } from './icons'
 import { type Category, type Config, InputError } from './model'
+import type { DocumentStore } from './projects'
+import NameDesigner from './NameDesigner.vue'
+import {baseName, type Format} from './channelDesign'
 import { find } from './structure'
 
-const props = defineProps<{ config: Config }>()
+const tr = useLocale()
+const props = defineProps<{ styleStore?: DocumentStore; config: Config; designing?:boolean; initial?:string }>()
 const emit = defineEmits<{ apply: [config: Config]; cancel: [] }>()
-const selected = ref<string[]>([])
+const selected = ref<string[]>(props.designing && props.initial ? [props.initial] : [])
+const design = ref<Format>({style:'Emoji',letterCase:'Original',pattern:'{icon}・{name}'})
+const strip = ref(true)
+const sample = computed(()=>props.config.categories.flatMap(c=>c.channels).find(c=>selected.value.includes(c.id)) ?? firstChannel.value)
 const list = ref<HTMLElement>()
 function clearSelection() {
   selected.value = []
@@ -37,6 +45,7 @@ const preview = computed(() => {
   if (!selected.value.length) return { message: 'Select channels to preview changes.' }
   try {
     const { config, changedIds } = previewChannelChanges(props.config, selected.value, {
+      naming: props.designing ? {...design.value,strip:strip.value} : undefined,
       categoryId: destination.value || undefined,
       slowmode: seconds.value ? Number(seconds.value) : undefined,
       nsfw: age.value ? age.value === 'on' : undefined,
@@ -48,6 +57,7 @@ const preview = computed(() => {
       const from = before.channel!
       const to = after.channel!
       const lines = []
+      if (from.name !== to.name) lines.push('→ ' + to.name)
       if (before.category!.id !== after.category!.id)
         lines.push(categoryLabel(before.category!) + ' → ' + categoryLabel(after.category!))
       if (from.slowmode !== to.slowmode)
@@ -67,14 +77,16 @@ const preview = computed(() => {
   <div class="bulk-grid">
     <div>
       <div class="line">
-        <h3>{{ selected.length }} selected</h3>
+        <h3>{{ selected.length }} {{ tr('selected') }}</h3>
         <span class="space" />
-        <button type="button" :disabled="!selected.length" @click="clearSelection">Clear</button>
+        <button type="button" @click="selected=categories.flatMap(c=>c.channels.map(ch=>ch.id))">{{ tr('Select all') }}</button>
+        <button type="button" :disabled="!selected.length" @click="clearSelection">{{ tr('Clear') }}</button>
       </div>
-      <p v-if="!firstChannel" role="status">Add a channel in Server design before editing channels.</p>
+      <p v-if="!firstChannel" role="status">{{ tr('Add a channel in Server design before editing channels.') }}</p>
       <div ref="list" class="bulk-list scroll">
         <section v-for="c in categories" :key="c.id" role="group" :aria-label="categoryLabel(c)">
-          <h4 v-if="c.channels.length">{{ categoryLabel(c) }}</h4>
+          <h4 class="line" v-if="c.channels.length">{{ categoryLabel(c) }}
+            <button type="button" v-if="designing" @click="selected=c.channels.map(ch=>ch.id)">{{ tr('Only this group') }}</button></h4>
           <label v-for="ch in c.channels" :key="ch.id" class="line">
             <input :autofocus="ch === firstChannel" type="checkbox" v-model="selected" :value="ch.id" />
             <component :is="kinds[ch.type]" />{{ displayName(ch.name) }}
@@ -84,24 +96,30 @@ const preview = computed(() => {
       </div>
     </div>
     <div class="bulk-settings">
-      <label>Move to category
+      <template v-if="designing">
+        <NameDesigner :store="styleStore" v-if="sample" :name="strip?baseName(sample.name,design):sample.name" :kind="sample.type" v-model="design" />
+        <label class="line"><input type="checkbox" v-model="strip"/>{{ tr('Replace existing Designer decorations') }}</label>
+      </template>
+      <template v-else>
+      <label>{{ tr('Move to category') }}
         <select v-model="destination">
-          <option value="">Keep current categories</option>
+          <option value="">{{ tr('Keep current categories') }}</option>
           <option v-for="c in categories" :key="c.id" :value="c.id">{{ categoryLabel(c) }}</option>
         </select>
       </label>
-      <p v-if="destination">Moved channels go to the end and inherit the destination’s access preset.</p>
-      <label>Slowmode in seconds (0–21600)
-        <input v-model="seconds" :aria-invalid="invalidSeconds" :aria-description="invalidSeconds ? preview.message : undefined" inputmode="numeric" placeholder="Keep current values" />
+      <p v-if="destination">{{ tr('Moved channels go to the end and inherit the destination’s access preset.') }}</p>
+      <label>{{ tr('Slowmode in seconds (0–21600)') }}
+        <input v-model="seconds" :aria-invalid="invalidSeconds" :aria-description="invalidSeconds ? preview.message : undefined" inputmode="numeric" :placeholder="tr('Keep current values')" />
       </label>
-      <label>Age restriction
+      <label>{{ tr('Age restriction') }}
         <select v-model="age">
-          <option value="">Keep current values</option>
-          <option value="on">On</option>
-          <option value="off">Off</option>
+          <option value="">{{ tr('Keep current values') }}</option>
+          <option value="on">{{ tr('On') }}</option>
+          <option value="off">{{ tr('Off') }}</option>
         </select>
       </label>
-      <h3 aria-live="polite">Preview · {{ preview.rows?.length ?? 0 }} changed</h3>
+      </template>
+      <h3 aria-live="polite">{{ tr('Preview ·') }} {{ preview.rows?.length ?? 0 }} {{ tr('changed') }}</h3>
       <p v-if="preview.message" role="status">{{ preview.message }}</p>
       <div v-else class="bulk-review scroll" tabindex="0">
         <section v-for="row in preview.rows" :key="row.id">
@@ -112,9 +130,9 @@ const preview = computed(() => {
     </div>
   </div>
   <div class="line">
-    <small>Undo in one step</small>
+    <small>{{ tr('Undo in one step') }}</small>
     <span class="space" />
-    <button type="button" @click="emit('cancel')">Cancel</button>
-    <button type="button" class="primary" :disabled="!preview.config" @click="preview.config && emit('apply', preview.config)">Apply changes</button>
+    <button type="button" @click="emit('cancel')">{{ tr('Cancel') }}</button>
+    <button type="button" class="primary" :disabled="!preview.config" @click="preview.config && emit('apply', preview.config)">{{ tr('Apply changes') }}</button>
   </div>
 </template>

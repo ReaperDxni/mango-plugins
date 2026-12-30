@@ -44,10 +44,18 @@ export function parseObservation(text: string) {
   return validateObservation(readJson(text, snapshotByteLimit, 'Observation exceeds 32 MB.'))
 }
 
-export function parseBindings(text: string) {
-  const result = bindings.safeParse(readJson(text, bindingLimit, 'Bindings exceed 150 KB.'))
+function validateBindings(input: unknown): Bindings {
+  const result = bindings.safeParse(input)
   if (!result.success) throw new SetupError('Expected a version 1 Discord bindings file.')
   return result.data
+}
+
+export function parseBindings(text: string) {
+  return validateBindings(readJson(text, bindingLimit, 'Bindings exceed 150 KB.'))
+}
+
+export function serializeBindings(selected: Bindings): string {
+  return JSON.stringify(validateBindings(selected), null, 2) + '\n'
 }
 
 export function inventory(config: Config, observation: Observation) {
@@ -70,31 +78,63 @@ export function inventory(config: Config, observation: Observation) {
   return { draft, observed }
 }
 
+const bindingReasons = {
+  wrongGuild: 'different server',
+  duplicateBinding: 'duplicate resource or Discord ID',
+  managedRole: 'integration-managed or everyone role',
+  staleBinding: 'missing resource',
+  incompatibleBinding: 'incompatible resource type',
+}
+
 // Names are only a review aid. The caller must explicitly supply each accepted identity.
+export function reviewBindings(config: Config, observation: Observation, selected: Bindings) {
+  const { draft, observed } = inventory(config, observation)
+  const { links, guildId: selectedGuild } = validateBindings(selected)
+  const { guildId } = observation
+  const wrongGuild = selectedGuild !== guildId
+  const problems = new Map<string, keyof typeof bindingReasons>()
+  const resolved = new Map<string, typeof observed[number]>()
+  const byResource = new Map(draft.map(item => [item.id, item]))
+  const byDiscord = new Map(observed.map(item => [item.id, item]))
+  const used = new Map<string, string>()
+  const seen = new Set<string>()
+  for (const { resourceId, discordId } of links) {
+    if (seen.has(resourceId)) problems.set(resourceId, 'duplicateBinding')
+    seen.add(resourceId)
+    const previous = used.get(discordId)
+    if (previous) {
+      problems.set(previous, 'duplicateBinding')
+      problems.set(resourceId, 'duplicateBinding')
+    }
+    used.set(discordId, resourceId)
+  }
+  for (const { resourceId, discordId } of links) {
+    const wanted = byResource.get(resourceId)
+    const actual = byDiscord.get(discordId)
+    if (wrongGuild) problems.set(resourceId, 'wrongGuild')
+    else if (problems.has(resourceId)) continue
+    else if (discordId === guildId || actual?.managed) problems.set(resourceId, 'managedRole')
+    else if (!wanted || !actual) problems.set(resourceId, 'staleBinding')
+    else if (wanted.kind !== actual.kind) problems.set(resourceId, 'incompatibleBinding')
+    else resolved.set(resourceId, actual)
+  }
+  return { resolved, problems, wrongGuild }
+}
+
 export function bindObservation(config: Config, source: Observation, selected: Bindings) {
   const observation = validateObservation(source)
-  const result = bindings.safeParse(selected)
-  if (!result.success || result.data.guildId !== observation.guildId) {
-    throw new SetupError('Bindings must belong to this Discord server.')
+  const { resolved, problems, wrongGuild } = reviewBindings(config, observation, selected)
+  if (wrongGuild) throw new SetupError('Bindings must belong to this Discord server.')
+  for (const [resourceId, problem] of problems) {
+    throw new SetupError('Review binding for ' + resourceId + ' · ' + bindingReasons[problem] + '.')
   }
-  const { draft, observed } = inventory(config, observation)
-  const keys = new Map<string, string>()
-  const used = new Set<string>()
-  for (const { resourceId, discordId } of result.data.links) {
-    const target = draft.find(item => item.id === resourceId)
-    const actual = observed.find(item => item.id === discordId)
-    if (!target || !actual || actual.managed || actual.kind !== target.kind || keys.has(discordId) || used.has(resourceId)) {
-      throw new SetupError('Review missing, duplicate, managed or incompatible bindings.')
-    }
-    keys.set(discordId, resourceId)
-    used.add(resourceId)
-  }
+  const keys = new Map(Array.from(resolved, ([resourceId, item]) => [item.id, resourceId]))
   const state = observation.state
   for (const item of [...state.roles, ...state.channels]) item.resourceId = keys.get(item.id)
   return state
 }
 
-export function compareObservation(config: Config, observation: Observation, selected: Bindings) {
+export function prepareObservation(config: Config, observation: Observation, selected: Bindings): Snapshot {
   const state = bindObservation(config, observation, selected)
   // Discord sends explicit defaults. Match omitted Designer defaults without hiding a non-default setting.
   const desired = new Map(config.categories.flatMap(c => c.channels.map(ch => [ch.id, ch] as const)))
@@ -107,5 +147,9 @@ export function compareObservation(config: Config, observation: Observation, sel
     if (draft.userLimit === 0 && settings.userLimit === undefined) settings.userLimit = 0
     if (draft.topic === '' && settings.topic === undefined) settings.topic = ''
   }
-  return planChanges(config, state)
+  return state
+}
+
+export function compareObservation(config: Config, observation: Observation, selected: Bindings) {
+  return planChanges(config, prepareObservation(config, observation, selected))
 }

@@ -7,11 +7,11 @@ import { channel, id, readJson, resource } from './schema.ts'
 
 export const snapshotByteLimit = 32_000_000
 const identity = { ...resource, resourceId: id.optional() }
-const mask = z.string().regex(/^(0|[1-9][0-9]{0,19})$/)
+export const permissionMask = z.string().regex(/^(0|[1-9][0-9]{0,19})$/)
   .refine(value => value.length < 20 || value <= '18446744073709551615')
 const rule = z.strictObject({
   id, type: z.union([z.literal(OverwriteType.Role), z.literal(OverwriteType.Member)]),
-  allow: mask, deny: mask,
+  allow: permissionMask, deny: permissionMask,
 })
 const settings = z.strictObject({
   topic: channel.shape.topic, userLimit: channel.shape.userLimit,

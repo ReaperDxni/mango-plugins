@@ -2,7 +2,7 @@ import { parseBotConfig, parseBotMarker, serializeBotConfig, validateBotRoles, t
 import { readJson, SetupError, v1Schema } from '../engine/core/index.ts'
 import { auditPermissions } from '../engine/core/permissions.ts'
 import { checkBotDependencies } from '../engine/community/bot.ts'
-import { destination, parseSamples, problem, type Samples } from './administration.ts'
+import { ccSettings, destination, parseSamples, problem, type Samples } from './administration.ts'
 import { resolvePath, type Link, type Workspace } from './workspace.ts'
 
 export interface ReadyBotManagement {
@@ -12,6 +12,7 @@ export interface ReadyBotManagement {
   text: string
   warnings: ReturnType<typeof checkBotDependencies>
   verificationIssue?: string
+  cc?: Samples['cc']
 }
 
 export type BotManagement =
@@ -28,6 +29,8 @@ export type BotDraftValidation =
 export function validateBotDraft(saved: ReadyBotManagement, draft: BotConfig | string): BotDraftValidation {
   try {
     const config = parseBotConfig(typeof draft === 'string' ? draft : serializeBotConfig(draft))
+    if(saved.cc && saved.config.modules.playtesting!==config.modules.playtesting)
+      return {state:'invalid-dependency',message:'Keep the archived Playtesting switch unchanged.'}
     if (config.modules.verification && saved.verificationIssue)
       return { state: 'invalid-dependency', message: saved.verificationIssue }
     return { ...saved, config, text: serializeBotConfig(config) }
@@ -93,12 +96,25 @@ export async function readBotManagement(
       read('server.json'), read('permissions.json'), read('threads.json'),
     ])
     if (!current()) return disabled
+    // CC retired Playtesting. A deleted tester role can remain in older markers.
+    // Keep an existing role protected, and keep strict validation in legacy projects.
+    if (server !== undefined && options.testerRoleId && files.some(file => file.name === 'extensions.json' && !file.isDir)) {
+      const tester = options.testerRoleId
+      try {
+        const layout = v1Schema.parse(readJson(server, 1500000, 'JSON exceeds 1.5 MB.'))
+        if (!layout.roles.some(role => role.id === tester)) options = { staffRoleIds: options.staffRoleIds }
+      } catch {
+        // Leave malformed layouts to the dependency check below.
+      }
+    }
+    let roster:Samples|undefined
     if (permissions !== undefined && server !== undefined && onSamples) {
       try {
         const layout = v1Schema.parse(readJson(server, 1500000, 'JSON exceeds 1.5 MB.'))
         validateBotRoles(layout, options)
         const samples = parseSamples(options, permissions, threads)
         auditPermissions(layout, samples.fixture, samples.threads)
+        roster=samples
         onSamples(samples)
       } catch {
         // Withhold invalid profiles. The dependency check below supplies the safe diagnostic.
@@ -110,6 +126,14 @@ export async function readBotManagement(
     ])
     if (!current()) return disabled
     try {
+      let cc:Samples['cc']
+      const extensions=await read('extensions.json')
+      if (extensions!==undefined) {
+        const [panels,criteria]=await Promise.all([read('self-roles.json'),read('bug-triage.json')])
+        if(!current()) return disabled
+        cc=ccSettings(extensions,panels,criteria,community)
+        if(roster && onSamples) onSamples({...roster,cc})
+      }
       const inputs = { server, community, permissions, threads, messages }
       // Check the stricter case first so drafts need no cached community or message content.
       const withRules = { ...config, modules: { ...config.modules, verification: true } }
@@ -121,7 +145,7 @@ export async function readBotManagement(
         warnings = checkBotDependencies(config, options, inputs)
         verificationIssue = problem(error)
       }
-      return { state: 'ready', path: prefix + 'config/bot.json', config, text, warnings, ...(verificationIssue && { verificationIssue }) }
+      return { state: 'ready', ...(cc && {cc}), path: prefix + 'config/bot.json', config, text, warnings, ...(verificationIssue && { verificationIssue }) }
     } catch (error) {
       return { state: 'invalid-dependency', message: problem(error), config }
     }

@@ -173,7 +173,7 @@
 }
 @container designer (max-width:460px) {
   .dsd .tabs button {font-size:12px;gap:4px}
-  .dsd .tabs button span,.dsd .project svg:first-child,.dsd footer .space~* {display:none}
+  .dsd .tabs button span,.dsd .project svg:first-child {display:none}
   .dsd .brand {margin-right:0}
   .dsd .tabs {gap:8px}
 }
@@ -246,6 +246,12 @@
 .dsd .toolbar .open-finder {border:1px solid var(--edge);background:var(--base);height:35px;font-size:13px;width:clamp(150px,18%,310px);padding:0 10px;flex-shrink:0}
 .dsd .open-finder kbd {font:12px monospace;border:1px solid var(--edge);padding:2px 6px;border-radius:4px}
 .dsd .toolbar .project {max-width:20%}
+.dsd .toolbar .file-action {flex-shrink:0}
+@container designer (min-width:926px) and (max-width:1420px) {
+  .dsd[lang="de"] .toolbar {gap:5px;padding-inline:12px}
+  .dsd[lang="de"] .toolbar .open-finder {width:clamp(170px,16%,218px)}
+  .dsd[lang="de"] .toolbar .file-action {padding-inline:10px}
+}
 .dsd .finder {width:min(540px,94vw);overflow:hidden}
 .dsd .find-field {padding:12px 16px;border-bottom:1px solid var(--edge)}
 .dsd .find-field input {border:none;background:none;outline:0;padding:8px 0}
@@ -277,9 +283,9 @@
   .dsd .toolbar button.workspace-trigger span {display:block}
 }
 @container designer (max-width:550px) {
-  .dsd .toolbar button[title$="configuration"] {display:none}
+  .dsd .toolbar button.file-action {display:none}
   .dsd .toolbar .project {max-width:35%}
-  .dsd .toolbar .workspace-trigger {font-size:12px}
+  .dsd .toolbar button.workspace-trigger {font-size:12px;max-width:40%;padding-inline:5px}
   .dsd .toolbar .workspace-trigger svg {display:none}
 }
 .dsd .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -378,3 +384,209 @@
   .dsd .setup-dialog form>button.primary {position:sticky;bottom:0;box-shadow:0 6px 12px var(--base)}
   .dsd .setup-dialog form>button.primary:disabled {position:static}
 }
+
+.dsd .design-trigger {color:var(--lav)}
+.dsd .name-designer,.dsd .studio-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.dsd .idea-chips {display:flex;flex-wrap:wrap;gap:6px}
+.dsd .idea-chips button {border-radius:16px;background:var(--raised);border:1px solid var(--edge);font-size:12px;padding:5px 10px}
+.dsd .name-result {padding:14px 18px;background:var(--island);border:1px solid var(--edge);border-radius:10px;display:grid;gap:4px;overflow-wrap:anywhere}
+.dsd .name-result b {font-size:18px}
+
+.dsd .style-tiles,.dsd .studio-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dsd .style-tiles button {flex-direction:column;align-items:start;gap:3px;border:1px solid var(--edge);background:var(--base);padding:9px;color:var(--text);font-size:13px}
+.dsd .style-tiles button span {max-width:100%}
+.dsd .style-tiles button[aria-pressed=true],.dsd .idea-chips button[aria-pressed=true] {border-color:var(--action);background:var(--tint);color:var(--lav)}
+.dsd .setup-notes {font-size:13px;overflow-wrap:anywhere}
+.dsd .setup-notes summary {cursor:pointer;margin-bottom:6px}
+.dsd .setup-notes ul {padding-left:20px;max-height:180px;overflow:auto}
+.dsd .setup-options {max-height:46vh;overflow:auto}
+.dsd .setup-options button {flex-shrink:0}
+.dsd .bulk-list h4 {flex-wrap:wrap}
+@container (min-width:610px) {
+  .dsd .style-tiles {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.dsd .studio-layout {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:18px}
+.dsd .studio-sample {background:var(--base);border:1px solid var(--edge);border-radius:12px;overflow:hidden;overflow-wrap:anywhere;position:sticky;top:10px}
+.dsd .studio-sample>section {display:grid;gap:10px;padding:15px}
+.dsd .studio-sample .sky,.dsd .studio-banner {display:block;width:100%;aspect-ratio:5/2;object-fit:cover}
+.dsd .cover .studio-banner {height:100%}
+.dsd .studio-icon {display:block;width:26px;height:26px;border-radius:50%;object-fit:cover}
+.dsd .studio-sample .studio-icon {width:64px;height:64px;margin-top:-48px;outline:4px solid var(--base)}
+.dsd .studio-stack input[type=color] {height:42px;padding:3px}
+.dsd .studio-message {white-space:pre-wrap}
+.dsd .studio-message>div {background:var(--raised);border-radius:5px;border-left:4px solid;padding:14px;display:grid;gap:9px;margin-top:8px}
+.dsd .preview-role {padding:2px 14px 8px}
+.dsd .access-detail .studio-pair {margin-top:9px}
+@container (max-width:570px) {
+  .dsd .studio-layout {grid-template-columns:minmax(0,1fr)}
+  .dsd .studio-sample {position:static}
+}
+.dsd .channel-builder {display:grid;grid-template-columns:minmax(0, .8fr) minmax(0,1.2fr);gap:22px;align-items:start}
+.dsd .channel-builder .bulk-review section {padding:6px 12px;overflow-wrap:anywhere}
+.dsd .channel-builder+.primary {position:sticky;bottom:0;box-shadow:0 6px 12px var(--base)}
+.dsd dialog.bulk-dialog {scroll-padding-bottom:50px}
+.dsd .name-designer .name-result,.dsd .channel-builder .idea-chips {min-width:0}
+.dsd .channel-builder .studio-stack {align-content:start}
+@container (max-width:680px) {
+  .dsd .channel-builder {grid-template-columns:minmax(0,1fr)}
+  .dsd .channel-builder+.primary:disabled {position:static}
+}
+.dsd .name-result b svg {color:var(--lav)}
+.dsd .name-result b {min-width:0}
+.dsd .name-result b.line {overflow-wrap:anywhere}
+
+.dsd dialog.export-dialog {width:min(700px,95vw);container:export / inline-size}
+.dsd .cc-intro,.dsd .cc-heading,.dsd .cc-actions,.dsd .cc-blockers .line {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dsd .cc-intro,.dsd .cc-summary {padding:12px 14px;border:1px solid var(--edge);border-radius:10px;background:var(--island)}
+.dsd .cc-intro .setup-notes {flex:1 1 270px;min-width:0}
+.dsd .cc-intro .setup-notes summary {margin:0;color:var(--lav)}
+.dsd .cc-summary,.dsd .cc-blockers {display:grid;gap:5px}
+.dsd .cc-summary .line {font-size:15px}
+.dsd .cc-list {max-height:min(34vh,300px);border:1px solid var(--edge);border-radius:10px;background:var(--base)}
+.dsd .cc-heading {margin-bottom:-7px}
+.dsd .cc-heading button {padding:3px 6px;font-size:12px;color:var(--lav)}
+.dsd .cc-row {display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);align-items:center;gap:12px;padding:12px 15px;overflow-wrap:anywhere}
+.dsd .cc-row+section {border-top:1px solid var(--edge)}
+.dsd .cc-row>div {display:grid;gap:3px;grid-template-columns:minmax(0,1fr)}
+.dsd .cc-row .line {font-weight:550}
+.dsd .cc-row .line svg {color:var(--lav)}
+.dsd .cc-row>svg {color:var(--muted)}
+.dsd .cc-row .cc-id {font:11px/1.35 monospace}
+.dsd .cc-row input {background:var(--surface)}
+.dsd .cc-row input[aria-invalid=true] {border-color:var(--danger)}
+.dsd .cc-blockers {max-height:24vh;border-left:3px solid var(--danger);padding:4px 12px}
+.dsd .cc-blockers .line p {color:var(--text);flex:1;min-width:120px}
+.dsd .cc-actions .primary {flex:1}
+.dsd .export-dialog label input[type=checkbox] {flex-shrink:0}
+[data-theme="light"] .dsd .export-dialog .warn {color:#925300}
+@container export (max-width:510px) {
+  .dsd .export-dialog form {padding:14px;gap:12px}
+  .dsd .cc-row {grid-template-columns:minmax(0,1fr);gap:7px;padding:10px}
+  .dsd .cc-row>svg {display:none}
+  .dsd .cc-actions button,.dsd .cc-intro button {flex:1 1 100%}
+}
+.dsd .channel-selects {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px}
+.dsd .channel-builder .match-notice {color:var(--lav)}
+.dsd .channel-builder .clear-names {margin-left:auto;color:var(--lav);font-size:12px;padding:2px;min-height:20px}
+.dsd .set-picker {display:grid;gap:8px;background:var(--island);border:1px solid var(--edge);border-radius:10px;padding:12px}
+.dsd .set-picker label {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
+.dsd .set-picker select {padding:6px}
+.dsd .set-picker button {color:var(--lav);background:var(--tint)}
+.dsd .channel-builder .bulk-review svg {color:var(--muted)}
+@container (max-width:380px) {
+  .dsd .channel-selects {grid-template-columns:minmax(0,1fr)}
+}
+
+/* Server styles */
+.dsd .server-styles {display:grid;grid-template-columns:1.24fr 1fr;gap:22px}
+.dsd :is(.style-controls,.style-files,.style-preview) {display:flex;flex-direction:column;gap:12px;min-width:0}
+.dsd .style-switch {border-radius:8px;background:var(--base);padding:3px;gap:3px}
+.dsd .style-switch button {flex:1;font-size:13px;padding:5px 10px}
+.dsd .style-switch [aria-pressed=true] {background:var(--tint);color:var(--lav)}
+.dsd .style-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.dsd .style-cards button {
+  --ink:var(--lav);display:flex;align-items:flex-start;flex-direction:column;gap:3px;
+  padding:8px 10px;background:linear-gradient(120deg,color-mix(in srgb,var(--ink) 9%,var(--surface)),var(--base));
+  border:1px solid var(--edge);border-radius:9px;min-height:77px;white-space:pre
+}
+.dsd .style-cards .palette-1,.dsd .style-cards .palette-7 {--ink:#69d3eb}
+.dsd .style-cards .palette-3,.dsd .style-cards .palette-8 {--ink:#75dab6}
+.dsd .style-cards .palette-4,.dsd .style-cards .palette-6 {--ink:#f7a5cf}
+.dsd .style-cards .palette-2,.dsd .style-cards .palette-5 {--ink:#bc9aff}
+.dsd .style-cards .palette-9 {--ink:#ffb77d}
+.dsd .style-cards button:is(:hover,[aria-pressed=true]) {border-color:var(--ink);background:color-mix(in srgb,var(--ink) 13%,var(--base))}
+.dsd .style-cards button small {width:100%;font-size:11px;color:color-mix(in srgb,var(--ink) 72%,var(--text));justify-content:space-between}
+[data-theme="light"] .dsd .style-cards button small {color:var(--text)}
+.dsd .style-cards button b,.dsd .style-cards button span {max-width:100%;font-size:12px;white-space:pre;color:var(--text)}
+.dsd .style-cards button span {color:var(--muted)}
+.dsd .style-cards button small svg {width:14px;height:14px}
+.dsd .style-cards .style-library-link {align-items:center;font-size:12px;border-style:dashed;gap:7px;background:none;color:var(--lav)}
+.dsd .style-patterns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,128px);gap:7px}
+.dsd .style-patterns label {grid-column:1/-1}
+.dsd .style-patterns :is(select,input:not([type=checkbox])) {font-size:13px;padding:7px 9px}
+.dsd .server-styles input[type=checkbox] {flex-shrink:0}
+.dsd .server-styles label.line {cursor:pointer}
+.dsd .style-preview {gap:6px}
+.dsd .style-scope button {font-size:12px;padding:5px}
+.dsd .style-tree {height:0;flex:1;border:1px solid var(--edge);border-radius:10px;padding:0 10px 12px;background:var(--base);overflow-wrap:anywhere;white-space:pre-wrap}
+.dsd .style-tree>p {padding:16px 6px}
+.dsd .style-tree section {padding:5px 0}
+.dsd .style-tree section+section {border-top:1px solid var(--edge)}
+.dsd .style-tree label {color:var(--lav);gap:5px;padding:5px}
+.dsd .style-tree label strong {font-weight:620}
+.dsd .style-tree label svg {width:14px;height:14px}
+.dsd .style-tree label:hover {background:var(--hover);border-radius:6px}
+.dsd .style-tree section>div {padding:4px 4px 4px 26px;font-size:14px}
+.dsd .style-tree section>div svg,.dsd .style-tree .excluded :is(div,label) {color:var(--muted)}
+.dsd .style-files>.line,.dsd .style-apply {flex-wrap:wrap}
+.dsd .style-files button {font-size:13px;gap:5px;padding:6px}
+.dsd .style-saved {max-height:160px;background:var(--base);border-radius:7px;padding:4px}
+.dsd .style-saved .line button:first-child {flex:1;justify-content:flex-start;color:var(--text)}
+.dsd .style-files p[role=status] {color:var(--good)}
+.dsd .style-apply {border-top:1px solid var(--edge);padding-top:12px}
+.dsd .style-apply b {font-weight:550}
+@container (max-width:670px) {
+  .dsd .server-styles {grid-template-columns:1fr;gap:18px}
+  .dsd .style-tree {height:auto;max-height:48vh;flex:auto}
+  .dsd .style-apply button {flex:auto}
+}
+@container (max-width:390px) {
+  .dsd .style-cards {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dsd .style-patterns {grid-template-columns:1fr}
+}
+.dsd .style-controls .style-switch button {white-space:nowrap;font-size:12px;padding:5px 6px}
+@container (min-width:671px) {
+  .dsd .style-tree {contain:size}
+  .dsd .style-preview {min-height:0}
+  .dsd .server-styles {max-height:max(380px,calc(88vh - 163px));grid-template-rows:minmax(0,1fr)}
+  .dsd .style-controls {padding:2px 6px 2px 2px;scroll-padding:4px}
+}
+
+/* Mango and Discord */
+.dsd footer.designer-foot {padding:3px 14px;min-height:42px;gap:6px}
+.dsd .designer-foot .local-state {gap:6px}
+.dsd .designer-foot button {white-space:nowrap;gap:5px;font-size:13px;font-weight:600}
+.dsd .designer-foot .chat-link {background:var(--tint);color:var(--lav);padding-inline:10px}
+.dsd .designer-foot .ready {color:var(--good)}
+.dsd .chat-link i {width:6px;height:6px;border-radius:50%;background:currentColor}
+.dsd .designer-foot label.language {gap:3px;margin-left:10px;color:var(--text);font-size:12px}
+.dsd .language select {background:var(--surface);width:auto;font-size:12px;cursor:pointer;padding:5px}
+.dsd .chat-design {display:flex;flex-direction:column;gap:14px;overflow-wrap:anywhere}
+.dsd .chat-design .line {flex-wrap:wrap}
+.dsd .chat-design label.line {flex-wrap:nowrap;cursor:pointer}
+.dsd .chat-design input[type=checkbox] {flex-shrink:0}
+.dsd .chat-destination {background:var(--island);border-radius:8px;color:var(--lav);padding:11px 14px}
+.dsd .chat-design details {border-radius:8px;border:1px solid var(--edge);padding:10px 12px}
+.dsd .chat-design summary {cursor:pointer;color:var(--lav)}
+.dsd .chat-design details>*+* {margin-top:10px}
+.dsd .chat-changes {max-height:34vh}
+.dsd .chat-changes>div {display:grid;grid-template-columns:1fr 2fr;gap:10px;border-bottom:1px solid var(--edge);padding:8px 0;white-space:pre-wrap}
+.dsd .concept-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dsd .concept-grid button {padding:0 0 7px;overflow:hidden;flex-direction:column;background:var(--base);font-size:12px}
+.dsd .concept-grid img,.dsd .concept-display img {width:100%;display:block}
+.dsd .concept-display {border-radius:12px;overflow:hidden;position:relative;background:var(--base);min-height:120px}
+.dsd .concept-display .badge {position:absolute;width:min(22%,92px);border:4px solid var(--base);border-radius:50%;bottom:10px;left:15px}
+@container designer (max-width:880px){
+ .dsd .designer-foot .schema {display:none}
+}
+@container designer (max-width:740px){
+ .dsd .designer-foot .offline {display:none}
+ .dsd .designer-foot .local-state {margin-right:8px}
+ .dsd footer.designer-foot {gap:2px;padding:3px 6px}
+ .dsd .designer-foot label.language {margin:0}
+ .dsd .designer-foot button {padding-inline:6px;font-size:12px}
+}
+@container designer (max-width:385px){
+ .dsd .designer-foot .language svg,.dsd .designer-foot button svg:last-child:not(:first-child) {display:none}
+}
+.dsd .review-transfer {display:grid;gap:8px;padding:12px;border:1px solid var(--edge);margin:10px 0;border-radius:8px}
+.dsd .review-transfer code {overflow-wrap:anywhere;user-select:text;font-size:12px}
+
+@container designer (max-width:530px){
+ .dsd footer.designer-foot {flex-wrap:wrap}
+ .dsd .designer-foot .local-state {order:4;flex-basis:100%;justify-content:center;line-height:18px;margin:0;font-size:11px}
+ .dsd .designer-foot .local-state svg {width:12px!important;height:12px!important}
+}
+.dsd[lang=de] .admin-menu>button {overflow-wrap:anywhere}
+.dsd[lang=de] .style-cards .style-library-link {white-space:normal}
+.dsd[lang=de] .style-switch button {padding-inline:6px}

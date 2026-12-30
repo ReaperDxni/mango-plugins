@@ -123,7 +123,12 @@ export function inspectSecurity(config: Config, input: PermissionFixture, thread
   }
   inspect(newcomer, '@everyone')
   for (const role of roles) inspect(evaluate({ id: '@role', roleIds: [role.id] }), 'role/' + role.id)
-  for (const member of fixture.members) inspect(evaluate(member), 'member/' + member.id)
+  const protectedMembers = new Set<string>()
+  for (const member of fixture.members) {
+    const profile = evaluate(member)
+    if (profile.bypass) protectedMembers.add(member.id)
+    inspect(profile, 'member/' + member.id)
+  }
   findings.push(...exposures.values())
 
   const botThreads = new Map(botProfile.channels.flatMap(channel => channel.threads).map(thread => [thread.id, thread]))
@@ -144,5 +149,5 @@ export function inspectSecurity(config: Config, input: PermissionFixture, thread
       })
     }
   }
-  return { findings, coverage, assignments, newcomer, bot: botProfile }
+  return { findings, coverage, assignments, protectedMembers, newcomer, bot: botProfile }
 }

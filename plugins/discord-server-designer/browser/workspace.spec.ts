@@ -1801,6 +1801,218 @@ async function tryStaleActions(page:Page) {
   })
 }
 
+async function checkOnWindowFocus(page:Page, file = 'permissions.json') {
+  await holdRead(page,file)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.waitForFunction(() => !!(window as any).host.resume)
+  await expect(checkingAccess(page)).toBeVisible()
+}
+
+async function startSimulationImport(page:Page) {
+  await openManagement(page)
+  await button(page,'Events').press('Enter')
+  await page.getByLabel('Act as',{exact:true}).selectOption('guide')
+  await page.getByLabel('Event title').fill('Orbit meetup')
+  await button(page,'Schedule event').press('Enter')
+  await button(page,'Progress').press('Enter')
+  const download = page.waitForEvent('download')
+  await button(page,'Export simulation').click()
+  const file = await (await download).path()
+  await page.keyboard.press('Escape')
+  await button(page,'Advance').press('Space')
+  await button(page,'Progress').press('Enter')
+  const chooser = page.waitForEvent('filechooser')
+  await button(page,'Import simulation').press('Enter')
+  return { chooser:await chooser, file }
+}
+
+for (const timing of ['during','after']) {
+  test('Window focus preserves a simulation selected ' + timing + ' a permission check until explicit restore', async ({page}) => {
+    const { chooser, file } = await startSimulationImport(page)
+    await checkOnWindowFocus(page)
+    if (timing === 'during') await chooser.setFiles(file)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(button(page,'Restore simulation')).toHaveCount(0)
+    await expect(page.locator('.admin-tools')).toContainText('10 min')
+    await releaseRead(page)
+    await expect(checkingAccess(page)).toHaveCount(0)
+    if (timing === 'after') await chooser.setFiles(file)
+    const dialog = page.getByRole('dialog',{name:'Simulation progress'})
+    await expect(dialog).toContainText('1 saved action · Clock +0 min')
+    await expect(page.locator('.admin-tools')).toContainText('10 min')
+    await button(page,'Restore simulation').press('Enter')
+    await expect(page.locator('.admin-tools')).toContainText('0 min')
+    await expect(page.getByText('Orbit meetup · Upcoming')).toBeVisible()
+    expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+  })
+}
+
+test('Window focus drops a pending simulation import when staff access is revoked', async ({page}) => {
+  const { chooser, file } = await startSimulationImport(page)
+  await checkOnWindowFocus(page)
+  await chooser.setFiles(file)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    const path = h.root + '/config/permissions.json'
+    h.roster = h.files[path]
+    const permissions = JSON.parse(h.roster)
+    permissions.members[1].roleIds = []
+    h.files[path] = JSON.stringify(permissions)
+  })
+  await releaseRead(page)
+  await expect(page.getByRole('alert')).toContainText('Project permissions changed')
+  await expect(page.getByRole('status').filter({hasText:'Import cancelled'})).toBeVisible()
+  await expect(button(page,'Progress')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    h.files[h.root+'/config/permissions.json'] = h.roster
+    h.change(h.root)
+  })
+  await expect(button(page,'Progress')).toBeEnabled()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
+  expect(await page.evaluate(() => (window as any).host.backups)).toEqual({})
+})
+
+test('Window focus drops the pending import on a Mango project switch even if the old read finishes later', async ({page}) => {
+  const { chooser, file } = await startSimulationImport(page)
+  await checkOnWindowFocus(page)
+  await chooser.setFiles(file)
+  const switchProject = (name:string) => page.evaluate(name => {
+    const h = (window as any).host
+    h.root = '/projects/' + name
+    h.projectChanged(h.root)
+  },name)
+  await switchProject('Tulip')
+  await expect(page.getByText('This project is inactive')).toBeVisible()
+  await switchProject('Orbit')
+  await button(page,'Events').click()
+  await expect(page.getByLabel('Act as',{exact:true})).toBeVisible()
+  await releaseRead(page)
+  await page.getByLabel('Act as',{exact:true}).selectOption('guide')
+  await expect(button(page,'Progress')).toBeEnabled()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await button(page,'Progress').click()
+  await expect(button(page,'Import simulation')).toBeEnabled()
+  await expect(button(page,'Restore simulation')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+})
+
+test('Window focus discards a late simulation file read and rechecks the selection before review', async ({page}) => {
+  const { chooser, file } = await startSimulationImport(page)
+  await page.evaluate(() => {
+    const original = File.prototype.arrayBuffer
+    File.prototype.arrayBuffer = async function() {
+      File.prototype.arrayBuffer = original
+      await new Promise(resolve => { (window as any).host.finishFile = resolve })
+      return new TextEncoder().encode('{}').buffer
+    }
+  })
+  await chooser.setFiles(file)
+  await page.waitForFunction(() => !!(window as any).host.finishFile)
+  await checkOnWindowFocus(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await releaseRead(page)
+  const review = page.getByRole('heading',{name:'Replace the current exercise?'})
+  await expect(review).toBeFocused()
+  await page.evaluate(() => (window as any).host.finishFile())
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(review).toBeFocused()
+  await button(page,'Cancel').press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
+})
+
+test('Window focus validates a pending import against newly disabled modules', async ({page}) => {
+  const { chooser, file } = await startSimulationImport(page)
+  await checkOnWindowFocus(page,'bot.json')
+  await chooser.setFiles(file)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    const path = h.root + '/config/bot.json'
+    const config = JSON.parse(h.files[path])
+    config.modules.events = false
+    h.files[path] = JSON.stringify(config)
+  })
+  await releaseRead(page)
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('events module is disabled')
+  await expect(button(page,'Restore simulation')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.admin-tools')).toContainText('10 min')
+  await expect(button(page,'Schedule event')).toHaveCount(0)
+})
+
+for (const action of ['Review settings','Export community.json']) {
+  test('Window focus restores keyboard access from Onboarding ' + action, async ({page}) => {
+    await openManagement(page)
+    await button(page,'Onboarding').press('Enter')
+    const template = page.getByLabel('Message template')
+    await template.fill('Ready for launch, {member}?')
+    const control = button(page,action)
+    await control.focus()
+    await checkOnWindowFocus(page)
+    await expect(control).toBeDisabled()
+    await expect(checkingAccess(page)).toBeFocused()
+    await releaseRead(page)
+    await expect(control).toBeFocused()
+    await page.keyboard.press('/')
+    await expect(page.getByLabel('Search tasks, channels and roles')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(control).toBeFocused()
+    await checkOnWindowFocus(page)
+    await template.focus()
+    await releaseRead(page)
+    await expect(control).toBeEnabled()
+    await expect(template).toBeFocused()
+    expect(await page.evaluate(() => (window as any).host.writes)).toEqual([])
+  })
+}
+
+test('Window focus keeps the permission matrix filters and selection only for the same roster', async ({page}) => {
+  await openManagement(page)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    const path = h.root + '/config/permissions.json'
+    const permissions = JSON.parse(h.files[path])
+    permissions.roles[1].permissions = ['SendMessages']
+    h.files[path] = JSON.stringify(permissions)
+    h.change(h.root)
+  })
+  await button(page,'Permissions').press('Enter')
+  await button(page,'Compare profiles').press('Enter')
+  const permission = page.getByRole('combobox',{name:'Permission',exact:true})
+  const differences = page.getByLabel('Differences only')
+  await permission.selectOption('SendMessages')
+  await differences.check()
+  const cell = button(page,'guide · Community · rules · Allow')
+  await cell.press('Space')
+  await expect(cell).toHaveAttribute('aria-pressed','true')
+  await checkOnWindowFocus(page)
+  await expect(page.locator('.admin table')).toHaveCount(0)
+  await expect(page.locator('.admin')).not.toContainText('guide')
+  await releaseRead(page)
+  await expect(button(page,'Compare profiles')).toHaveAttribute('aria-pressed','true')
+  await expect(permission).toHaveValue('SendMessages')
+  await expect(differences).toBeChecked()
+  await expect(cell).toHaveAttribute('aria-pressed','true')
+  await expect(page.getByText(/guide · Community \/ rules/)).toBeVisible()
+  await checkOnWindowFocus(page)
+  await page.evaluate(() => {
+    const h = (window as any).host
+    const path = h.root + '/config/permissions.json'
+    const permissions = JSON.parse(h.files[path])
+    permissions.members.pop()
+    h.files[path] = JSON.stringify(permissions)
+  })
+  await releaseRead(page)
+  await expect(button(page,'View as')).toHaveAttribute('aria-pressed','true')
+  await expect(page.locator('.admin')).not.toContainText('guide')
+  await button(page,'Compare profiles').press('Enter')
+  await expect(permission).toHaveValue('ViewChannel')
+  await expect(page.getByRole('columnheader',{name:'guide'})).toHaveCount(0)
+})
+
 test('Opening a linked exercise never exposes demo staff during a delayed profile read or marker failure', async ({page}) => {
   await openManagement(page)
   await holdRead(page,'permissions.json')
@@ -2017,6 +2229,33 @@ test('Delayed permissions check invalidates a community save during the final co
   expect(await page.evaluate(() => (window as any).host.writes)).toEqual(['/projects/Orbit/config/community.json'])
 })
 
+test('Bot Management keeps the check visible at the last switch in a 320px tab', async ({page}) => {
+  await openManagement(page)
+  await page.addStyleTag({content:'body > main { height: 100dvh }'})
+  await page.setViewportSize({width:320,height:680})
+  await button(page,'Menu').press('Enter')
+  await button(page,'Bot Management').press('Enter')
+  const last = page.getByRole('switch',{name:'Playtesting'})
+  await last.focus()
+  await last.evaluate(el => el.scrollIntoView({block:'end'}))
+  await expect(page.getByRole('heading',{name:'Bot Management'})).not.toBeInViewport()
+  await holdRead(page,'bot.json',true)
+  await page.waitForFunction(() => !!(window as any).host.resume)
+  const status = page.locator('.bot-management').getByRole('status').filter({hasText:'Checking permissions and modules'})
+  await expect(last).toBeDisabled()
+  await expect(status).toBeInViewport({ratio:1})
+  await expect(last).toBeInViewport({ratio:1})
+  await page.locator('.bot-management .admin-body').evaluate(el => el.scrollTo(0,el.scrollHeight))
+  await expect(status).toBeInViewport({ratio:1})
+  await releaseRead(page)
+  await expect(status).toHaveCount(0)
+  await expect(last).toBeEnabled()
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ratio:1})
+  await page.keyboard.press('/')
+  await expect(page.getByLabel('Search tasks, channels and roles')).toBeFocused()
+})
+
 for (const origin of ['switch', 'review', 'moved']) {
   test('Bot Management keeps keyboard access after delayed background refresh from ' + origin, async ({page}) => {
     await openManagement(page)
@@ -2100,7 +2339,7 @@ async function interruptBotReload(page: Page, problem: 'missing' | 'invalid') {
   // An immediate write notification is covered by the final reload. Also
   // deliver a late notification and verify the draft survives that check.
   await holdRead(page,'permissions.json',true)
-  await expect(page.locator('.bot-heading [role=status]')).toContainText('Checking permissions and modules')
+  await expect(page.locator('.bot-management .admin-checking')).toContainText('Checking permissions and modules')
   await releaseRead(page)
   await expect(button(page,'Cancel changes')).toBeEnabled()
   await expect(alert).toContainText('after verification')
@@ -2640,7 +2879,7 @@ for (const width of [320,1350]) {
         await page.keyboard.press('Escape')
         await expect(search(page)).toHaveCount(0)
         await checkShortcut(page,draft ? notice(page) : opener(page))
-        const footer = page.locator('.design-view footer')
+        const footer = page.locator('footer.designer-foot')
         await expect(footer.getByRole('status')).toBeInViewport({ratio:1})
         expect(await footer.evaluate(el => el.innerText.includes('Schema v1'))).toBe(width === 1350)
         // The restored editor must leave room for every action label, even at 320px.

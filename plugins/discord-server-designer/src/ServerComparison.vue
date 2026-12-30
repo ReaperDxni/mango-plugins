@@ -1,12 +1,13 @@
 <script setup lang="ts">
+import { useLocale } from './locale'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { Pencil, Upload, Download, GitCompare, LockKeyhole, Users, Shield, Hash, Folder, ChevronRight } from '@lucide/vue'
-import { bindObservation, bindingLimit, compareObservation, inventory, parseBindings, parseObservation,
+import { prepareObservation, bindObservation, bindingLimit, compareObservation, inventory, parseBindings, parseObservation,
   type Bindings, type Observation } from '../engine/core/observation.ts'
 import { snapshotByteLimit } from '../engine/core/snapshot.ts'
 import { simulate } from '../engine/core/simulator.ts'
 import { OverwriteType, PermissionFlagsBits } from 'discord-api-types/v10'
-import type { OfflinePlan, OfflineChange } from '../engine/core/reconcile.ts'
+import { rehearse, type OfflinePlan, type OfflineChange } from '../engine/core/reconcile.ts'
 import { SetupError } from '../engine/core/errors.ts'
 import type { Config } from './model'
 import { destination } from './administration'
@@ -15,10 +16,12 @@ import { buildComparisonReport } from './comparisonReport'
 import { downloadJson, downloadText } from './download'
 import { filterChanges, type ComparisonFilters } from './comparisonFilters'
 import { reviewLinks, confirmSuggestions } from './comparisonLinks'
+import { packageReview } from './reviewPackage'
 import Banner from './Banner.vue'
 
+const tr = useLocale()
 const emit = defineEmits<{edit:[id:string]}>()
-const props = defineProps<{config: Config; workspace?: Workspace; link?: Link}>()
+const props = defineProps<{config: Config; guild?:string; workspace?: Workspace; link?: Link}>()
 const prefix = destination(props.workspace, props.link)
 const panel = ref<HTMLElement>()
 const feedback = ref('')
@@ -59,6 +62,23 @@ async function fromProject(name: string) {
 const capture = shallowRef<Observation>()
 const links = shallowRef<Bindings['links']>([])
 const plan = shallowRef<OfflinePlan>()
+const trial=shallowRef<Awaited<ReturnType<typeof rehearse>>>()
+const trialError=ref('')
+watch(plan,()=>{trial.value=undefined;trialError.value=''})
+async function runTrial(){
+  const original=plan.value
+  if(!capture.value || !original || original.blocked) return
+  try {
+    const result=await rehearse(props.config,prepareObservation(props.config,capture.value,bindings()))
+    if(original===plan.value) trial.value=result
+  } catch {
+    if(original===plan.value) trialError.value='Could not rehearse this plan. Check the links and permissions.'
+  }
+}
+function exportTrial(){
+  if(!trial.value) return
+  downloadJson('rehearsal.snapshot.json',JSON.stringify({version:1,kind:'offline-snapshot',state:trial.value.state},null,2))
+}
 const emptyFilters = {kind:'', action:'', query:''} as const
 const filters = ref<ComparisonFilters>({...emptyFilters})
 function resetFilters() { filters.value = {...emptyFilters} }
@@ -183,6 +203,17 @@ function displayValue(change: OfflineChange, value: unknown): string {
 function bindings(): Bindings {
   return { version: 1, kind: 'discord-bindings', guildId: capture.value!.guildId, links: links.value }
 }
+function canReview(change:OfflineChange){
+  if(demo.value||!props.guild||props.guild!==capture.value?.guildId||plan.value?.blocked||!['rename','settings'].includes(change.action))return false
+  if(plan.value?.changes.some(c=>c.resourceId===change.resourceId&&c.action==='move'))return false
+  const row=items.value?.draft.find(r=>r.id===change.resourceId)
+  return row&&(!row.parent||links.value.some(p=>p.resourceId===row.parent))&&links.value.some(p=>p.resourceId===row.id)
+}
+function exportReview(change:OfflineChange){
+  if(!canReview(change))return
+  const document=packageReview(props.config,bindings(),change.resourceId)
+  downloadJson('discord-review.json',JSON.stringify(document,null,2)+'\n')
+}
 function select(resourceId: string, discordId: string) {
   if (editing.value === resourceId && (links.value.find(pair => pair.resourceId === resourceId)?.discordId ?? '') === discordId) {
     cancelChoice()
@@ -225,7 +256,12 @@ function replace(source?: Observation, initial: Bindings['links'] = [], sample =
   else focusAfter(source ? '.review-toggle' : '.load-capture')
 }
 function openCapture(source: string) {
-  const next = parseObservation(source)
+  loadObservation(parseObservation(source))
+}
+defineExpose({loadObservation})
+watch(()=>props.guild,guild=>{if(guild&&capture.value?.guildId!==guild)replace()})
+function loadObservation(next:Observation) {
+  if(props.guild&&props.guild!==next.guildId) throw new SetupError('This capture belongs to another server.')
   const keep = !demo.value && capture.value?.guildId === next.guildId
   replace(next, keep ? links.value : [])
 }
@@ -282,60 +318,61 @@ async function example() {
     <div class="scroll admin-body">
       <div class="admin-stack">
         <div class="line admin-actions">
-          <h2 class="line"><GitCompare/>Compare server</h2><span class="space"/>
-          <button v-if="capture" class="outline" :disabled="busy" @click="replace()">Clear</button>
-          <button v-if="prefix!==undefined" class="outline browse" :aria-expanded="!!filenames" :disabled="busy" @click="browse"><Folder/>Project captures</button>
-          <button class="primary load-capture" :disabled="busy" @click="file?.click()"><Upload/>Load capture</button>
-          <input ref="file" type="file" hidden accept=".json" aria-label="Discord capture" @change="load(file!)"/>
+          <h2 class="line"><GitCompare/>{{ tr('Compare server') }}</h2><span class="space"/>
+          <button v-if="capture" class="outline" :disabled="busy" @click="replace()">{{ tr('Clear') }}</button>
+          <button v-if="prefix!==undefined" class="outline browse" :aria-expanded="!!filenames" :disabled="busy" @click="browse"><Folder/>{{ tr('Project captures') }}</button>
+          <button class="primary load-capture" :disabled="busy" @click="file?.click()"><Upload/>{{ tr('Load capture') }}</button>
+          <input ref="file" type="file" hidden accept=".json" :aria-label="tr('Discord capture')" @change="load(file!)"/>
         </div>
-        <p v-if="error" tabindex="-1" class="warn load-error" role="alert">{{ error }}{{ capture ? ' Previous comparison retained.' : '' }}</p>
+        <p v-if="error" tabindex="-1" class="warn load-error" role="alert">{{ tr(error) }}{{ capture ? ' Previous comparison retained.' : '' }}</p>
         <div v-if="filenames" class="admin-box">
-          <h3>Project captures</h3>
-          <p v-if="!filenames.length">No captures found in observations/.</p>
+          <h3>{{ tr('Project captures') }}</h3>
+          <p v-if="!filenames.length">{{ tr('No captures found in observations/.') }}</p>
           <button v-for="name in filenames" :key="name" class="outline" :disabled="busy" @click="fromProject(name)">{{ name }}</button>
         </div>
         <div v-if="!capture" class="admin-box">
-          <h3><LockKeyhole/>Read-only comparison</h3>
-          <p>Load a capture made by your bot to compare roles, channels and permission rules with the current draft. The Designer stays offline.</p>
-          <p>After authorization, run this in the bot project with your test server ID and an unused file name.</p>
+          <h3><LockKeyhole/>{{ tr('Read-only comparison') }}</h3>
+          <p>{{ tr('Load a capture made by your bot to compare roles, channels and permission rules with the current draft. The Designer stays offline.') }}</p>
+          <p>{{ tr('After authorization, run this in the bot project with your test server ID and an unused file name.') }}</p>
+          <p>{{ tr('With the optional Discord operator, load latest.observation.json from its private state folder. The operator runs separately.') }}</p>
           <code class="admin-message">npm run observe -- &lt;server-id&gt; before</code>
-          <p>Open <b>observations/before.observation.json</b> from your project or load the file from this device. Keep your bot token out of Mango.</p>
-          <button class="outline" :disabled="busy" @click="example">Try an example</button>
+          <p>{{ tr('Open') }} <b>observations/before.observation.json</b> {{ tr('from your project or load the file from this device. Keep your bot token out of Mango.') }}</p>
+          <button class="outline" :disabled="busy" @click="example">{{ tr('Try an example') }}</button>
         </div>
         <template v-else>
           <div class="admin-intro">
             <Banner/>
-            <small>{{ demo ? 'Example · Fictional data' : 'Saved capture · Read only' }}</small>
+            <small>{{ tr(demo ? 'Example · Fictional data' : 'Saved capture · Read only') }}</small>
             <h1>{{ capture.name }}</h1>
             <div class="line">
-              <span v-if="capture.approximateMembers!==null"><Users/>~{{ capture.approximateMembers }} members</span>
-              <span><Shield/>{{ capture.state.roles.length }} {{ capture.state.roles.length === 1 ? 'role' : 'roles' }}</span><span><Folder/>{{ categories }} {{ categories === 1 ? 'category' : 'categories' }}</span>
-              <span><Hash/>{{ capture.state.channels.length-categories }} {{ capture.state.channels.length-categories === 1 ? 'channel' : 'channels' }}</span>
+              <span v-if="capture.approximateMembers!==null"><Users/>~{{ capture.approximateMembers }} {{ tr('members') }}</span>
+              <span><Shield/>{{ capture.state.roles.length }} {{ tr(capture.state.roles.length === 1 ? 'role' : 'roles') }}</span><span><Folder/>{{ categories }} {{ tr(categories === 1 ? 'category' : 'categories') }}</span>
+              <span><Hash/>{{ capture.state.channels.length-categories }} {{ tr(capture.state.channels.length-categories === 1 ? 'channel' : 'channels') }}</span>
             </div>
           </div>
-          <p>{{ demo ? 'Example only' : 'Server '+capture.guildId }} · {{ new Date(capture.capturedAt).toLocaleString() }} · Draft <b>{{ config.server.name }}</b></p>
+          <p>{{ demo ? tr('Example only') : 'Server '+capture.guildId }} · {{ new Date(capture.capturedAt).toLocaleString() }} {{ tr('· Draft') }} <b>{{ config.server.name }}</b></p>
           <div class="admin-box">
             <div class="line admin-actions">
-              <h3>{{ links.length - stale.length }} of {{ items?.draft.length }} draft items linked</h3><span class="space"/>
+              <h3>{{ links.length - stale.length }} {{ tr('of') }} {{ items?.draft.length }} {{ tr('draft items linked') }}</h3><span class="space"/>
               <button v-if="plan && !reviewing" class="outline preview-toggle" :aria-expanded="!!report" :disabled="busy" @click="toggleReport">
-                {{ report ? 'Close preview' : 'Preview report' }}
+                {{ tr(report ? 'Close preview' : 'Preview report') }}
               </button>
-              <button class="outline review-toggle" :aria-expanded="reviewing" :disabled="reviewing && stale.length > 0" @click="toggleReview">{{ reviewing ? 'Show comparison' : 'Review links' }}<ChevronRight/></button>
+              <button class="outline review-toggle" :aria-expanded="reviewing" :disabled="reviewing && stale.length > 0" @click="toggleReview">{{ tr(reviewing ? 'Show comparison' : 'Review links') }}<ChevronRight/></button>
             </div>
             <section v-if="report && plan && !reviewing" class="report-preview" @keydown.esc.stop.prevent="toggleReport">
               <div class="line admin-actions">
-                <h3>Comparison report</h3><span class="space"/>
-                <select v-model="format" aria-label="Report format">
+                <h3>{{ tr('Comparison report') }}</h3><span class="space"/>
+                <select v-model="format" :aria-label="tr('Report format')">
                   <option value="markdown">Markdown</option>
                   <option value="json">JSON</option>
                 </select>
               </div>
-              <p>Includes all differences, regardless of filters. Keep resource names and IDs private. Channel topics and member details are omitted.</p>
-              <textarea :key="format" class="code" readonly aria-label="Report preview" :value="report[format]" />
+              <p>{{ tr('Includes all differences, regardless of filters. Keep resource names and IDs private. Channel topics and member details are omitted.') }}</p>
+              <textarea :key="format" class="code" readonly :aria-label="tr('Report preview')" :value="report[format]" />
               <button v-if="format==='markdown'" class="primary" :disabled="busy"
-                @click="downloadText('server-comparison.md',report.markdown,'text/markdown;charset=utf-8')"><Download/>Download Markdown</button>
+                @click="downloadText('server-comparison.md',report.markdown,'text/markdown;charset=utf-8')"><Download/>{{ tr('Download Markdown') }}</button>
               <button v-else class="primary" :disabled="busy"
-                @click="downloadJson('server-comparison.json',report.json)"><Download/>Download JSON</button>
+                @click="downloadJson('server-comparison.json',report.json)"><Download/>{{ tr('Download JSON') }}</button>
             </section>
             <p v-if="stale.length" class="warn" role="alert">
               {{ reviewing ? 'Unlink outdated items to compare and export again.' : 'Open Review links to fix outdated links.' }}
@@ -343,33 +380,33 @@ async function example() {
             <p v-else-if="warning" class="warn" role="alert">{{ warning }}</p>
             <template v-if="reviewing">
               <div v-if="stale.length" class="outdated">
-                <h3>Outdated links · {{ stale.length }}</h3>
+                <h3>{{ tr('Outdated links ·') }} {{ stale.length }}</h3>
                 <div v-for="pair in stale" :key="pair.resourceId" class="outdated-link">
                   <div>
                     <b>{{ pair.reason }}</b>
-                    <p>Draft · {{ pair.draftName && pair.draftName + ' · ' }}{{ pair.resourceId }}</p>
+                    <p>{{ tr('Draft ·') }} {{ pair.draftName && pair.draftName + ' · ' }}{{ pair.resourceId }}</p>
                     <p>Discord · {{ pair.capturedName && pair.capturedName + ' · ' }}{{ pair.discordId }}</p>
                   </div>
                   <button class="outline" :aria-label="'Unlink draft '+pair.resourceId+' from Discord '+pair.discordId"
-                    @click="select(pair.resourceId,'')">Unlink</button>
+                    @click="select(pair.resourceId,'')">{{ tr('Unlink') }}</button>
                 </div>
               </div>
-              <p>Check IDs and select unique suggestions to confirm together. Link categories first for channel suggestions. Use Choose for ambiguous matches. Unlinked items may appear as new or conflicting. Export links before leaving this project.</p>
+              <p>{{ tr('Check IDs and select unique suggestions to confirm together. Link categories first for channel suggestions. Use Choose for ambiguous matches. Unlinked items may appear as new or conflicting. Export links before leaving this project.') }}</p>
               <div v-if="!demo" class="line admin-actions">
-                <button class="outline" :disabled="busy" @click="pairs?.click()"><Upload/>Load links</button>
-                <input ref="pairs" type="file" hidden accept=".json" aria-label="Server links" @change="load(pairs!,true)"/>
+                <button class="outline" :disabled="busy" @click="pairs?.click()"><Upload/>{{ tr('Load links') }}</button>
+                <input ref="pairs" type="file" hidden accept=".json" :aria-label="tr('Server links')" @change="load(pairs!,true)"/>
                 <button class="outline" :disabled="!links.length || !plan || busy"
-                  @click="downloadJson('server.bindings.json',JSON.stringify(bindings(),null,2))"><Download/>Export links</button>
+                  @click="downloadJson('server.bindings.json',JSON.stringify(bindings(),null,2))"><Download/>{{ tr('Export links') }}</button>
               </div>
-              <button v-if="warning && links.length" class="outline" @click="links=[]; reviewStart()">Reset links</button>
+              <button v-if="warning && links.length" class="outline" @click="links=[]; reviewStart()">{{ tr('Reset links') }}</button>
               <div class="line admin-actions link-tools">
-                <input v-model="filter" type="search" aria-label="Filter draft items" placeholder="Find a role, category or channel"/>
-                <button class="primary" :disabled="busy || !selected.length" @click="confirmSelected">Confirm selected ({{ selected.length }})</button>
+                <input v-model="filter" type="search" :aria-label="tr('Filter draft items')" :placeholder="tr('Find a role, category or channel')"/>
+                <button class="primary" :disabled="busy || !selected.length" @click="confirmSelected">{{ tr('Confirm selected (') }}{{ selected.length }})</button>
               </div>
               <p role="status" class="valid">{{ feedback }}</p>
               <div class="link-list scroll">
                 <div v-for="group in groups" :key="group.title">
-                  <h3>{{ group.title }} · {{ group.rows.length }}</h3>
+                  <h3>{{ tr(group.title) }} · {{ group.rows.length }}</h3>
                   <div v-for="row in group.rows" :key="row.id" class="match">
                     <div class="line">
                       <input v-if="row.suggestion && editing!==row.id" v-model="pending" type="checkbox"
@@ -379,23 +416,23 @@ async function example() {
                     </div>
                     <div v-if="editing===row.id" class="manual-match" @keydown.esc.stop.prevent="cancelChoice">
                       <select :aria-label="'Match '+row.name+' · '+row.id" v-model="candidate"
-                        aria-description="Use arrow keys to review, Enter to confirm or Escape to cancel."
+                        :aria-description="tr('Use arrow keys to review, Enter to confirm or Escape to cancel.')"
                         @keydown.enter.prevent="select(row.id,candidate)">
-                        <option value="">Unlinked</option>
+                        <option value="">{{ tr('Unlinked') }}</option>
                         <option v-for="opt in available.filter(i=>i.kind===row.kind && (!used.has(i.id) || i.id===row.link))"
                           :key="opt.id" :value="opt.id">{{ opt.id }} · {{ capturedName(opt.id) }}</option>
                       </select>
                       <p v-if="candidate" aria-live="polite">{{ describe(candidate) }}</p>
-                      <small>Arrow keys to review · Enter to confirm · Esc to cancel</small>
-                      <button class="primary" :aria-label="'Confirm match for '+row.name+' · '+row.id" @click="select(row.id,candidate)">Confirm</button>
-                      <button :aria-label="'Cancel matching '+row.name+' · '+row.id" @click="cancelChoice">Cancel</button>
+                      <small>{{ tr('Arrow keys to review · Enter to confirm · Esc to cancel') }}</small>
+                      <button class="primary" :aria-label="'Confirm match for '+row.name+' · '+row.id" @click="select(row.id,candidate)">{{ tr('Confirm') }}</button>
+                      <button :aria-label="'Cancel matching '+row.name+' · '+row.id" @click="cancelChoice">{{ tr('Cancel') }}</button>
                     </div>
                     <div v-else>
-                      <p v-if="row.link || row.suggestion">{{ row.link ? 'Linked' : 'Suggested' }} · {{ describe(row.link ?? row.suggestion!) }}</p>
+                      <p v-if="row.link || row.suggestion">{{ tr(row.link ? 'Linked' : 'Suggested') }} · {{ describe(row.link ?? row.suggestion!) }}</p>
                       <div class="line">
-                        <button v-if="row.suggestion" class="accept" :aria-label="'Link '+row.name+(duplicateNames.has(row.name) ? ' · '+row.id : '')" :aria-description="describe(row.suggestion)" @click="select(row.id,row.suggestion)">Link</button>
-                        <button v-if="row.link" :aria-label="'Unlink '+row.name+' · '+row.id+' from Discord '+row.link" @click="select(row.id,'')">Unlink</button>
-                        <button :data-choose="row.id" :aria-label="'Choose match for '+row.name+' · '+row.id" @click="choose(row.id,row.link)">Choose</button>
+                        <button v-if="row.suggestion" class="accept" :aria-label="'Link '+row.name+(duplicateNames.has(row.name) ? ' · '+row.id : '')" :aria-description="describe(row.suggestion)" @click="select(row.id,row.suggestion)">{{ tr('Link') }}</button>
+                        <button v-if="row.link" :aria-label="'Unlink '+row.name+' · '+row.id+' from Discord '+row.link" @click="select(row.id,'')">{{ tr('Unlink') }}</button>
+                        <button :data-choose="row.id" :aria-label="'Choose match for '+row.name+' · '+row.id" @click="choose(row.id,row.link)">{{ tr('Choose') }}</button>
                       </div>
                     </div>
                   </div>
@@ -404,58 +441,70 @@ async function example() {
             </template>
           </div>
           <template v-if="plan && !reviewing">
-            <p v-if="links.length!==items?.draft.length" class="warn">Partial comparison. Check unlinked identities before interpreting the results.</p>
+            <p v-if="links.length!==items?.draft.length" class="warn">{{ tr('Partial comparison. Check unlinked identities before interpreting the results.') }}</p>
             <div class="admin-box">
-              <h3 tabindex="-1" class="differences-heading">Differences · {{ plan.changes.length }}</h3>
-              <p>From the saved capture to your draft. No changes will be sent to Discord.</p>
-              <p v-if="!differences.total">No differences found.</p>
+              <h3 tabindex="-1" class="differences-heading">{{ tr('Differences ·') }} {{ plan.changes.length }}</h3>
+              <p>{{ tr('From the saved capture to your draft. No changes will be sent to Discord.') }}</p>
+              <div class="line admin-actions">
+                <button class="outline" :disabled="plan.blocked" @click="runTrial">{{ tr('Rehearse changes') }}</button>
+                <button class="outline" v-if="trial" @click="exportTrial">{{ tr('Export simulated snapshot') }}</button>
+              </div>
+              <p v-if="trial" class="valid">{{ tr('Applied') }} {{trial.plan.changes.length}} {{ tr('changes to a copy. Second pass ·') }} {{trial.remaining}} {{ tr('differences.') }}</p>
+              <p class="warn" v-if="trialError">{{trialError}}</p>
+              <p v-if="!differences.total">{{ tr('No differences found.') }}</p>
               <template v-else>
                 <div class="difference-filters">
-                  <label>Search differences
-                    <input type="search" v-model="filters.query" placeholder="Name, resource ID or reason"/>
+                  <label>{{ tr('Search differences') }}
+                    <input type="search" v-model="filters.query" :placeholder="tr('Name, resource ID or reason')"/>
                   </label>
-                  <label>Resource type
+                  <label>{{ tr('Resource type') }}
                     <select v-model="filters.kind">
-                      <option value="">All types</option>
-                      <option v-for="(count,kind) in differences.byKind" :key="kind" :value="kind">{{ kind }} ({{ count.total }})</option>
+                      <option value="">{{ tr('All types') }}</option>
+                      <option v-for="(count,kind) in differences.byKind" :key="kind" :value="kind">{{ tr(kind) }} ({{ count.total }})</option>
                     </select>
                   </label>
-                  <label>Change type
+                  <label>{{ tr('Change type') }}
                     <select v-model="filters.action">
-                      <option value="">All changes</option>
-                      <option v-for="(count,action) in differences.byAction" :key="action" :value="action">{{ action }} ({{ count.total }})</option>
+                      <option value="">{{ tr('All changes') }}</option>
+                      <option v-for="(count,action) in differences.byAction" :key="action" :value="action">{{ tr(action) }} ({{ count.total }})</option>
                     </select>
                   </label>
                 </div>
                 <div class="difference-counts line">
-                  <strong role="status">{{ differences.matched }} of {{ differences.total }} shown</strong>
+                  <strong role="status">{{ differences.matched }} {{ tr('of') }} {{ differences.total }} {{ tr('shown') }}</strong>
                   <template v-for="(count,action) in differences.byAction" :key="action">
-                    <span v-if="count.matched">{{ action }} · {{ count.matched }}</span>
+                    <span v-if="count.matched">{{ tr(action) }} · {{ count.matched }}</span>
                   </template>
-                  <button class="outline" :disabled="!filters.kind && !filters.action && !filters.query" @click="resetFilters(); focusAfter('.difference-filters input')">Reset filters</button>
+                  <button class="outline" :disabled="!filters.kind && !filters.action && !filters.query" @click="resetFilters(); focusAfter('.difference-filters input')">{{ tr('Reset filters') }}</button>
                 </div>
-                <p v-if="!differences.matched">No differences match these filters.</p>
+                <p v-if="!differences.matched">{{ tr('No differences match these filters.') }}</p>
               </template>
               <details v-for="change in differences.changes" @toggle="expanded=panel?.querySelectorAll('details[open]').length ?? 0" :key="change.action+'/'+change.kind+'/'+change.resourceId">
-                <summary :aria-description="change.resourceId"><b class="change-action">{{ change.action }}</b> · {{ change.kind }} · {{ change.name }}
-                  <small v-if="change.risk!=='low'" :class="{warn:change.risk==='blocked'}">{{ change.risk }}</small>
+                <summary :aria-description="change.resourceId"><b class="change-action">{{ tr(change.action) }}</b> · {{ tr(change.kind) }} · {{ change.name }}
+                  <small v-if="change.risk!=='low'" :class="{warn:change.risk==='blocked'}">{{ tr(change.risk) }}</small>
                 </summary>
-                <p>{{ change.reason }}</p>
+                <p>{{ tr(change.reason) }}</p>
                 <div class="admin-grid">
                   <div v-for="(value,label) in {Captured:change.before,Draft:change.after}" :key="label">
-                    <small>{{ label }}</small><pre class="admin-message">{{ displayValue(change,value) }}</pre>
+                    <small>{{ tr(label) }}</small><pre class="admin-message">{{ displayValue(change,value) }}</pre>
                   </div>
                 </div>
+                <section v-if="canReview(change)" class="review-transfer">
+                  <h3>{{tr('Operator review')}}</h3>
+                  <p>{{tr('Includes this resource, IDs and explicit channel settings such as the topic. Review all changes for this target in the separate operator.')}}</p>
+                  <button class="outline" @click="exportReview(change)"><Download/>{{tr('Export for operator')}}</button>
+                  <code>npm run operator -- review {{guild}} discord-review.json</code>
+                </section>
                 <button v-if="change.kind!=='capacity'" class="outline"
                   :aria-label="expanded>1 ? 'Open in editor · '+change.action+' · '+change.name+' · '+change.resourceId : undefined"
                   :aria-description="change.name+' · '+change.resourceId" @click="emit('edit',change.resourceId)">
-                  <Pencil/>Open in editor
+                  <Pencil/>{{ tr('Open in editor') }}
                 </button>
               </details>
             </div>
             <div class="admin-box">
-              <h3>Preserved · {{ plan.unmanaged.length }}</h3>
-              <p>Unlinked items and integration roles stay on the server.</p>
+              <h3>{{ tr('Preserved ·') }} {{ plan.unmanaged.length }}</h3>
+              <p>{{ tr('Unlinked items and integration roles stay on the server.') }}</p>
               <div v-for="item in plan.unmanaged" :key="item.id">{{ item.kind }} · {{ item.name }} <small>{{ item.id }}</small></div>
             </div>
           </template>

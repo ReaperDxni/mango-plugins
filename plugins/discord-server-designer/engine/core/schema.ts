@@ -86,7 +86,7 @@ function acceptingLegacy(serverName: string) {
 export const schema = acceptingLegacy('Imported server')
 
 // Scan already validated JSON syntax so escaped and literal forms of a key collide.
-function rejectDuplicateKeys(source: string) {
+function rejectDuplicateKeys(source: string, publicKeys: readonly string[]) {
   const scopes: Set<string>[] = []
   for (const [token] of source.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}]/g)) {
     if (token === '{') scopes.push(new Set())
@@ -94,13 +94,16 @@ function rejectDuplicateKeys(source: string) {
     else if (token.endsWith(':')) {
       const key = JSON.parse(token.slice(0, -1))
       const keys = scopes.at(-1)!
-      if (keys.has(key)) throw new SetupError('Duplicate JSON key.')
+      if (keys.has(key)) {
+        // Only identify fields from a trusted schema. Other keys can contain private text.
+        throw new SetupError(publicKeys.includes(key) ? 'Duplicate JSON key "' + key + '".' : 'Duplicate JSON key.')
+      }
       keys.add(key)
     }
   }
 }
 
-export function readJson(source: string, limit: number, message: string): unknown {
+export function readJson(source: string, limit: number, message: string, publicKeys: readonly string[] = []): unknown {
   if (bytes(source) > limit) throw new SetupError(message)
   let input: unknown
   try {
@@ -108,7 +111,7 @@ export function readJson(source: string, limit: number, message: string): unknow
   } catch {
     throw new SetupError('Invalid JSON. Check commas, quotes and brackets.')
   }
-  rejectDuplicateKeys(source)
+  rejectDuplicateKeys(source, publicKeys)
   return input
 }
 

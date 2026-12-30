@@ -1,3 +1,4 @@
+import {validateStudio, type Studio} from './studio.ts'
 import type { Link } from './workspace.ts'
 import { legacy, resource, validate, type Config } from './model.ts'
 
@@ -6,21 +7,25 @@ export interface Project {
   name: string
   config: Config
   link?: Link
+  studio?: Studio
+  template?: boolean
 }
 export interface Entry {
   project: Project
   revision: number
 }
-export interface ProgressStore {
+export interface DocumentStore {
   read(id: string): Promise<{ source: string; revision: number } | null>
   write(id: string, source: string | null, revision: number): Promise<number>
 }
+export type ProgressStore = DocumentStore
 export interface Storage {
   checkpoints: {
     list(projectId: string): Promise<unknown[]>
     add(point: import('./checkpoints.ts').Checkpoint): Promise<void>
   }
   progress?: ProgressStore
+  styles?: DocumentStore
   load(): Promise<Entry[]>
   save(project: Project, revision: number): Promise<number>
   recent(key?: string): string | undefined
@@ -94,6 +99,12 @@ export function session(store: Storage, entry: Entry) {
       const draft = structuredClone(project.config)
       mutator(draft)
       edit({ ...project, name, config: validate(draft) })
+    },
+    proposal(config: Config, studio?: Studio) {
+      edit({ ...project, config: validate(config), ...(studio ? { studio: validateStudio(studio) } : {}) })
+    },
+    design(data:Studio) {
+      edit({...project,studio:validateStudio(data)})
     },
     bind(link?: Link, config?: Config) {
       if (config) edit({ ...project, config: validate(config) })

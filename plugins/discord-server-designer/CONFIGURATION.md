@@ -49,6 +49,43 @@ Array order sets position. Moving or renaming keeps IDs. Duplicating resources g
 
 Channel settings follow the [Discord channel resource](https://docs.discord.com/developers/resources/channel#modify-channel). These are offline editor constraints. Feature gates, server-specific limits, permission overwrites and the feasibility of changing an existing Discord channel type are outside this schema.
 
+## Local language and Discord preferences
+
+Mango storage keeps `language` (`en` or `de`) and `guild.<project ID>` (one decimal server ID or empty). The browser preview uses the same keys prefixed with `designer.` in local storage. Neither key is part of the project, a template, layout JSON or a checkpoint. Only newly generated starter content and suggestions are localized. Existing resource IDs and names are preserved.
+
+## Chat proposals and operator reviews
+
+A pending chat request is held in memory. The response is a single JSON object with `request` matching the issued identifier and `actions`, a list of 1–64 operations. The 64 KiB limit applies before JSON parsing. The designer accepts a single JSON or discord-design code fence. It validates every operation and the final V1 layout and studio before committing. A saved design includes rendered images, not chat history. Each artwork can specify up to 32 solid polygons, with 3–80 points per polygon on a 100 × 100 grid.
+
+The separate `discord-review.json` document has `kind: "discord-review"`, version 1, `guildId`, `resource`, a minimal `layout` and `bindings`. A channel review includes its parent. The placeholder server name, empty role lists and standard category access are only structural fields for validation. The operator uses the selected target's name and supported explicit settings and checks current permissions itself. This file may include topics. Keep it private. Do not import it as a layout, a capture or a report.
+
+## Local design metadata
+
+A project may also have a `template` flag and a `studio` object. These fields are local project data. The version 1 layout schema is unchanged. Applied names are stored directly in `category.name` and `channel.name`. Layouts contain no references to the style library.
+
+Studio stores compressed artwork, display settings keyed by role ID and up to 100 message drafts. Its JSON budget is 84,000 UTF-8 bytes. The local image picker accepts PNG, JPEG or WebP up to 5,000,000 bytes each. It center-crops icons to 112 × 112 and banners to 540 × 216. A saved template copies this design and the layout without linking to a workspace file.
+
+**Export messages.json** generates a separate version 1 catalog with a template and destination per draft. The local preview uses synthetic permissions. Keep a backup of any existing CC catalog and merge deliberately. Export does not read or overwrite the linked catalog. Layout exports and checkpoints omit the studio object.
+
+## Server style files
+
+**Styles → My styles → Export style** downloads one independent UTF-8 JSON file. The 8 KiB import limit applies before parsing. The following six keys are required. Duplicate keys, extra properties and unsupported versions are rejected.
+
+```json
+{
+  "version": 1,
+  "name": "Night garden",
+  "categoryPattern": "❀ {name} ❀",
+  "categoryCase": "Title Case",
+  "channelPattern": "{n}・{icon}・{name}",
+  "channelCase": "kebab-case"
+}
+```
+
+A style name takes 1–48 characters without surrounding spaces. Each single-line pattern takes up to 100 characters and includes exactly one `{name}`. Optional `{icon}` and `{n}` fields can each appear once. Other braces are invalid. Case choices are `Original`, `kebab-case`, `snake_case`, `Title Case`, `UPPER CASE` and `lower case`. The resulting names must fit within 100 characters. The preview also validates the full layout size.
+
+The local library holds up to 32 uniquely named styles. Names are compared after NFC normalization and lowercasing. The library stores no project selection, category IDs, channels, artwork, message drafts or role data. A configuration export, workspace file, template or checkpoint stores only applied names. Back up reusable patterns separately with **Export style**.
+
 ## Local checkpoints
 
 A checkpoint contains a unique ID, the owning designer project ID, a name (1–100 characters), a UTC creation time and a validated version 1 layout. Restoration checks the project ID and keeps all saved resource IDs and references. The current project name, file link and workspace baseline stay in place. Checkpoints exclude community settings, simulation progress, comparison data and undo history. Mango stores them in a separate collection per project. The browser preview uses a separate IndexedDB object store.
@@ -59,9 +96,18 @@ An unversioned root must contain `roles` as a list of names and `categories` as 
 
 Legacy export displays a warning about the absent server name and internal IDs. Empty lists and default settings are implicit. It blocks conversion for a nonempty description, unsupported channel types, text following voice in one category, or nondefault channel settings. Choose version 1 to preserve those details. The import dialog and workspace picker accept legacy documents. Linked legacy files keep the original format. The designer matches unchanged role and category names and channel names and types within each category. An external rename or move may produce new IDs and appear as a removal and an addition. A legacy server name stays local. Link metadata, including paths and fingerprints, never appears in JSON exports. The JSON editor requires version 1.
 
+## CC setup copy
+
+A setup copy uses the same V1 schema. It contains no migration metadata. The complete export stays the source for future editing. Layout import and workspace links never invoke the conversion. Do not use a setup copy as a backup of the original.
+
+- Name suggestions reserve valid original names first. Roles, categories and each category's channel list are separate uniqueness scopes. The copy uses case-insensitive comparisons and adds suffixes such as `-2` when needed. Manual overrides are keyed by ID and must be unique. Check renamed roles carefully on servers with existing roles.
+- Text names are reduced to lowercase ASCII letters, digits and hyphens. German umlauts become `ae`, `oe` and `ue`, and `ß` becomes `ss`. For example, `📢┃Ankündigungen` becomes `ankuendigungen`. Plain category, role and voice names can retain Unicode letters. Names without a usable suggestion require input. Index numbering remains part of the name.
+- An announcement may become a text channel and a nonempty topic may be removed in the copy. The review flags each occurrence. Forum and stage channels, age restrictions, nonzero slowmode and nonzero user limits block output. Empty categories, an empty layout, restricted categories without roles and voice channels in read-only categories also block output.
+- All resources and their IDs remain in their original order with their original access presets and role references. Both the Designer validator and the CC creation compatibility check must accept the result. No fields are added to the server schema. Declining a change leaves the complete export available.
+
 ## Administration files
 
-These optional project files remain separate from the server layout and legacy export. Activate them with the [administration marker](README.md#administration-040). Each file uses version 1. Only an existing, validated community file can be replaced from Administration.
+These optional project files remain separate from the server layout and legacy export. Activate them with the [administration marker](README.md#administration). Each file uses version 1. Only an existing, validated community file can be replaced from Administration.
 
 - `config/community.json` holds a welcome destination and a template of up to 2,000 characters, with optional verification. Supported substitutions are `{member}`, `{server}` and `{channel:ID}`. Channel IDs must resolve to unrestricted, non-NSFW text or announcement channels. Posting restrictions produce a preview warning.
 - `config/permissions.json` contains baseline permissions, a highest-first role hierarchy including every server role and `@bot`, sample members and optional channel overrides. Include an empty `overwrites` array if no exceptions apply. See [permission validation](engine/core/permission-fixture.ts).
@@ -97,7 +143,7 @@ Bot management uses the active project's linked version 1 `config/server.json`. 
 
 Omit `botManagement` or set it to `false` to keep using auto-link and administration without reading a bot file. The marker cannot choose a path. Unlinked drafts, legacy links and links to other workspaces do not participate.
 
-The only module file is `config/bot.json`. Version 1 requires exactly seven boolean switches. This example disables tickets and leaves the other six offline modules enabled.
+The base module file `config/bot.json` requires exactly seven boolean switches in version 1. This example disables tickets and preserves the Playtesting flag.
 
 ```json
 {
@@ -118,6 +164,21 @@ Unknown or duplicate keys, missing switches, unsupported versions and strings su
 
 The adapter also requires the permission profiles in `config/permissions.json`. It validates `config/threads.json` and `config/messages.json` when present. Message references to threads require the matching scenarios. Simulated delivery warnings include remediation advice and omit draft contents. The adapter shares its parser and dependency checks with the bot. Bot Management keeps drafts in memory. Saved switches control simulations, including replay. Only **Save reviewed changes** replaces an existing module file. The Designer rechecks the linked project, opt-in, dependencies and exact original text, writes canonical version 1 JSON and verifies the result. Reloading retains pending edits. Switching projects clears them.
 
+### CC extension settings
+
+Opted-in projects can provide `config/extensions.json`. An example with two extensions enabled follows.
+
+```json
+{
+  "version": 1,
+  "modules": { "knowledgeBase": true, "suggestions": true }
+}
+```
+
+Other accepted boolean keys are `bugs`, `giveaways`, `selfRoles` and `updates`. Omitted keys default to false. With this file present, the adapter also checks optional `config/self-roles.json` and `config/bug-triage.json`. See [panel validation](engine/core/self-roles.ts) and [triage criteria](engine/community/bug-triage.ts). The Designer reads these files without writing to them. New extension actions require the corresponding switch. Restoring past extension activity runs the domain checks again, including checks against the current roster.
+
+With extension settings, the six active base modules exclude Playtesting. The archived flag stays unchanged during review. A deleted tester role may remain in an old CC marker. Missing staff roles still block the module check. Without the extension file, linked V1 projects retain the older seven-switch behavior and strict tester role check. Unlinked demos enable the extension examples using synthetic profiles.
+
 ## Simulation files
 
 A version 1 `simulation.json` contains `offline: true`, the server name, an ordered roster and a list of successful actions including changes to the clock. Each roster entry records the sample ID, staff and tester flags, rank, protection and initial timeout state. A restore requires the same server name and roster. It replays up to 2,000 actions in a new exercise and rejects invalid input before prompting to replace the open exercise. The file limit is 800,000 UTF-8 bytes.
@@ -131,6 +192,8 @@ A version 1 `*.observation.json` file has kind `discord-observation`, a guild ID
 The separate `*.bindings.json` file has kind `discord-bindings`, version 1, the same `guildId` and an array of `links` containing one `resourceId` and one `discordId` per entry. The limit is 150 KB. Duplicate targets, integration roles and mismatched or missing IDs block comparison. See [validation and comparison](engine/core/observation.ts).
 
 A capture, a bindings file and a layout have separate lifetimes. Replacing a capture for the same guild keeps the current links available for review. A deleted draft item or missing Discord ID appears under **Outdated links**. **Unlink** removes just that pair. A same-named replacement requires explicit confirmation. Export bindings separately before switching projects.
+
+**Rehearse changes** runs against a copy of the validated capture. The resulting `rehearsal.snapshot.json` is a version 1 `offline-snapshot` with a simulated state. It has no observation envelope and cannot serve as a Discord capture or write approval.
 
 ### Comparison reports
 

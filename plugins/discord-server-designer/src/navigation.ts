@@ -1,4 +1,4 @@
-import { Bot, LayoutDashboard, MessageCircle, ShieldCheck, Ticket, Gavel, CalendarDays, ChartColumn,
+import { Boxes, Bot, LayoutDashboard, MessageCircle, ShieldCheck, Ticket, Gavel, CalendarDays, ChartColumn,
   Gamepad2, GitCompare, LayoutList, Shield, Settings } from '@lucide/vue'
 
 export const designPages = [
@@ -15,6 +15,7 @@ export const modules = [
   { name: 'Moderation', icon: Gavel, description: 'Issue a warning or timeout', keywords: 'cases verwarnung stummschalten' },
   { name: 'Events', icon: CalendarDays, description: 'Schedule an event or sign up', keywords: 'waitlist termine veranstaltung anmelden' },
   { name: 'Polls', icon: ChartColumn, description: 'Create a poll or vote', keywords: 'umfrage abstimmen' },
+  { name: 'Community tools', icon: Boxes, description:'Staff workspace, knowledge, updates and extensions', keywords:'tools staff tickets faq knowledge base bugs suggestions giveaways protection spam raid notification roles updates werkzeuge vorschläge gewinnspiele' },
   { name: 'Playtesting', icon: Gamepad2, description: 'Apply to test or review applications', keywords: 'tester bewerbung' },
 ] as const
 export type Module = typeof modules[number]['name']

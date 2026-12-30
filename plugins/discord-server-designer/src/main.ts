@@ -1,15 +1,33 @@
 import { defineComponent, h, onScopeDispose, ref } from 'vue'
 import type { MangoPluginApi, TabContext } from '../mango-plugin'
 import { replaceChecked, resolvePath, safeName, type Workspace } from './workspace'
-import type { Project, Storage } from './projects'
+import type { DocumentStore, Project, Storage } from './projects'
 import { destination, saveCommunity } from './administration'
 import { saveBotManagement } from './bot-management'
+import { installChat } from './mangoChat'
 import Dashboard from './Dashboard.vue'
 
 export function activate(mango: MangoPluginApi) {
   const title = 'Discord Server Designer'
   const collection = 'servers'
   const pending = new Set<Promise<unknown>>()
+  function documents(collection: string): DocumentStore {
+    return {
+      async read(id) {
+        const doc = await mango.data.get(collection, id)
+        if (!doc || doc.deleted) return null
+        return { source: JSON.stringify(doc.data), revision: doc.rev }
+      },
+      async write(id, source, expectedRev) {
+        const target = { collection, id, expectedRev }
+        const request = mango.data.write([source === null ? { ...target, op: 'delete' }
+          : { ...target, op: 'put', data: JSON.parse(source) }])
+        pending.add(request)
+        try { return (await request)[0]!.rev }
+        finally { pending.delete(request) }
+      },
+    }
+  }
   const store: Storage = {
     checkpoints: {
       async list(projectId) {
@@ -22,21 +40,8 @@ export function activate(mango: MangoPluginApi) {
         try { await request } finally { pending.delete(request) }
       },
     },
-    progress: {
-      async read(id) {
-        const doc = await mango.data.get('simulations', id)
-        if (!doc || doc.deleted) return null
-        return { source: JSON.stringify(doc.data), revision: doc.rev }
-      },
-      async write(id, source, expectedRev) {
-        const target = { collection: 'simulations', id, expectedRev }
-        const request = mango.data.write([source === null ? { ...target, op: 'delete' }
-          : { ...target, op: 'put', data: JSON.parse(source) }])
-        pending.add(request)
-        try { return (await request)[0]!.rev }
-        finally { pending.delete(request) }
-      },
-    },
+    progress: documents('simulations'),
+    styles: documents('styles'),
     async load() {
       return (await mango.data.list<Project>(collection)).map((doc) => ({ project: doc.data!, revision: doc.rev }))
     },
@@ -84,6 +89,11 @@ export function activate(mango: MangoPluginApi) {
         const entries = await mango.files.list(absolute(folder, true))
         return entries.filter((e) => safeName(e.name) && (e.isDir || /\.json$/i.test(e.name)))
       },
+      browse(url) {
+        const target = new URL(url)
+        if (target.origin === 'https://discord.com' && mango.workspace.activeProject() === root)
+          mango.workspace.openBrowser(target.href)
+      },
       open(path) {
         mango.workspace.openFile(absolute(path))
       },
@@ -121,11 +131,13 @@ export function activate(mango: MangoPluginApi) {
       },
     }
   }
+  const chatFor = installChat(mango, open)
   const Tab = defineComponent({
     props: ['ctx'],
     setup(props: { ctx: TabContext }) {
       const destination = workspace(props.ctx.projectPath ?? '')
-      return () => h(Dashboard, { store, workspace: destination })
+      const chat = chatFor(props.ctx.projectPath ?? '')
+      return () => h(Dashboard, { store, workspace: destination, chat })
     },
   })
   const id = 'designer'
@@ -140,5 +152,4 @@ export function activate(mango: MangoPluginApi) {
   }
   mango.ui.navItems.register({ id, icon, title, active: () => mango.ui.tabs.active()?.viewId === id, run: open })
   mango.commands.register({ id: 'open', title: 'Open ' + title, icon, run: open })
-  mango.chat.slashCommands.register({ name: 'discord-designer', description: 'Open ' + title, run: open })
 }

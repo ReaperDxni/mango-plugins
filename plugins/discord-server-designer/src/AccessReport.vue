@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { useLocale } from './locale'
 import { computed, ref, watch } from 'vue'
 import { compareRoleAccess, type PermissionReport } from '../engine/core/permissions.ts'
 import type { Finding } from '../engine/core/security.ts'
 import type { Session } from './administration'
 import type { Config } from './model'
 import PermissionMatrix from './PermissionMatrix.vue'
+const tr = useLocale()
 const comparing = ref(false)
 const props = defineProps<{ report: PermissionReport; findings: Finding[]; config: Config; actor: string; session: Session }>()
 const bot = ref(false)
@@ -23,16 +25,16 @@ function name(id: string) {
 </script>
 <template>
   <div class="line admin-actions">
-    <button :class="comparing?'outline':'primary'" :aria-pressed="!comparing" @click="comparing=false">View as</button>
-    <button :class="comparing?'primary':'outline'" :aria-pressed="comparing" @click="comparing=true">Compare profiles</button>
+    <button :class="comparing?'outline':'primary'" :aria-pressed="!comparing" @click="comparing=false">{{ tr('View as') }}</button>
+    <button :class="comparing?'primary':'outline'" :aria-pressed="comparing" @click="comparing=true">{{ tr('Compare profiles') }}</button>
   </div>
   <PermissionMatrix v-if="comparing" :report="report" :config="config" />
   <div v-else class="admin-box">
-    <h3>View as {{ member.id }}</h3>
-    <p>{{ member.roleIds.map(name).join(' · ') || '@everyone' }} · {{ visible.length }} of {{ member.channels.length }} channels visible</p>
+    <h3>{{ tr('View as') }} {{ member.id }}</h3>
+    <p>{{ member.roleIds.map(name).join(' · ') || '@everyone' }} · {{ visible.length }} {{ tr('of') }} {{ member.channels.length }} {{ tr('channels visible') }}</p>
     <div class="line admin-actions">
-      <label class="line"><input type="checkbox" v-model="bot">View as bot</label>
-      <label class="line"><input type="checkbox" v-model="visibleOnly">Visible only</label>
+      <label class="line"><input type="checkbox" v-model="bot">{{ tr('View as bot') }}</label>
+      <label class="line"><input type="checkbox" v-model="visibleOnly">{{ tr('Visible only') }}</label>
     </div>
     <details v-for="channel in visibleOnly ? visible : member.channels" :key="channel.channelId">
       <summary>#{{ channel.name }} · {{ !channel.permissions.ViewChannel?.allowed ? 'Hidden' :
@@ -45,7 +47,7 @@ function name(id: string) {
     </details>
   </div>
   <div v-if="!comparing && member.id!=='bot'" class="admin-box">
-    <label>Preview adding a role<select v-model="role"><option value="">Choose role</option>
+    <label>{{ tr('Preview adding a role') }}<select v-model="role"><option value="">{{ tr('Choose role') }}</option>
       <option v-for="r in config.roles" :key="r.id" :value="r.id">{{ r.name }}</option>
     </select></label>
     <template v-if="changes">
@@ -55,8 +57,8 @@ function name(id: string) {
     </template>
   </div>
   <div class="admin-box">
-    <h3>Access review · {{ findings.length }} {{ findings.length===1 ? 'finding' : 'findings' }}</h3>
-    <small>Based on the layout and sample settings before practice actions.</small>
+    <h3>{{ tr('Access review ·') }} {{ findings.length }} {{ findings.length===1 ? 'finding' : 'findings' }}</h3>
+    <small>{{ tr('Based on the layout and sample settings before practice actions.') }}</small>
     <div v-for="(f,i) in findings" :key="i"><b class="warn">{{ f.severity }} · {{ name(f.target) }}</b>
       <p>{{ f.message }} {{ f.recommendation }}</p><small>{{ f.subjects.join(' · ') }}</small>
     </div>
